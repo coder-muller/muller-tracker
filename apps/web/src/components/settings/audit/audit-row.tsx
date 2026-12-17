@@ -23,7 +23,7 @@ const ARRIVE_SECONDS = 0.22
 function ActorFace({ actor }: { actor: WireAuditEntry["actor"] }) {
   if (actor?.agent) {
     return (
-      <AgentAvatar name={actor.name} avatar={actor.agent.avatar} size={36} />
+      <AgentAvatar name={actor.name} avatar={actor.agent.avatar} size={32} />
     )
   }
   if (actor) return <MemberAvatar name={actor.name} image={actor.image} />

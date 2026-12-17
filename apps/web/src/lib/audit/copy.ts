@@ -355,8 +355,17 @@ export function describeFacts(
 export function describeParties(
   entry: Pick<WireAuditEntry, "action" | "actor" | "target">
 ): AuditFact[] {
+  const name = entry.actor?.name.trim()
+  // An agent or the system is not a person: the label says which it is.
+  const who = entry.actor?.agent
+    ? "Agente"
+    : entry.actor && entry.actor.id === null && name
+      ? "Sistema"
+      : name
+        ? "Pessoa"
+        : "Quem"
   const parties: AuditFact[] = [
-    { label: "Pessoa", value: entry.actor?.name.trim() || "Não identificada" },
+    { label: who, value: name || "Não identificada" },
   ]
   if (!OWN_TARGET.has(entry.action) && entry.target?.label.trim()) {
     parties.push({ label: "Alvo", value: entry.target.label })

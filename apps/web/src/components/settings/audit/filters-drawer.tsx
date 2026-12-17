@@ -193,7 +193,7 @@ export function FiltersDrawer({
               }
             />
             <Group
-              title="Pessoa"
+              title="Quem"
               name="audit-actor"
               value={search.actor ?? ANY}
               options={people}

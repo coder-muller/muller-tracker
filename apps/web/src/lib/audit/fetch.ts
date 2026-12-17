@@ -1,11 +1,8 @@
 import type { AuditPage } from "api/audit-shared"
 
 import { api, unwrap } from "@/lib/api"
-import type { AuditSearch } from "@/lib/audit/search"
+import { AGENT_ACTOR_PREFIX, type AuditSearch } from "@/lib/audit/search"
 import { workspaceRequest } from "@/lib/workspaces/request"
-
-/** The "who" filter is a person's id, or `agent:` and an agent key's id. */
-export const AGENT_ACTOR_PREFIX = "agent:"
 
 function actorQuery(actor: string | undefined) {
   if (!actor) return {}

@@ -299,7 +299,7 @@ describe("worst-case data", () => {
       describeParties(
         entry({ actor: { id: null, name: "", image: null }, target: null })
       )
-    ).toEqual([{ label: "Pessoa", value: "Não identificada" }])
+    ).toEqual([{ label: "Quem", value: "Não identificada" }])
   })
 
   test("a malformed change does not throw", () => {

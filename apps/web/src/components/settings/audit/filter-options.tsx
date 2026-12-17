@@ -5,8 +5,7 @@ import { AgentAvatar } from "@/components/agents/agent-avatar"
 import { RiskDot } from "@/components/settings/audit/risk-mark"
 import { MemberAvatar } from "@/components/workspaces/member-avatar"
 import { DOMAIN_LABELS, RISK_LABELS } from "@/lib/audit/copy"
-import { AGENT_ACTOR_PREFIX } from "@/lib/audit/fetch"
-import type { AuditSearch } from "@/lib/audit/search"
+import { AGENT_ACTOR_PREFIX, type AuditSearch } from "@/lib/audit/search"
 import type { WorkspaceMember } from "@/lib/workspaces/types"
 
 /** The value for "no filter": a select item or a radio needs a string. */

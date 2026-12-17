@@ -21,7 +21,7 @@ import {
   type Option,
 } from "@/components/settings/audit/filter-options"
 import { FiltersDrawer } from "@/components/settings/audit/filters-drawer"
-import type { AuditSearch } from "@/lib/audit/search"
+import { AGENT_ACTOR_PREFIX, type AuditSearch } from "@/lib/audit/search"
 import type { WorkspaceMember } from "@/lib/workspaces/types"
 
 /**
@@ -126,7 +126,12 @@ export function AuditFilters({
 }) {
   const count = countFilters(search)
   const person = personOptions(members ?? [], agents ?? [])
-  const personFallback = members === undefined ? "Pessoa" : "Outra pessoa"
+  // What a chosen actor reads as until (or unless) it is found in the lists.
+  const personFallback = search.actor?.startsWith(AGENT_ACTOR_PREFIX)
+    ? "Agente"
+    : members === undefined
+      ? "Quem"
+      : "Outra pessoa"
   const risk = riskOptions()
 
   return (
@@ -176,7 +181,7 @@ export function AuditFilters({
           }
         />
         <FilterSelect
-          label="Filtrar por pessoa"
+          label="Filtrar por quem fez"
           value={search.actor ?? ANY}
           options={person}
           fallback={personFallback}
