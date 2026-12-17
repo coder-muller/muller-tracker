@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { APIError } from "better-auth/api"
 import { Hono } from "hono"
 
 import { ApiError, handleError } from "./errors"
@@ -18,6 +19,17 @@ describe("handleError", () => {
       code: "CONFLICT",
       message: "Already there",
       field: "name",
+    })
+  })
+
+  test("a better-auth error keeps its own status and code", async () => {
+    const res = await route(
+      APIError.from("FORBIDDEN", { code: "BANNED_USER", message: "Suspended" })
+    ).request("/")
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({
+      code: "BANNED_USER",
+      message: "Suspended",
     })
   })
 

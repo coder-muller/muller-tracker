@@ -1,3 +1,4 @@
+import { isAPIError } from "better-auth/api"
 import type { Context } from "hono"
 import { HTTPException } from "hono/http-exception"
 import type { ContentfulStatusCode } from "hono/utils/http-status"
@@ -24,9 +25,23 @@ export class ApiError extends Error {
   }
 }
 
+const FALLBACK_STATUS = 400
+
+/** Statuses that may carry a JSON body (not 1xx, 204, 205, 304). */
+function isContentfulStatus(status: number): status is ContentfulStatusCode {
+  return (
+    status >= 200 &&
+    status <= 599 &&
+    status !== 204 &&
+    status !== 205 &&
+    status !== 304
+  )
+}
+
 /**
- * drizzle's query errors carry the bound SQL params in `message`, so those
- * are logged without it: name, postgres code and the stack frames only.
+ * drizzle's query errors carry the bound SQL params in `message` (emails,
+ * password hashes), so those are logged without it: name, postgres code and
+ * the stack frames only.
  */
 function logUnexpected(error: Error) {
   if (error.name !== "DrizzleQueryError") {
@@ -45,12 +60,30 @@ function logUnexpected(error: Error) {
   console.error(`[db] ${error.name} code=${code}\n${frames}`)
 }
 
-/** Turns anything a route can throw into the uniform error body. */
+/**
+ * Turns anything a route can throw into the uniform error body. better-auth
+ * errors keep their own status and code, so its invariants (last owner,
+ * limits) reach the client unchanged.
+ */
 export function handleError(error: Error, c: Context) {
   if (error instanceof ApiError) {
     return c.json(
       { code: error.code, message: error.message, ...error.extra },
       error.status
+    )
+  }
+
+  if (isAPIError(error)) {
+    const body = error.body as { code?: string; message?: string } | undefined
+    const status = isContentfulStatus(error.statusCode)
+      ? error.statusCode
+      : FALLBACK_STATUS
+    return c.json(
+      {
+        code: body?.code ?? "REQUEST_FAILED",
+        message: body?.message ?? error.message,
+      },
+      status
     )
   }
 
