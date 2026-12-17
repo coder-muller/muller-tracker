@@ -62,7 +62,7 @@ export const TaskRow = memo(function TaskRow({
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
-        <span className="flex size-[18px] items-center justify-center">
+        <span className="flex size-[18px] items-center justify-center max-md:contents">
           {row.working ? (
             <span
               title={`${row.claimedByName ?? "Agente"} está trabalhando`}
@@ -81,7 +81,7 @@ export const TaskRow = memo(function TaskRow({
           ) : null}
         </span>
         <span
-          className="flex size-3.5 items-center justify-center"
+          className="flex size-3.5 items-center justify-center max-md:contents"
           aria-hidden={row.imageCount > 0 ? undefined : true}
         >
           {row.imageCount > 0 ? (
@@ -89,7 +89,7 @@ export const TaskRow = memo(function TaskRow({
           ) : null}
         </span>
         <span
-          className="flex size-3.5 items-center justify-center"
+          className="flex size-3.5 items-center justify-center max-md:contents"
           aria-hidden={loud ? undefined : true}
         >
           {loud ? <PriorityIcon priority={row.priority} /> : null}
