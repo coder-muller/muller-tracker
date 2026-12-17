@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   describeEvent,
+  normalizePrUrl,
   prNumber,
   relativeTime,
   suggestProjectKey,
@@ -77,5 +78,22 @@ describe("prNumber", () => {
     expect(prNumber("http://github.com/a/b/pull/7")).toBeNull()
     expect(prNumber("https://example.com/a/b/pull/7")).toBeNull()
     expect(prNumber("https://github.com/a/b/issues/7")).toBeNull()
+  })
+})
+
+describe("normalizePrUrl", () => {
+  test("accepts the short form the error message suggests", () => {
+    expect(normalizePrUrl("github.com/org/repo/pull/12")).toBe(
+      "https://github.com/org/repo/pull/12"
+    )
+  })
+  test("drops the scheme variants, www and anything after the number", () => {
+    expect(
+      normalizePrUrl(" http://www.github.com/a/b/pull/7/files?diff=split ")
+    ).toBe("https://github.com/a/b/pull/7")
+  })
+  test("refuses links that are not pull requests", () => {
+    expect(normalizePrUrl("https://github.com/a/b/issues/7")).toBeNull()
+    expect(normalizePrUrl("https://gitlab.com/a/b/pull/7")).toBeNull()
   })
 })

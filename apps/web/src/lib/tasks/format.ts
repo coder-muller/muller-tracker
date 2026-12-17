@@ -92,3 +92,18 @@ const PR_URL =
 export function prNumber(url: string): string | null {
   return PR_URL.exec(url.trim())?.[1] ?? null
 }
+
+const LOOSE_PR =
+  /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)(?:[/?#]\S*)?$/i
+
+/**
+ * What a person pastes, as the canonical PR link the API accepts: the scheme
+ * and "www." are optional and anything after the number (/files, ?diff=…)
+ * is dropped. Null when it is not a GitHub pull request at all.
+ */
+export function normalizePrUrl(input: string): string | null {
+  const match = LOOSE_PR.exec(input.trim())
+  if (!match) return null
+  const [, owner, repo, number] = match
+  return `https://github.com/${owner}/${repo}/pull/${number}`
+}

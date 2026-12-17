@@ -15,7 +15,7 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import { PROP_CHIP } from "@/components/tasks/glyphs"
-import { prNumber } from "@/lib/tasks/format"
+import { normalizePrUrl, prNumber } from "@/lib/tasks/format"
 
 /**
  * The task's PR: a link when there is one, and a way to paste or replace it
@@ -42,14 +42,15 @@ export function PrChip({
       if (url !== null) onSave(null)
       return
     }
-    if (!prNumber(next)) {
+    const canonical = normalizePrUrl(next)
+    if (!canonical) {
       setError(
         "Cole o link de um PR do GitHub, como github.com/org/repo/pull/12."
       )
       return
     }
     setOpen(false)
-    if (next !== url) onSave(next)
+    if (canonical !== url) onSave(canonical)
   }
 
   const number = url ? prNumber(url) : null
