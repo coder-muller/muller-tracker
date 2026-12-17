@@ -1,0 +1,362 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
+import { ZodError } from "zod"
+
+import { getDb } from "../db"
+import { ApiError } from "../http/errors"
+import type { Actor } from "../tasks/actor"
+import { announceTasksFromAgent } from "../tasks/announce"
+import {
+  listActiveProjects,
+  listEvents,
+  listTasks,
+  loadTaskDetail,
+  resolveProject,
+  resolveTask,
+} from "../tasks/queries"
+import {
+  addComment,
+  claimTask,
+  completeAsAgent,
+  createTask,
+  heartbeat,
+  linkPr,
+  releaseTask,
+  submitForReview,
+} from "../tasks/service"
+import {
+  HEARTBEAT_EVERY_MINUTES,
+  LEASE_MINUTES,
+  taskCode,
+} from "../tasks/shared"
+import {
+  formatProjects,
+  formatTaskDetail,
+  formatTaskList,
+  statusText,
+  when,
+} from "./format"
+import { loadTaskImages } from "./images"
+import { SERVER_INSTRUCTIONS, TOOL_DESCRIPTIONS } from "./instructions"
+import { statusesOf, toolInputs } from "./schemas"
+
+/** What every call knows: the workspace of the key and the agent behind it. */
+export type McpContext = {
+  organizationId: string
+  actor: Extract<Actor, { type: "agent" }>
+}
+
+const HISTORY_ENTRIES = 20
+const LIST_DEFAULT = 30
+
+const text = (value: string): CallToolResult => ({
+  content: [{ type: "text", text: value }],
+})
+
+/** A failed call, written for the agent: what went wrong and what to do next. */
+function failure(error: unknown): CallToolResult {
+  let message = "Something went wrong on the server. Try again in a moment."
+  if (error instanceof ApiError) message = error.message
+  else if (error instanceof ZodError) message = "The arguments are not valid."
+  else console.error("[mcp] tool failed", error)
+  return {
+    isError: true,
+    content: [{ type: "text", text: `Error: ${message}` }],
+  }
+}
+
+async function guarded(run: () => Promise<CallToolResult>) {
+  try {
+    return await run()
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+const readOnly = { readOnlyHint: true, openWorldHint: false } as const
+const writes = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  openWorldHint: false,
+} as const
+
+/** The MCP server for one request: stateless, so it is built and dropped each time. */
+export function createMcpServer(context: McpContext) {
+  const { organizationId, actor } = context
+  const db = getDb()
+  const server = new McpServer(
+    { name: "muller-tracker", version: "1.0.0" },
+    { instructions: SERVER_INSTRUCTIONS }
+  )
+
+  /** Tell the web clients: only the task named, and the counts when it changed status. */
+  const announce = (taskId: string, counts = false) =>
+    announceTasksFromAgent(organizationId, [taskId], { counts })
+
+  server.registerTool(
+    "list_projects",
+    {
+      title: "List projects",
+      description: TOOL_DESCRIPTIONS.list_projects,
+      inputSchema: toolInputs.list_projects,
+      annotations: readOnly,
+    },
+    () =>
+      guarded(async () =>
+        text(formatProjects(await listActiveProjects(db, organizationId)))
+      )
+  )
+
+  server.registerTool(
+    "list_tasks",
+    {
+      title: "List tasks",
+      description: TOOL_DESCRIPTIONS.list_tasks,
+      inputSchema: toolInputs.list_tasks,
+      annotations: readOnly,
+    },
+    ({ project, status, limit }) =>
+      guarded(async () => {
+        const projects = await listActiveProjects(db, organizationId)
+        const wanted = project
+          ? await resolveProject(db, organizationId, project)
+          : null
+        const keys = new Map(projects.map((row) => [row.id, row.key]))
+        const statuses = statusesOf(status)
+        const wantedLimit = limit ?? LIST_DEFAULT
+        const page = await listTasks(db, {
+          organizationId,
+          projectIds: wanted ? [wanted.id] : projects.map((row) => row.id),
+          statuses,
+          limit: wantedLimit,
+        })
+        return text(
+          formatTaskList({
+            rows: page.items,
+            keyOf: (projectId) => keys.get(projectId) ?? "?",
+            statuses,
+            hasMore: page.nextCursor !== null,
+          })
+        )
+      })
+  )
+
+  server.registerTool(
+    "get_task",
+    {
+      title: "Read a task",
+      description: TOOL_DESCRIPTIONS.get_task,
+      inputSchema: toolInputs.get_task,
+      annotations: readOnly,
+    },
+    ({ task }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task)
+        const [detail, history, prints] = await Promise.all([
+          loadTaskDetail(organizationId, ref.id),
+          listEvents(db, {
+            organizationId,
+            taskId: ref.id,
+            limit: HISTORY_ENTRIES,
+          }),
+          loadTaskImages(ref.id),
+        ])
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: formatTaskDetail({
+                task: detail,
+                events: history.items,
+                eventCount: detail.eventCount,
+                imageNotes: prints.notes,
+              }),
+            },
+            ...prints.images,
+          ],
+        }
+      })
+  )
+
+  server.registerTool(
+    "claim_task",
+    {
+      title: "Claim a task",
+      description: TOOL_DESCRIPTIONS.claim_task,
+      inputSchema: toolInputs.claim_task,
+      annotations: { ...writes, idempotentHint: true },
+    },
+    ({ task }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task)
+        const claim = await claimTask({
+          organizationId,
+          taskId: ref.id,
+          actor,
+        })
+        announce(ref.id, !claim.renewed)
+        return text(
+          `${claim.renewed ? "You already held" : "Claimed"} ${ref.code}. Your lease runs until ${when(claim.leaseExpiresAt)} (${LEASE_MINUTES} minutes from now).\n` +
+            `Call heartbeat (or comment) at least every ~${HEARTBEAT_EVERY_MINUTES} minutes while you work, or the task goes back to "A fazer" and your next call on it fails.\n` +
+            `If you have not read it yet, call get_task now (the history may hold review feedback). When the pull request is open: link_pr, then submit_for_review.`
+        )
+      })
+  )
+
+  server.registerTool(
+    "heartbeat",
+    {
+      title: "Keep the claim alive",
+      description: TOOL_DESCRIPTIONS.heartbeat,
+      inputSchema: toolInputs.heartbeat,
+      annotations: { ...writes, idempotentHint: true },
+    },
+    ({ task, note }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task)
+        const result = await heartbeat({
+          organizationId,
+          taskId: ref.id,
+          actor,
+          note,
+        })
+        announce(ref.id)
+        return text(
+          `Lease on ${ref.code} renewed until ${when(result.leaseExpiresAt)}. Send the next signal within ~${HEARTBEAT_EVERY_MINUTES} minutes.${note ? " Your note was added to the history." : ""}`
+        )
+      })
+  )
+
+  server.registerTool(
+    "comment",
+    {
+      title: "Comment on a task",
+      description: TOOL_DESCRIPTIONS.comment,
+      inputSchema: toolInputs.comment,
+      annotations: writes,
+    },
+    ({ task, body }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task)
+        await addComment({ organizationId, taskId: ref.id, actor, body })
+        announce(ref.id)
+        return text(
+          `Comment added to ${ref.code}. If you hold the task, its lease was renewed too.`
+        )
+      })
+  )
+
+  server.registerTool(
+    "link_pr",
+    {
+      title: "Link the pull request",
+      description: TOOL_DESCRIPTIONS.link_pr,
+      inputSchema: toolInputs.link_pr,
+      annotations: { ...writes, idempotentHint: true },
+    },
+    ({ task, url }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task)
+        const result = await linkPr({
+          organizationId,
+          taskId: ref.id,
+          actor,
+          url,
+        })
+        announce(ref.id)
+        return text(
+          `Linked ${result.url} to ${ref.code} (the lease was renewed). When the work is ready, call submit_for_review with a summary.`
+        )
+      })
+  )
+
+  server.registerTool(
+    "submit_for_review",
+    {
+      title: "Submit for review",
+      description: TOOL_DESCRIPTIONS.submit_for_review,
+      inputSchema: toolInputs.submit_for_review,
+      annotations: writes,
+    },
+    ({ task, prUrl, summary }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task)
+        const result = await submitForReview({
+          organizationId,
+          taskId: ref.id,
+          actor,
+          prUrl,
+          summary,
+        })
+        announce(ref.id, true)
+        return text(
+          `${ref.code} is now ${statusText("review")} with ${result.prUrl}. Your claim ended: stop working on it.\n` +
+            `A person will approve it or return it with a comment. If it comes back, get_task shows the REVIEW FEEDBACK.`
+        )
+      })
+  )
+
+  server.registerTool(
+    "release_task",
+    {
+      title: "Give a task back",
+      description: TOOL_DESCRIPTIONS.release_task,
+      inputSchema: toolInputs.release_task,
+      annotations: writes,
+    },
+    ({ task, reason }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task)
+        await releaseTask({ organizationId, taskId: ref.id, actor, reason })
+        announce(ref.id, true)
+        return text(
+          `${ref.code} is back in ${statusText("todo")} and free for someone else. Your reason is in its history.`
+        )
+      })
+  )
+
+  server.registerTool(
+    "create_task",
+    {
+      title: "Create a task",
+      description: TOOL_DESCRIPTIONS.create_task,
+      inputSchema: toolInputs.create_task,
+      annotations: writes,
+    },
+    ({ project, title, description, priority }) =>
+      guarded(async () => {
+        const found = await resolveProject(db, organizationId, project)
+        const created = await createTask({
+          organizationId,
+          projectId: found.id,
+          title,
+          description,
+          priority,
+          actor,
+        })
+        announce(created.id, true)
+        return text(
+          `Created ${taskCode(found.key, created.number)} in ${found.name}, in ${statusText("todo")}, unclaimed. Claim it with claim_task only if you were asked to work on it.`
+        )
+      })
+  )
+
+  server.registerTool(
+    "complete_task",
+    {
+      title: "Complete a task",
+      description: TOOL_DESCRIPTIONS.complete_task,
+      inputSchema: toolInputs.complete_task,
+      annotations: { ...writes, idempotentHint: true },
+    },
+    ({ task }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task)
+        await completeAsAgent({ organizationId, taskId: ref.id, actor })
+        announce(ref.id, true)
+        return text(`${ref.code} is now ${statusText("done")}.`)
+      })
+  )
+
+  return server
+}

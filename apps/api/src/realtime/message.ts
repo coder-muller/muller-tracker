@@ -5,13 +5,17 @@ import { z } from "zod"
  * data and the caller's own rights in it, `members` the people and what each
  * holds, `invitations` the pending invitations (which the members query
  * carries), `audit` a new entry in its audit log (the signal carries no
- * entry: the ones who may read the log refetch it).
+ * entry: the ones who may read the log refetch it), `projects` the workspace's
+ * projects, `tasks` its tasks and their history (the signal names the task ids
+ * touched in `targets`).
  */
 const WORKSPACE_TOPICS = [
   "workspace",
   "members",
   "invitations",
   "audit",
+  "projects",
+  "tasks",
 ] as const
 
 /**

@@ -125,6 +125,8 @@ describe("presets", () => {
           invitation: ["cancel", "create"],
           member: ["delete", "update"],
           organization: ["update"],
+          project: ["archive", "update", "create"],
+          task: ["delete"],
           // @ts-expect-error -- an unknown resource from an old client
           ac: ["read"],
         },

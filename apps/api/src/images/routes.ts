@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/pg-core"
 import { Hono } from "hono"
 
 import { getDb } from "../db"
-import { invitations, members, workspaces, users } from "../db/schema"
+import { invitations, members, projects, workspaces, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { requireSession, type SessionEnv } from "../http/session"
 import { buildImageUrl, parseImageKey, type ParsedImage } from "./policy"
@@ -68,6 +68,20 @@ async function currentValue(image: ParsedImage) {
       .limit(1)
     return row?.value ?? null
   }
+  if (image.slot === "project") {
+    // Project logos hold their own path; the object is current while a
+    // project of this workspace still points at it.
+    const path = buildImageUrl(image)
+    const [row] = await db
+      .select({ value: projects.logo })
+      .from(projects)
+      .where(
+        and(eq(projects.organizationId, image.ownerId), eq(projects.logo, path))
+      )
+      .limit(1)
+    return row?.value ?? null
+  }
+  if (image.slot === "task") return null
   const [row] = await db
     .select({ value: workspaces.logo })
     .from(workspaces)

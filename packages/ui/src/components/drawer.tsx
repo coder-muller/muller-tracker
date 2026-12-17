@@ -157,6 +157,16 @@ function DrawerContent({
   )
 }
 
+/**
+ * Keeps the focused field of a bottom sheet in view while a software keyboard
+ * is open, and exposes --drawer-keyboard-inset for a footer to sit above it.
+ */
+function DrawerVirtualKeyboardProvider({
+  ...props
+}: React.ComponentProps<typeof DrawerPrimitive.VirtualKeyboardProvider>) {
+  return <DrawerPrimitive.VirtualKeyboardProvider {...props} />
+}
+
 function DrawerHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -211,4 +221,5 @@ export {
   DrawerFooter,
   DrawerTitle,
   DrawerDescription,
+  DrawerVirtualKeyboardProvider,
 }

@@ -5,6 +5,7 @@ import { getEnv } from "./env"
 import { r2Origin } from "./images/r2"
 import { startRealtimeListener } from "./realtime/listener"
 import { createServer } from "./server"
+import { startLeaseSweep } from "./tasks/sweep"
 
 // Fail at boot, not on the first sign-up, when the environment is wrong
 // (e.g. production left on EMAIL_DELIVERY=console).
@@ -26,6 +27,10 @@ if (webDist && !existsSync(join(webDist, "index.html"))) {
 // One dedicated LISTEN connection per process fans every change out to the
 // streams this process holds, whichever process served the mutation.
 startRealtimeListener()
+
+// Claims are 30-minute leases: once a minute, one process (an advisory lock
+// decides which) sends tasks whose lease ran out back to "A fazer".
+startLeaseSweep()
 
 export default {
   port,

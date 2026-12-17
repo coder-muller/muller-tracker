@@ -6,7 +6,14 @@
 export const AUDIT_RISKS = ["low", "medium", "high"] as const
 export type AuditRisk = (typeof AUDIT_RISKS)[number]
 
-export const AUDIT_DOMAINS = ["workspace", "member", "invitation"] as const
+export const AUDIT_DOMAINS = [
+  "workspace",
+  "member",
+  "invitation",
+  "project",
+  "task",
+  "agent",
+] as const
 export type AuditDomain = (typeof AUDIT_DOMAINS)[number]
 
 /**
@@ -27,6 +34,13 @@ export const AUDIT_ACTIONS = {
   "invitation.resend": { risk: "low" },
   "invitation.cancel": { risk: "low" },
   "invitation.reject": { risk: "low" },
+  "project.create": { risk: "low" },
+  "project.update": { risk: "medium" },
+  "project.archive": { risk: "medium" },
+  "task.delete": { risk: "medium" },
+  "agent.create": { risk: "medium" },
+  "agent.update": { risk: "low" },
+  "agent.revoke": { risk: "medium" },
 } as const satisfies Record<string, { risk: AuditRisk }>
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS
@@ -63,6 +77,7 @@ export function actionsIn(domain: AuditDomain): AuditAction[] {
   return ACTIONS.filter((action) => domainOf(action) === domain)
 }
 
+import type { AgentAvatar } from "../tasks/shared"
 import type { MarkPalette, MarkShape } from "../workspaces/shared"
 
 /** One field that changed. */
@@ -74,6 +89,8 @@ export type AuditChange =
     }
   /** A workspace's drawn mark: its two halves are one change. */
   | { field: "mark"; from: AuditMark; to: AuditMark }
+  /** An agent key's look: palette and icon. */
+  | { field: "avatar"; from: AgentAvatar | null; to: AgentAvatar }
   /** Entries like "member.update". */
   | { field: "permissions"; added: string[]; removed: string[] }
 

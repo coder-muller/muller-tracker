@@ -38,6 +38,8 @@ export const WORKSPACE_TOPICS = [
   "members",
   "invitations",
   "audit",
+  "projects",
+  "tasks",
 ] as const
 export const USER_TOPICS = [
   "workspaces",
@@ -57,7 +59,7 @@ export type RealtimeChange =
       topics: WorkspaceTopic[]
       origin: string | null
       /**
-       * The ids of the members or invitations a change touched. Absent:
+       * The ids of the members, invitations or tasks a change touched. Absent:
        * anything may have changed.
        */
       targets?: string[]

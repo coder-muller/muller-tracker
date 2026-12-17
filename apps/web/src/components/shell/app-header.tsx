@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router"
 
 import { LogoMark } from "@/components/logo"
 import { SearchPlaceholder } from "@/components/shell/search-placeholder"
+import { NewTaskButton } from "@/components/tasks/new-task-button"
 import { WorkspaceSwitcher } from "@/components/shell/workspace-switcher"
 import { UserMenu } from "@/components/shell/user-menu"
 import { siteName } from "@/lib/site"
@@ -53,6 +54,7 @@ export function AppHeader() {
             phone. Disabled until it arrives; its place is held now. */}
         <div className="flex flex-1 items-center justify-end gap-2 pr-2 pl-2 md:pl-4">
           <SearchPlaceholder />
+          <NewTaskButton />
         </div>
         <div className="flex shrink-0 items-center">
           <UserMenu />

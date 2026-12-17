@@ -73,13 +73,21 @@ export async function headObject(key: string) {
 }
 
 /** The first bytes of the object (ranged GET), for the magic-number check. */
-export async function readObjectHead(key: string) {
+export async function readObjectHead(key: string, length = SIGNATURE_BYTES) {
   const result = await r2().send(
     new GetObjectCommand({
       Bucket: r2Bucket(),
       Key: key,
-      Range: `bytes=0-${SIGNATURE_BYTES - 1}`,
+      Range: `bytes=0-${length - 1}`,
     })
+  )
+  return (await result.Body?.transformToByteArray()) ?? new Uint8Array()
+}
+
+/** The whole object; callers keep it to files they already size-checked. */
+export async function readObject(key: string) {
+  const result = await r2().send(
+    new GetObjectCommand({ Bucket: r2Bucket(), Key: key })
   )
   return (await result.Body?.transformToByteArray()) ?? new Uint8Array()
 }

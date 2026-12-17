@@ -1,19 +1,71 @@
+import { TASK_IMAGE_MAX_BYTES } from "../tasks/shared"
 import {
-  IMAGE_PATH_PREFIX,
-  type ImageContentType,
   IMAGE_CONTENT_TYPES,
+  IMAGE_MAX_BYTES,
+  IMAGE_PATH_PREFIX,
+  TASK_IMAGE_CONTENT_TYPES,
+  type ImageContentType,
+  type TaskImageContentType,
 } from "./shared"
 
-export type ImageSlot = "avatar" | "logo"
-type ImageExtension = "webp" | "jpg"
+export type ImageSlot = "avatar" | "logo" | "project" | "task"
+type ImageExtension = "webp" | "jpg" | "png"
+/** Every type any slot stores; each slot accepts a subset (`SLOTS`). */
+export type StoredContentType = ImageContentType | TaskImageContentType
 
-/** `{scope}/{ownerId}/{folder}/{uuid}.{ext}`: one entry per kind of image. */
-const SLOTS = {
-  avatar: { scope: "users", folder: "avatar" },
-  logo: { scope: "workspaces", folder: "logo" },
-} as const satisfies Record<ImageSlot, { scope: string; folder: string }>
+type SlotPolicy = {
+  scope: "users" | "workspaces"
+  folder: string
+  extensions: readonly ImageExtension[]
+  maxBytes: number
+}
 
-const SLOT_NAMES: ImageSlot[] = ["avatar", "logo"]
+/**
+ * `{scope}/{ownerId}/{folder}/{uuid}.{ext}`: one entry per kind of image. A
+ * workspace's project logos and task prints live under the workspace, so
+ * deleting the workspace clears them with its prefix.
+ */
+const SLOTS: Record<ImageSlot, SlotPolicy> = {
+  avatar: {
+    scope: "users",
+    folder: "avatar",
+    extensions: ["webp", "jpg"],
+    maxBytes: IMAGE_MAX_BYTES,
+  },
+  logo: {
+    scope: "workspaces",
+    folder: "logo",
+    extensions: ["webp", "jpg"],
+    maxBytes: IMAGE_MAX_BYTES,
+  },
+  project: {
+    scope: "workspaces",
+    folder: "project",
+    extensions: ["webp", "jpg"],
+    maxBytes: IMAGE_MAX_BYTES,
+  },
+  task: {
+    scope: "workspaces",
+    folder: "task",
+    extensions: ["png", "webp", "jpg"],
+    maxBytes: TASK_IMAGE_MAX_BYTES,
+  },
+}
+
+const SLOT_NAMES: ImageSlot[] = ["avatar", "logo", "project", "task"]
+
+/** The largest file a slot stores. */
+export function maxBytesOf(slot: ImageSlot) {
+  return SLOTS[slot].maxBytes
+}
+
+/** Whether the slot accepts files of this type. */
+export function slotAcceptsType(slot: ImageSlot, contentType: string) {
+  const extension = Object.entries(EXTENSION_BY_TYPE).find(
+    ([type]) => type === contentType
+  )?.[1]
+  return extension !== undefined && SLOTS[slot].extensions.includes(extension)
+}
 
 /** One signing date per window keeps the redirect target (and its cache) stable. */
 const SIGNING_WINDOW_SECONDS = 6 * 24 * 60 * 60
@@ -27,16 +79,18 @@ const TMP_PREFIX = "tmp/"
 const OWNER_ID = "[a-zA-Z0-9_-]{1,128}"
 const OBJECT_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 const KEY_PATTERN = new RegExp(
-  `^(users|workspaces)/(${OWNER_ID})/(avatar|logo)/(${OBJECT_ID})\\.(webp|jpg)$`
+  `^(users|workspaces)/(${OWNER_ID})/(avatar|logo|project|task)/(${OBJECT_ID})\\.(webp|jpg|png)$`
 )
 
-const EXTENSION_BY_TYPE: Record<ImageContentType, ImageExtension> = {
+const EXTENSION_BY_TYPE: Record<StoredContentType, ImageExtension> = {
   "image/webp": "webp",
   "image/jpeg": "jpg",
+  "image/png": "png",
 }
-const TYPE_BY_EXTENSION: Record<ImageExtension, ImageContentType> = {
+const TYPE_BY_EXTENSION: Record<ImageExtension, StoredContentType> = {
   webp: "image/webp",
   jpg: "image/jpeg",
+  png: "image/png",
 }
 
 export type ParsedImage = {
@@ -48,6 +102,12 @@ export type ParsedImage = {
 
 export function isImageContentType(value: string): value is ImageContentType {
   return (IMAGE_CONTENT_TYPES as readonly string[]).includes(value)
+}
+
+export function isTaskImageContentType(
+  value: string
+): value is TaskImageContentType {
+  return (TASK_IMAGE_CONTENT_TYPES as readonly string[]).includes(value)
 }
 
 export function contentTypeForExtension(extension: ImageExtension) {
@@ -63,7 +123,11 @@ export function parseImageKey(key: string): ParsedImage | null {
     (name) => SLOTS[name].scope === scope && SLOTS[name].folder === folder
   )
   if (!slot || !ownerId || !objectId) return null
-  if (extension !== "webp" && extension !== "jpg") return null
+  if (extension !== "webp" && extension !== "jpg" && extension !== "png") {
+    return null
+  }
+  // A slot only holds the types it accepts (no png avatar).
+  if (!SLOTS[slot].extensions.includes(extension)) return null
   return { slot, ownerId, objectId, extension }
 }
 
@@ -91,7 +155,7 @@ export function tmpKeyFor(image: ParsedImage) {
 export function newTmpKey(input: {
   slot: ImageSlot
   ownerId: string
-  contentType: ImageContentType
+  contentType: StoredContentType
 }) {
   return tmpKeyFor({
     slot: input.slot,
@@ -137,13 +201,18 @@ export function signingWindow(now = Date.now()) {
   return { signingDate: new Date(signingMs), maxAge: Math.max(0, seconds) }
 }
 
-/** The first bytes of a WebP ("RIFF"...."WEBP") or JPEG (FF D8 FF) file. */
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+/** The first bytes of a PNG, WebP ("RIFF"...."WEBP") or JPEG (FF D8 FF) file. */
 export function hasImageSignature(
   bytes: Uint8Array,
   extension: ImageExtension
 ) {
   if (extension === "jpg") {
     return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  }
+  if (extension === "png") {
+    return PNG_SIGNATURE.every((byte, index) => bytes[index] === byte)
   }
   const text = (from: number, to: number) =>
     String.fromCharCode(...bytes.subarray(from, to))

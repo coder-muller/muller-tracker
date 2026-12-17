@@ -1,3 +1,4 @@
+import { apiKey } from "@better-auth/api-key"
 import { passkey } from "@better-auth/passkey"
 import { betterAuth } from "better-auth"
 import { and, eq, or } from "drizzle-orm"
@@ -15,6 +16,13 @@ import {
   type AuditInput,
 } from "../audit/record"
 import { ADMIN_ROLE } from "../admin/shared"
+import {
+  AGENT_KEY_NAME_MAX,
+  AGENT_KEY_NAME_MIN,
+  AGENT_KEY_PREFIX,
+  AGENT_KEY_RATE_MAX,
+  AGENT_KEY_RATE_WINDOW_MS,
+} from "../tasks/shared"
 import { getDb } from "../db"
 import * as schema from "../db/schema"
 import { sendInvitationEmail } from "../email/send-invitation-email"
@@ -210,6 +218,14 @@ function createAuth() {
       "/admin/set-role",
       "/admin/set-user-password",
       "/admin/update-user",
+      // API keys: every route is closed. /api/workspaces/agents/keys calls
+      // the few it needs through `auth.api` behind its own checks (a member
+      // of the workspace, audit), and MCP verifies keys the same way.
+      "/api-key/create",
+      "/api-key/get",
+      "/api-key/list",
+      "/api-key/update",
+      "/api-key/delete",
     ],
 
     /**
@@ -503,6 +519,26 @@ function createAuth() {
     },
 
     plugins: [
+      /**
+       * Agent keys (see `tasks/agent-keys.ts`). A key belongs to the person
+       * who made it and is bound to one workspace through its metadata. Only
+       * the bearer check over MCP and the workspace routes reach it: its own
+       * HTTP routes are all in `disabledPaths`. Keys are stored hashed, shown
+       * once, and limited per key (120 calls a minute); the plugin updates
+       * `lastRequest` on every call, which is what "last used" shows.
+       */
+      apiKey({
+        defaultPrefix: AGENT_KEY_PREFIX,
+        requireName: true,
+        minimumNameLength: AGENT_KEY_NAME_MIN,
+        maximumNameLength: AGENT_KEY_NAME_MAX,
+        enableMetadata: true,
+        rateLimit: {
+          enabled: true,
+          timeWindow: AGENT_KEY_RATE_WINDOW_MS,
+          maxRequests: AGENT_KEY_RATE_MAX,
+        },
+      }),
       /**
        * Bans (with their reason and end date) and the `role` column. A ban
        * deletes every session at once and refuses new ones whatever the way
