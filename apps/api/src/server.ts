@@ -11,7 +11,11 @@ import {
   weakEtagOf,
 } from "./http/conditional"
 
-/** Per-page HTML baked by the web build (see seoPages in its vite config). */
+/**
+ * Per-page HTML baked by the web build: `seoPages` in apps/web/vite.config.ts
+ * writes one head per page plus a 404 page and a manifest.json (the page
+ * table, in matching order) into dist/_pages.
+ */
 const PAGES_DIR = "_pages"
 const NOT_FOUND_PAGE = "404.html"
 
@@ -397,8 +401,9 @@ export function createServer(
       }
 
       // A known page gets its own baked head (title, description, robots);
-      // an unknown path gets a real 404 that still renders the SPA's
-      // not-found screen.
+      // an unknown path gets a real 404 status with the baked not-found page,
+      // which is the SPA shell, so the client router renders its not-found
+      // screen. Without the manifest (older build) every path gets index.html.
       if (pages) {
         const page = matchRoute(pages.routes, pathname)
         const file = page?.file ?? pages.notFound

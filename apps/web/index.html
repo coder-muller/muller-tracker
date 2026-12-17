@@ -24,8 +24,23 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Base tags for dev and the fallback. The build bakes a per-page copy of this head (title, description, canonical, robots, share tags) into dist/_pages, see vite.config.ts. -->
     <title>Müller Tracker</title>
     <meta name="description" content="Suas tarefas, resolvidas por agentes." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Müller Tracker" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content="Müller Tracker" />
+    <meta
+      property="og:description"
+      content="Suas tarefas, resolvidas por agentes."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Müller Tracker" />
+    <meta
+      name="twitter:description"
+      content="Suas tarefas, resolvidas por agentes."
+    />
   </head>
   <body>
     <div id="root"></div>
