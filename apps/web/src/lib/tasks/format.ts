@@ -47,6 +47,30 @@ function isStatus(value: unknown): value is TaskStatus {
   return typeof value === "string" && Object.hasOwn(STATUS_LABEL, value)
 }
 
+const PREVIOUS_TITLE_CLIP = 80
+
+/** "editou o título (era "…")": the old title stays readable, the rest is named. */
+function describeEdit(event: TaskEvent): string {
+  const fields = event.data?.fields ?? []
+  const previousTitle = event.data?.previous?.title
+  const parts: string[] = []
+  if (fields.includes("title")) {
+    const old =
+      typeof previousTitle === "string"
+        ? ` (era "${
+            previousTitle.length > PREVIOUS_TITLE_CLIP
+              ? `${previousTitle.slice(0, PREVIOUS_TITLE_CLIP)}…`
+              : previousTitle
+          }")`
+        : ""
+    parts.push(`o título${old}`)
+  }
+  if (fields.includes("description")) parts.push("a descrição")
+  if (fields.includes("priority")) parts.push("a prioridade")
+  if (parts.length === 0) return "editou a tarefa"
+  return `editou ${parts.join(", ")}`
+}
+
 /**
  * What an entry of the history says, in pt-BR, after the actor's name. The
  * comment or note of an entry is shown apart (`event.body`).
@@ -56,7 +80,7 @@ export function describeEvent(event: TaskEvent): string {
     case "created":
       return "criou a tarefa"
     case "edited":
-      return "editou a tarefa"
+      return describeEdit(event)
     case "status": {
       const to = event.data?.to
       if (event.data?.returned) return "devolveu a tarefa com um comentário"

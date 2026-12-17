@@ -109,6 +109,11 @@ export function isPriority(value: unknown): value is Priority {
 // ---------------------------------------------------------------------------
 
 export const TITLE_MAX = 200
+/** A title is one line: no control characters, so it cannot fake a section of what agents read. */
+// oxlint-disable-next-line no-control-regex -- matching control characters is the point
+export const TITLE_SINGLE_LINE = /^[^\u0000-\u001f\u007f\u0085\u2028\u2029]*$/
+export const TITLE_SINGLE_LINE_MESSAGE =
+  "The title must be a single line, without line breaks or control characters"
 export const DESCRIPTION_MAX = 20_000
 export const EVENT_BODY_MAX = 20_000
 export const PROJECT_NAME_MAX = 80
@@ -320,6 +325,8 @@ export type TaskEventData = {
   to?: TaskStatus
   returned?: boolean
   fields?: string[]
+  /** What an edit replaced: only the title and description that changed. */
+  previous?: { title?: string; description?: string }
   url?: string
   holder?: string
   previousHolder?: string

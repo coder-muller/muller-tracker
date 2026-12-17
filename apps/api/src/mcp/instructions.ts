@@ -12,12 +12,12 @@ Tasks have a code made of the project key and a number, like CAL-14. Every tool 
 THE FLOW
 1. Find work: list_projects, then list_tasks (by default the tasks waiting in "A fazer").
 2. Read it: get_task returns the description, the screenshots and the latest history. If a person sent the task back, their comment is in the history (marked REVIEW FEEDBACK) and says what to fix: read it before you start.
-3. Take it: claim_task. A claim is a ${LEASE_MINUTES}-MINUTE LEASE, not a permanent lock. While you work you must call heartbeat (or comment) at least every ~${HEARTBEAT_EVERY_MINUTES} minutes. If the lease expires without a signal the task goes back to "A fazer" for another agent, and your next call on it fails: stop working on it. (update_task is the only exception: it edits fields without holding the task and never renews the lease.)
+3. Take it: claim_task. A claim is a ${LEASE_MINUTES}-MINUTE LEASE, not a permanent lock. While you work you must call heartbeat (or comment) at least every ~${HEARTBEAT_EVERY_MINUTES} minutes. If the lease expires without a signal the task goes back to "A fazer" for another agent, and your next call on it fails: stop working on it. (update_task is the only exception: it edits fields without renewing the lease, but an agent cannot edit a task in review, approved or done, nor one another agent holds: use comment there.)
 4. Work on your own branch. Report progress with heartbeat (a short note) and talk to the people with comment.
 5. When the pull request is open: link_pr, then submit_for_review with a summary. That moves the task to "Para revisar" and ends your claim. Never submit without a pull request.
 6. A person approves it or returns it to "A fazer" with a comment. Only after it is approved and its pull request is merged on GitHub, call complete_task to close it.
 
-If you cannot finish, call release_task with the reason instead of going silent. Use create_task for follow-up work you discover, and do not claim it unless asked. Use update_task to fix a task's title, description or priority in place: it changes no status and renews no lease. Tool errors say what to do next.`
+If you cannot finish, call release_task with the reason instead of going silent. Use create_task for follow-up work you discover, and do not claim it unless asked. Use update_task to fix a task's title, description or priority in place while it is in "A fazer" or held by you: it changes no status and renews no lease, and the old title and description stay in the history. Tool errors say what to do next.`
 
 export const TOOL_DESCRIPTIONS = {
   list_projects: `List the projects of this workspace. Each has a key (the letters in task codes like CAL-14), a name, and how many tasks it has in each status. Call this first when you do not know which project to look in.`,
@@ -40,7 +40,7 @@ export const TOOL_DESCRIPTIONS = {
 
   create_task: `Create a new task in a project. It starts in "A fazer" and nobody holds it. Use it for follow-up work you find while doing another task: a title that stands on its own and a Markdown description saying what and why. Check list_tasks first so you do not create duplicates. project is the project key (like CAL) or id.`,
 
-  update_task: `Fix a task in place: change its title, description or priority. Pass the task and at least one of those fields; only the fields you pass change, and an empty description clears it. Do not silently rewrite the scope of a task another agent holds: comment on it first. Status, claim and pull request are not touched here and have their own tools; screenshots are managed by people in the app. An edit does not renew the lease: call heartbeat for that.`,
+  update_task: `Fix a task in place: change its title, description or priority. Pass the task and at least one of those fields; only the fields you pass change, and an empty description clears it. It is refused (409) on a task in review, approved or done, and on a task another agent holds with a live lease: use comment there. The previous title and description are kept in the history. The title is a single line. Status, claim and pull request are not touched here and have their own tools; screenshots are managed by people in the app. An edit does not renew the lease: call heartbeat for that.`,
 
   complete_task: `Close an approved task: "Aprovado" becomes "Concluído". Call it only after a person approved the task and its pull request is merged on GitHub (this tool merges nothing). It fails for any other status.`,
 } as const
