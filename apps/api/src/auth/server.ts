@@ -209,11 +209,12 @@ function createAuth() {
     /**
      * Account > Sessions lists the person's sessions with better-auth's
      * `/list-sessions`, which rejects a session older than `freshAge` (default
-     * 1 day) with 403 SESSION_NOT_FRESH. In this version `freshAge` only gates
-     * that route, `/unlink-account` and a password-less `/delete-user`, and
-     * the last two are in `disabledPaths` (destructive actions here confirm
-     * with a code or a passkey instead), so `0` (no freshness check) relaxes
-     * nothing else.
+     * 1 day) with 403 SESSION_NOT_FRESH. In this version `freshAge` also gates
+     * `/unlink-account` and a password-less `/delete-user` (both in
+     * `disabledPaths`) and the passkey plugin's registration routes. Those
+     * already need the short-lived add-passkey grant, which takes an emailed
+     * code or an existing passkey, so `0` (no freshness check) gives up no
+     * real protection.
      */
     session: { freshAge: 0 },
 
