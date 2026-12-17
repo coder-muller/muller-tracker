@@ -93,12 +93,38 @@ describe("keysForUserTopics", () => {
   })
 })
 
+describe("projects and tasks topics", () => {
+  test("projects refresh the project list; tasks, everything about tasks", () => {
+    expect(keysForWorkspaceTopics("w1", ["projects"])).toEqual([
+      ["workspace", "w1", "projects"],
+    ])
+    expect(keysForWorkspaceTopics("w1", ["tasks"])).toEqual([
+      ["workspace", "w1", "tasks"],
+    ])
+  })
+
+  test("a tasks frame keeps the ids it names", () => {
+    expect(
+      parseChange(
+        '{"room":"workspace","topics":["tasks"],"targets":["t1","t2"],"origin":null}'
+      )
+    ).toEqual({
+      room: "workspace",
+      topics: ["tasks"],
+      origin: null,
+      targets: ["t1", "t2"],
+    })
+  })
+})
+
 describe("allKeys", () => {
   test("a full resync covers the workspace on screen and my lists", () => {
     expect(allKeys("w1")).toEqual([
       ["workspace", "w1", "current"],
       ["workspace", "w1", "members"],
       ["workspace", "w1", "audit", "log"],
+      ["workspace", "w1", "projects"],
+      ["workspace", "w1", "tasks"],
       ["workspaces", "mine"],
       ["invitations", "mine"],
       ["account", "owned-workspaces"],

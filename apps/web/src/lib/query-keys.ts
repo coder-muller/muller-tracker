@@ -26,6 +26,24 @@ export const queryKeys = {
   auditSnapshot: (workspaceId: string | null, entryId: string) =>
     ["workspace", workspaceId, "audit", "snapshot", entryId] as const,
 
+  /** The workspace's (non-archived) projects. */
+  projects: (workspaceId: string | null) =>
+    ["workspace", workspaceId, "projects"] as const,
+  /** Prefix of everything about tasks: the list, each detail, each history. */
+  tasks: (workspaceId: string | null) =>
+    ["workspace", workspaceId, "tasks"] as const,
+  /** The compact rows of every project (one list; scopes are cut from it). */
+  taskRows: (workspaceId: string | null) =>
+    ["workspace", workspaceId, "tasks", "rows"] as const,
+  taskDetail: (workspaceId: string | null, taskId: string) =>
+    ["workspace", workspaceId, "tasks", "detail", taskId] as const,
+  /** A task's history (an infinite list, newest first). */
+  taskEvents: (workspaceId: string | null, taskId: string) =>
+    ["workspace", workspaceId, "tasks", "events", taskId] as const,
+  /** The API keys of agents I created in this workspace. */
+  agentKeys: (workspaceId: string | null) =>
+    ["workspace", workspaceId, "agent-keys"] as const,
+
   /** The workspaces I belong to (better-auth `organization.list`). */
   myWorkspaces: ["workspaces", "mine"] as const,
   /** Invitations sent to my e-mail (`GET /api/account/invitations`). */

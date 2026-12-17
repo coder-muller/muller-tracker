@@ -37,6 +37,12 @@ export function keysForWorkspaceTopics(
       // Every filtered view of the log, under one prefix; `flush` reads only
       // the first page of the ones on screen.
       keys.push(queryKeys.auditLogs(workspaceId))
+    } else if (topic === "projects") {
+      keys.push(queryKeys.projects(workspaceId))
+    } else if (topic === "tasks") {
+      // The list, each detail and each history, under one prefix; `flush`
+      // reads only what the signal names (see `refreshTasks`).
+      keys.push(queryKeys.tasks(workspaceId))
     } else {
       // The pending invitations come with the members query.
       keys.push(queryKeys.members(workspaceId))
@@ -88,6 +94,8 @@ export function allKeys(workspaceId: string | null): QueryKey[] {
           queryKeys.current(workspaceId),
           queryKeys.members(workspaceId),
           queryKeys.auditLogs(workspaceId),
+          queryKeys.projects(workspaceId),
+          queryKeys.tasks(workspaceId),
         ]
       : []),
     queryKeys.myWorkspaces,
@@ -226,6 +234,18 @@ function isAuditLogsKey(
   )
 }
 
+/** Whether `key` is the prefix of everything a workspace holds about tasks. */
+function isTasksKey(
+  key: QueryKey
+): key is readonly [string, string, ...string[]] {
+  return (
+    key.length === 3 &&
+    key[0] === "workspace" &&
+    typeof key[1] === "string" &&
+    key[2] === "tasks"
+  )
+}
+
 /** Whether `key` is a workspace's members query (it carries the invitations). */
 function isMembersKey(key: QueryKey) {
   return (
@@ -330,6 +350,28 @@ function flush(queryClient: QueryClient) {
         })
         .catch(() => {
           // The chunk did not load (offline): the next signal or visit reads the top.
+        })
+      continue
+    }
+
+    // A task changed: read the ones the signal names (their detail, their row
+    // in the list, the top of their history), not the whole list.
+    if (isTasksKey(key)) {
+      const workspaceId = key[1]
+      // A hidden tab only marks them stale; focus refetches what is on screen.
+      if (hidden) {
+        void queryClient.invalidateQueries({
+          queryKey: key,
+          refetchType: "none",
+        })
+        continue
+      }
+      void import("@/lib/tasks/refresh")
+        .then(({ refreshTasks }) =>
+          refreshTasks(queryClient, workspaceId, targets ? [...targets] : null)
+        )
+        .catch(() => {
+          // The chunk did not load (offline): the next signal or visit reads them.
         })
       continue
     }
