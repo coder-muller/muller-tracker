@@ -27,6 +27,10 @@ function frameOf(event: RoomEvent) {
             topics: event.topics,
             at: event.at,
             origin: event.origin ?? null,
+            // Only workspace changes name records; omitted when unknown.
+            ...(event.room === "workspace" && event.targets
+              ? { targets: event.targets }
+              : {}),
           })
         : sseFrame(event.type, { at: Date.now() })
     frames.set(event, frame)
@@ -56,7 +60,8 @@ function full(c: Context) {
  * claim answers 409 WORKSPACE_CHANGED, a non-member 400 NO_ACTIVE_WORKSPACE).
  * Nobody can name another person's user room: it is always the session's.
  *
- * Frames: `ready`, `change` (with `room`: `workspace` or `user`), `resync`,
+ * Frames: `ready`, `change` (with `room`: `workspace` or `user`; a workspace
+ * one may carry `targets`, the ids of the records it touched), `resync`,
  * `revoked`, plus `ping` every 25 s and `max-age` right before the 15-minute
  * close (both with `{}` data), which a client uses to tell a live stream from
  * a dead one.

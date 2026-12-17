@@ -9,6 +9,8 @@ export type RoomEvent =
       topics: WorkspaceTopic[]
       at: number
       origin: string | undefined
+      /** Records touched; undefined means anything may have changed. */
+      targets?: string[] | undefined
     }
   | {
       type: "change"
@@ -247,7 +249,7 @@ export function dispatch(notification: Notification, now = Date.now()) {
   const wants = only === undefined ? undefined : (e: Entry) => e.userId === only
 
   if (notification.kind === "change") {
-    const { actorId, origin, topics } = notification
+    const { actorId, origin, topics, targets } = notification
     deliver(
       room,
       changeEvents(
@@ -257,6 +259,7 @@ export function dispatch(notification: Notification, now = Date.now()) {
           topics,
           at: now,
           origin: o,
+          targets,
         }),
         actorId,
         origin

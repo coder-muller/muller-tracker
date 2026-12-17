@@ -95,6 +95,8 @@ const changeData = z.strictObject({
     .min(1),
   at: z.number(),
   origin: z.string().nullable(),
+  // The records a change touched, when it says.
+  targets: z.array(z.string()).optional(),
 })
 
 function change(frame: SseFrame) {
@@ -330,7 +332,7 @@ test("access: a saved access reaches the whole workspace as `members` and only t
   const targetStream = await stream(b, target, fx.w1)
   const bystanderStream = await stream(b, bystander, fx.w1)
   const targetOther = await stream(a, target, fx.w1)
-  const targetId = target.memberIds.get(fx.w1)
+  const targetId = target.memberIds.get(fx.w1) ?? ""
 
   const origin = fx.origin()
   const saved = await call(
@@ -350,7 +352,10 @@ test("access: a saved access reaches the whole workspace as `members` and only t
     await watcher.waitFor(changeOn("members"), FANOUT_MS)
     await watcher.waitFor(changeOn("workspace"), FANOUT_MS)
   }
-  await bystanderStream.waitFor(changeOn("members"), FANOUT_MS)
+  // The member list names the one member it touched, and only that.
+  const listed = await bystanderStream.waitFor(changeOn("members"), FANOUT_MS)
+  expect(change(listed).targets).toEqual([targetId])
+  expect(listed.raw).not.toContain(target.userId)
   // The workspace's data carries the target's own rights: nobody else hears it.
   expect(
     await bystanderStream.stays(
@@ -420,8 +425,13 @@ test("revoke: removing a member sends `revoked` and closes their stream; the oth
   expect(removedInbox.isClosed()).toBe(false)
   removedInbox.close()
 
-  // The owner is told the member list changed and keeps the stream.
-  await ownerStream.waitFor(changeFrom(origin, "members"), FANOUT_MS)
+  // The owner is told the member list changed (naming the member removed)
+  // and keeps the stream.
+  const told = await ownerStream.waitFor(
+    changeFrom(origin, "members"),
+    FANOUT_MS
+  )
+  expect(change(told).targets).toEqual([removed.memberIds.get(fx.w1) ?? ""])
   expect(ownerStream.isClosed()).toBe(false)
   expect(ownerStream.frames.some((frame) => frame.event === "revoked")).toBe(
     false

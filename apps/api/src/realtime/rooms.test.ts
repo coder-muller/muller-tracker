@@ -55,6 +55,24 @@ describe("workspace room", () => {
     expect(none.events).toEqual([])
   })
 
+  test("the targets reach every stream of the room, untouched", () => {
+    const actor = join("u1", "w-a")
+    const other = join("u2", "w-a")
+    dispatch(
+      {
+        kind: "change",
+        workspaceId: "w-a",
+        topics: ["members"],
+        origin: "tab-12345",
+        actorId: "u1",
+        targets: ["r1", "r2"],
+      },
+      42
+    )
+    expect(actor.events[0]).toMatchObject({ targets: ["r1", "r2"] })
+    expect(other.events[0]).toMatchObject({ targets: ["r1", "r2"] })
+  })
+
   test("a targeted change reaches only that person's streams", () => {
     const mine = join("u1", "w-a")
     const mineToo = join("u1", "w-a")

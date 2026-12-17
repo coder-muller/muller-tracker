@@ -4,6 +4,7 @@ import { getDb } from "../db"
 import { REALTIME_CHANNEL } from "./constants"
 import {
   encodeNotification,
+  MAX_TARGETS,
   ORIGIN_HEADER,
   parseOrigin,
   type Notification,
@@ -50,11 +51,14 @@ type ChangeInput = {
   actorId?: string | undefined
   /** Deliver to this person's streams only. */
   userId?: string | undefined
+  /** Ids of the records touched; dropped when empty or over MAX_TARGETS. */
+  targets?: readonly string[] | undefined
 }
 
 /** The notification `publishChange` sends, for callers batching several. */
 export function changeNotification(input: ChangeInput): Notification {
-  const { workspaceId, topics, origin, actorId, userId } = input
+  const { workspaceId, topics, origin, actorId, userId, targets } = input
+  const ids = targets ? [...new Set(targets)] : []
   return {
     kind: "change",
     workspaceId,
@@ -62,6 +66,7 @@ export function changeNotification(input: ChangeInput): Notification {
     ...(origin ? { origin } : {}),
     ...(actorId ? { actorId } : {}),
     ...(userId ? { userId } : {}),
+    ...(ids.length > 0 && ids.length <= MAX_TARGETS ? { targets: ids } : {}),
   }
 }
 
@@ -130,14 +135,18 @@ function originOf(c: RequestLike) {
 
 /**
  * `publishChange` for the caller's workspace, echoing their tab's origin to
- * their own streams. `audience: "actor"` keeps it to the caller's streams;
- * `{ userId }` to that person's streams; the default is the workspace.
+ * their own streams. `targets` names the records touched, so clients refetch
+ * only those (see `targets`). `audience: "actor"` keeps it to the caller's
+ * streams; `{ userId }` to that person's streams; the default is the
+ * workspace.
  */
 export function publishFromRequest(
   c: RequestLike,
   workspaceId: string,
   topics: WorkspaceTopic[],
-  audience: "workspace" | "actor" | { userId: string } = "workspace"
+  audience: "workspace" | "actor" | { userId: string } = "workspace",
+  /** The records touched, so clients refetch only those (see `targets`). */
+  targets?: readonly string[]
 ) {
   const { origin, actorId } = originOf(c)
   return publishChange({
@@ -145,6 +154,7 @@ export function publishFromRequest(
     topics,
     origin,
     actorId,
+    targets,
     userId:
       audience === "actor"
         ? actorId

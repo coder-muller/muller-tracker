@@ -199,7 +199,13 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
     // The members list is the workspace's; what the change gives or takes
     // is only the target's own view of their rights (`current`).
     if (saved.changed) {
-      void publishFromRequest(c, workspace.organizationId, ["members"])
+      void publishFromRequest(
+        c,
+        workspace.organizationId,
+        ["members"],
+        "workspace",
+        [memberId]
+      )
       void publishFromRequest(c, workspace.organizationId, ["workspace"], {
         userId: saved.targetUserId,
       })
@@ -221,7 +227,13 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
       workspaceId: workspace.organizationId,
       userId: removed.userId,
     })
-    void publishFromRequest(c, workspace.organizationId, ["members"])
+    void publishFromRequest(
+      c,
+      workspace.organizationId,
+      ["members"],
+      "workspace",
+      [c.req.param("memberId")]
+    )
     void publishUsersFromRequest(c, [removed.userId], ["workspaces", "session"])
     return c.json({ ok: true })
   })

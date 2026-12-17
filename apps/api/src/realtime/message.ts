@@ -38,6 +38,18 @@ export function parseOrigin(value: string | null | undefined) {
   return value && ORIGIN_PATTERN.test(value) ? value : undefined
 }
 
+/** The most record ids one signal names; a bigger change names none. */
+export const MAX_TARGETS = 100
+
+// Record ids are short random strings (36-character UUIDs at most); 64 leaves
+// room, keeps 100 of them well under NOTIFY's 8000 bytes, and nothing we
+// write has a control character.
+const targetSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .refine((id) => !/\p{Cc}/u.test(id), "Not a plausible record id")
+
 /**
  * What travels through NOTIFY (limit 8000 bytes; this stays far below it).
  * Never data: member emails are only for those who may read them, so a client
@@ -57,6 +69,12 @@ const notificationSchema = z.discriminatedUnion("kind", [
     actorId: z.string().min(1).max(100).optional(),
     /** Only this person's streams hear it. Without it, the whole workspace does. */
     userId: z.string().min(1).max(100).optional(),
+    /**
+     * The records a `members` or `invitations` change touched (member and
+     * invitation ids). Absent means "anything may have changed" (a bigger
+     * change than MAX_TARGETS records, or a writer that does not say).
+     */
+    targets: z.array(targetSchema).min(1).max(MAX_TARGETS).optional(),
   }),
   // Something changed for one person: only their user room hears it.
   z.object({

@@ -386,7 +386,13 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
       ),
     })
     // The new deadline, in the workspace's list and in the invitee's inbox.
-    void publishFromRequest(c, workspace.organizationId, ["invitations"])
+    void publishFromRequest(
+      c,
+      workspace.organizationId,
+      ["invitations"],
+      "workspace",
+      [invitation.id]
+    )
     void publishToAddresses(c, [invitation.email], ["invitations"])
     return c.json({ invitationId: renewed.id, expiresAt: renewed.expiresAt })
   })
@@ -420,7 +426,13 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
       snapshot: { before: invitationSnapshot(invitation) },
     })
 
-    void publishFromRequest(c, workspace.organizationId, ["invitations"])
+    void publishFromRequest(
+      c,
+      workspace.organizationId,
+      ["invitations"],
+      "workspace",
+      [invitation.id]
+    )
     void publishToAddresses(c, [invitation.email], ["invitations"])
     return c.json({ ok: true })
   })
