@@ -62,10 +62,12 @@ function full(c: Context) {
  * a dead one.
  */
 export const realtimeRoutes = new Hono<SessionEnv>()
+  // Cheapest refusal first: no session or membership query for a full process.
+  .use(async (c, next) => (isAtCapacity() ? full(c) : next()))
   .use(requireSession)
   .get("/", async (c) => {
     const userId = c.var.user.id
-    if (isAtCapacity() || isUserAtCapacity(userId)) return full(c)
+    if (isUserAtCapacity(userId)) return full(c)
 
     const claimed = c.req.query("workspace")?.trim() || null
     if (claimed) {
