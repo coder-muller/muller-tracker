@@ -1,0 +1,48 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "jsx-a11y", "import", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn"
+  },
+  "options": {
+    "typeAware": true
+  },
+  "env": {
+    "browser": true,
+    "es2024": true
+  },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    // New JSX transform ("jsx": "react-jsx"): React need not be in scope.
+    "react/react-in-jsx-scope": "off",
+    // Side-effect imports (global CSS, fonts) are expected in app entry points.
+    "import/no-unassigned-import": "off"
+  },
+  "overrides": [
+    {
+      // Vendored shadcn primitives stay close to upstream so updates diff cleanly;
+      // their ARIA roles and label wiring are deliberate and checked upstream.
+      "files": ["packages/ui/src/components/**"],
+      "rules": {
+        "jsx-a11y/prefer-tag-over-role": "off",
+        "jsx-a11y/label-has-associated-control": "off",
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/no-noninteractive-element-interactions": "off",
+        "react/no-array-index-key": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+        "eslint/no-shadow": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/.turbo/**",
+    "**/coverage/**",
+    "**/routeTree.gen.ts",
+    "**/*.gen.ts"
+  ]
+}

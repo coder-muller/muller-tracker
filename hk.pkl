@@ -1,0 +1,50 @@
+amends "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Config.pkl"
+
+// Hooks run the repo-pinned oxfmt/oxlint from node_modules, never global ones.
+// Enable with `bun run hooks` (hk install).
+
+local const formatGlobs = List(
+  "**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs",
+  "**/*.mts", "**/*.cts", "**/*.json", "**/*.jsonc", "**/*.css", "**/*.md",
+  "**/*.yml", "**/*.yaml", "**/*.html"
+)
+
+local const lintGlobs = List(
+  "**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs",
+  "**/*.mts", "**/*.cts"
+)
+
+local const ignored = List("**/node_modules/**", "**/dist/**", "**/.turbo/**", "**/coverage/**", "bun.lock", "**/*.gen.ts")
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stage = true
+    steps {
+      ["oxfmt"] {
+        glob = formatGlobs
+        exclude = ignored
+        check = "./node_modules/.bin/oxfmt --check {{files}}"
+        fix = "./node_modules/.bin/oxfmt {{files}}"
+        batch = true
+      }
+      ["oxlint"] {
+        glob = lintGlobs
+        exclude = ignored
+        depends = "oxfmt"
+        check = "./node_modules/.bin/oxlint --deny-warnings {{files}}"
+        fix = "./node_modules/.bin/oxlint --fix --deny-warnings {{files}}"
+      }
+    }
+  }
+
+  // Same gate as CI.
+  ["pre-push"] {
+    steps {
+      ["check"] {
+        exclusive = true
+        check = "bun run check && bun run build"
+      }
+    }
+  }
+}

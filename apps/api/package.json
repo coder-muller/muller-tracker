@@ -1,0 +1,31 @@
+{
+  "name": "api",
+  "version": "0.0.1",
+  "type": "module",
+  "private": true,
+  "exports": {
+    "./client": "./src/app.ts"
+  },
+  "scripts": {
+    "dev": "NODE_ENV=development bun --env-file=../../.env --hot src/index.ts",
+    "build": "bun build src/index.ts --target=bun --outdir=dist --minify",
+    "start": "NODE_ENV=production WEB_DIST=../web/dist bun --env-file=../../.env dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "test:integration": "bun --env-file=../../.env test $(find src -name '*.integration.ts' | sed 's|^|./|')",
+    "db:generate": "bun run --env-file=../../.env drizzle-kit generate",
+    "db:migrate": "bun run --env-file=../../.env drizzle-kit migrate",
+    "db:studio": "bun run --env-file=../../.env drizzle-kit studio"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.16",
+    "postgres": "^3.4.9",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^7.0.0"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "workspaces": {
+    ".": {},
+    "apps/*": {
+      "drizzle": false,
+      "entry": ["drizzle.config.ts"],
+      "ignoreIssues": {
+        "src/db/index.ts": ["exports"],
+        "src/lib/api.ts": ["exports"],
+        "src/lib/motion-features-max.ts": ["files"],
+        "src/lib/site.ts": ["exports"]
+      }
+    },
+    "packages/*": {
+      "includeEntryExports": true
+    }
+  },
+  "ignoreBinaries": ["hk"]
+}
