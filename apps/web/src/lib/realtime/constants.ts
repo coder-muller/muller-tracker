@@ -29,6 +29,9 @@ export const HIDDEN_RECONNECT_MS = 60_000
 export const RECONNECT_BASE_MS = 10_000
 export const RECONNECT_MAX_MS = 120_000
 
+/** The most record ids one `change` frame names (`MAX_TARGETS` in the API). */
+export const MAX_TARGETS = 100
+
 /** Mirrors the server's topics (`apps/api/src/realtime/message.ts`). */
 export const WORKSPACE_TOPICS = ["workspace", "members", "invitations"] as const
 export const USER_TOPICS = [
@@ -44,5 +47,14 @@ export type UserTopic = (typeof USER_TOPICS)[number]
 
 /** Which room a `change` frame came from. */
 export type RealtimeChange =
-  | { room: "workspace"; topics: WorkspaceTopic[]; origin: string | null }
+  | {
+      room: "workspace"
+      topics: WorkspaceTopic[]
+      origin: string | null
+      /**
+       * The ids of the members or invitations a change touched. Absent:
+       * anything may have changed.
+       */
+      targets?: string[]
+    }
   | { room: "user"; topics: UserTopic[]; origin: string | null }

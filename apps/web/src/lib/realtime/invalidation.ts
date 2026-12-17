@@ -1,8 +1,10 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query"
+import type { Query, QueryClient, QueryKey } from "@tanstack/react-query"
 
 import { queryKeys } from "@/lib/query-keys"
+import { isRecord } from "@/lib/is-record"
 import {
   COALESCE_MS,
+  MAX_TARGETS,
   RECONNECT_BASE_MS,
   RECONNECT_MAX_MS,
   USER_TOPICS,
@@ -101,6 +103,23 @@ function isUserTopic(value: unknown): value is UserTopic {
   return USER_TOPICS.some((topic) => topic === value)
 }
 
+/**
+ * The ids a frame names, or nothing when it names none or not sanely: a
+ * frame that cannot be trusted to say which records changed says any may have.
+ */
+function parseTargets(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined
+  if (value.length > MAX_TARGETS) return undefined
+  const ids: string[] = []
+  for (const item of value) {
+    if (typeof item !== "string" || item === "" || item.length > 100) {
+      return undefined
+    }
+    ids.push(item)
+  }
+  return ids
+}
+
 const EMPTY: RealtimeChange = { room: "workspace", topics: [], origin: null }
 
 /** The `change` frame's data; a malformed one yields no topics. */
@@ -120,10 +139,13 @@ export function parseChange(data: string): RealtimeChange {
       return { room: "user", topics: topics.filter(isUserTopic), origin }
     }
     if ("room" in parsed && parsed.room === "workspace") {
+      const targets =
+        "targets" in parsed ? parseTargets(parsed.targets) : undefined
       return {
         room: "workspace",
         topics: topics.filter(isWorkspaceTopic),
         origin,
+        ...(targets ? { targets } : {}),
       }
     }
     return EMPTY
@@ -138,15 +160,137 @@ export function reconnectDelay(failures: number, random = Math.random()) {
   return Math.round(ceiling / 5 + (random * ceiling * 4) / 5)
 }
 
-/** A key to invalidate; with `staleBefore`, only queries fetched before it. */
-type Pending = { key: QueryKey; staleBefore: number | null }
+/**
+ * A key to invalidate; with `staleBefore`, only queries fetched before it.
+ * `targets` are the ids of the records the signals named, or null when any
+ * of them did not (anything under the key may have changed).
+ */
+type Pending = {
+  key: QueryKey
+  staleBefore: number | null
+  targets: ReadonlySet<string> | null
+}
 type Batch = Map<string, Pending>
 
 const batches = new WeakMap<QueryClient, Batch>()
+/** What a hidden tab was told about queries that do not refetch on focus. */
+const deferred = new WeakMap<QueryClient, Batch>()
 
 /** Whether a query last fetched at `dataUpdatedAt` predates `staleBefore`. */
 export function fetchedBefore(dataUpdatedAt: number, staleBefore: number) {
   return dataUpdatedAt < staleBefore
+}
+
+/**
+ * Merges a signal for a key into a batch: one without `staleBefore` wins,
+ * and so does one without `targets` (the union of the ids otherwise).
+ */
+function addTo(
+  batch: Batch,
+  key: QueryKey,
+  staleBefore: number | null,
+  targets: ReadonlySet<string> | null
+) {
+  const id = JSON.stringify(key)
+  const known = batch.get(id)
+  batch.set(id, {
+    key,
+    staleBefore:
+      known === undefined
+        ? staleBefore
+        : known.staleBefore === null || staleBefore === null
+          ? null
+          : Math.max(known.staleBefore, staleBefore),
+    targets:
+      known === undefined
+        ? targets
+        : known.targets === null || targets === null
+          ? null
+          : new Set([...known.targets, ...targets]),
+  })
+}
+
+/** Whether `key` is a workspace's members query (it carries the invitations). */
+function isMembersKey(key: QueryKey) {
+  return (
+    key.length === 3 &&
+    key[0] === "workspace" &&
+    typeof key[1] === "string" &&
+    key[2] === "members"
+  )
+}
+
+/** The ids of the rows (`members`, `invitations`) a cached members answer holds. */
+function idsHeldBy(data: unknown) {
+  const ids = new Set<string>()
+  if (!isRecord(data)) return ids
+  for (const list of [data.members, data.invitations]) {
+    if (!Array.isArray(list)) continue
+    for (const row of list) {
+      if (isRecord(row) && typeof row.id === "string") ids.add(row.id)
+    }
+  }
+  return ids
+}
+
+/**
+ * Whether a signal naming `targets` concerns this query. Only the members
+ * query is told apart: it holds what the person may see, so a change to a
+ * member or invitation it does not hold (one only others may read) changes
+ * nothing in it. Everything else, and a signal naming nothing, concerns every
+ * query under the key.
+ */
+function concerns(
+  key: QueryKey,
+  targets: ReadonlySet<string> | null,
+  query: Query
+) {
+  if (!targets || !isMembersKey(key)) return true
+  const held = idsHeldBy(query.state.data)
+  return held.size === 0 || [...targets].some((id) => held.has(id))
+}
+
+/** Whether the screens showing this query read it again when the tab is focused. */
+function refetchesOnFocus(query: Query) {
+  return !query.observers.some(
+    (observer) => observer.options.refetchOnWindowFocus === false
+  )
+}
+
+/**
+ * The tab was hidden when the signals came: the queries they name that do not
+ * read again on focus (lists realtime keeps current) are asked about once it
+ * is shown.
+ */
+function showAgain(queryClient: QueryClient) {
+  const waiting = deferred.get(queryClient)
+  if (!waiting || waiting.size === 0) return
+  deferred.delete(queryClient)
+  for (const { key, staleBefore, targets } of waiting.values()) {
+    scheduleInvalidation(
+      queryClient,
+      [key],
+      staleBefore,
+      targets ? [...targets] : undefined
+    )
+  }
+}
+
+function deferUntilShown(queryClient: QueryClient, pending: Pending) {
+  let waiting = deferred.get(queryClient)
+  if (!waiting) {
+    waiting = new Map()
+    deferred.set(queryClient, waiting)
+  }
+  if (waiting.size === 0) {
+    const onChange = () => {
+      if (document.hidden) return
+      document.removeEventListener("visibilitychange", onChange)
+      showAgain(queryClient)
+    }
+    document.addEventListener("visibilitychange", onChange)
+  }
+  addTo(waiting, pending.key, pending.staleBefore, pending.targets)
 }
 
 function flush(queryClient: QueryClient) {
@@ -154,25 +298,42 @@ function flush(queryClient: QueryClient) {
   batches.delete(queryClient)
   if (!batch) return
 
-  // A hidden tab only marks queries stale; they refetch when it is shown
-  // again, so nothing is fetched for pixels nobody sees.
-  const refetchType = document.hidden ? "none" : "active"
-  for (const { key, staleBefore } of batch.values()) {
+  const hidden = document.hidden
+  for (const pending of batch.values()) {
+    const { key, staleBefore, targets } = pending
+    const matches = (query: Query) =>
+      concerns(key, targets, query) &&
+      (staleBefore === null ||
+        fetchedBefore(query.state.dataUpdatedAt, staleBefore))
+
+    // A hidden tab only marks queries stale; nothing is fetched for pixels
+    // nobody sees. Most refetch on focus, but those that do not (realtime
+    // keeps them current) are asked about when the tab is shown.
+    if (hidden) {
+      void queryClient.invalidateQueries({
+        queryKey: key,
+        refetchType: "none",
+        predicate: matches,
+      })
+      const stays = queryClient
+        .getQueryCache()
+        .findAll({ queryKey: key })
+        .some((query) => matches(query) && !refetchesOnFocus(query))
+      if (stays) deferUntilShown(queryClient, pending)
+      continue
+    }
+
     void queryClient.invalidateQueries({
       queryKey: key,
-      refetchType,
-      ...(staleBefore === null
-        ? {}
-        : {
-            predicate: (query) =>
-              fetchedBefore(query.state.dataUpdatedAt, staleBefore),
-          }),
+      refetchType: "active",
+      predicate: matches,
     })
   }
 }
 
 /**
  * Collects signals for COALESCE_MS and invalidates each distinct prefix once.
+ * `targets` are the ids of the records the signal touched, when it says.
  * Every write behind a signal has already committed when it arrives, so the
  * round that follows reads it. `staleBefore` (a resync after connecting) skips
  * queries fetched since then: they already read what a signal would announce.
@@ -181,7 +342,8 @@ function flush(queryClient: QueryClient) {
 export function scheduleInvalidation(
   queryClient: QueryClient,
   queryKeysToInvalidate: readonly QueryKey[],
-  staleBefore: number | null = null
+  staleBefore: number | null = null,
+  targets?: readonly string[]
 ) {
   let batch = batches.get(queryClient)
   if (!batch) {
@@ -189,17 +351,6 @@ export function scheduleInvalidation(
     batches.set(queryClient, batch)
     setTimeout(() => flush(queryClient), COALESCE_MS)
   }
-  for (const key of queryKeysToInvalidate) {
-    const id = JSON.stringify(key)
-    const known = batch.get(id)
-    batch.set(id, {
-      key,
-      staleBefore:
-        known === undefined
-          ? staleBefore
-          : known.staleBefore === null || staleBefore === null
-            ? null
-            : Math.max(known.staleBefore, staleBefore),
-    })
-  }
+  const named = targets ? new Set(targets) : null
+  for (const key of queryKeysToInvalidate) addTo(batch, key, staleBefore, named)
 }

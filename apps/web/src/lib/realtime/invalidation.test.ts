@@ -1,4 +1,12 @@
-import { describe, expect, test } from "bun:test"
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  test,
+} from "bun:test"
+import { QueryClient, QueryObserver } from "@tanstack/react-query"
 
 import {
   allKeys,
@@ -8,7 +16,9 @@ import {
   needsSessionRefresh,
   parseChange,
   reconnectDelay,
+  scheduleInvalidation,
 } from "@/lib/realtime/invalidation"
+import { COALESCE_MS } from "@/lib/realtime/constants"
 
 describe("keysForWorkspaceTopics", () => {
   test("maps each topic to its query prefixes, the audit log always among them", () => {
@@ -140,5 +150,184 @@ describe("fetchedBefore", () => {
     expect(fetchedBefore(1500, 1000)).toBe(false)
     // Never fetched.
     expect(fetchedBefore(0, 1000)).toBe(true)
+  })
+})
+
+const listeners = new Set<() => void>()
+const doc = {
+  hidden: false,
+  addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+  removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+}
+const realDocument = Object.getOwnPropertyDescriptor(globalThis, "document")
+
+// A fake document for the whole file (the flush asks whether the tab is
+// hidden), put back after it: other test files must not see it.
+beforeAll(() => {
+  Object.assign(globalThis, { document: doc })
+})
+
+afterAll(() => {
+  if (realDocument) Object.defineProperty(globalThis, "document", realDocument)
+  else Reflect.deleteProperty(globalThis, "document")
+})
+
+afterEach(() => {
+  doc.hidden = false
+  listeners.clear()
+})
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const members = ["workspace", "w1", "members"]
+const held = {
+  members: [{ id: "m1" }, { id: "m2" }],
+  invitations: [{ id: "i1" }],
+}
+
+async function invalidatedBy(targets?: readonly string[]) {
+  const client = new QueryClient()
+  client.setQueryData(members, held)
+  // Another signal in the same window, for the key's other queries.
+  scheduleInvalidation(client, [members], null, targets)
+  await wait(COALESCE_MS + 50)
+  return client.getQueryState(members)?.isInvalidated
+}
+
+describe("targets", () => {
+  test("a members query naming one of the ids refreshes", async () => {
+    expect(await invalidatedBy(["m2"])).toBe(true)
+    expect(await invalidatedBy(["x", "i1"])).toBe(true)
+  })
+
+  test("a members query holding none of the ids is left alone", async () => {
+    expect(await invalidatedBy(["m9"])).toBe(false)
+  })
+
+  test("a signal naming nothing refreshes it", async () => {
+    expect(await invalidatedBy()).toBe(true)
+  })
+
+  test("the ids of several signals join, and one without ids drops them", async () => {
+    const client = new QueryClient()
+    client.setQueryData(members, held)
+    scheduleInvalidation(client, [members], null, ["m9"])
+    scheduleInvalidation(client, [members], null, ["m1"])
+    await wait(COALESCE_MS + 50)
+    expect(client.getQueryState(members)?.isInvalidated).toBe(true)
+
+    const other = new QueryClient()
+    other.setQueryData(members, held)
+    scheduleInvalidation(other, [members], null, ["m9"])
+    scheduleInvalidation(other, [members])
+    await wait(COALESCE_MS + 50)
+    expect(other.getQueryState(members)?.isInvalidated).toBe(true)
+  })
+
+  test("a cache that holds nothing yet refreshes whatever the ids", async () => {
+    const client = new QueryClient()
+    client.setQueryData(members, { members: [], invitations: [] })
+    scheduleInvalidation(client, [members], null, ["m9"])
+    await wait(COALESCE_MS + 50)
+    expect(client.getQueryState(members)?.isInvalidated).toBe(true)
+  })
+
+  test("other queries ignore the ids", async () => {
+    const client = new QueryClient()
+    const current = ["workspace", "w1", "current"]
+    client.setQueryData(current, { workspace: {} })
+    scheduleInvalidation(client, [current], null, ["m9"])
+    await wait(COALESCE_MS + 50)
+    expect(client.getQueryState(current)?.isInvalidated).toBe(true)
+  })
+})
+
+/** A mounted screen reading `key`, with focus refetch on or off. */
+function mount(client: QueryClient, refetchOnWindowFocus: boolean) {
+  const reads: number[] = []
+  const observer = new QueryObserver(client, {
+    queryKey: members,
+    queryFn: () => {
+      reads.push(Date.now())
+      return Promise.resolve(held)
+    },
+    staleTime: Infinity,
+    refetchOnWindowFocus,
+  })
+  const stop = observer.subscribe(() => {})
+  return { reads, stop }
+}
+
+describe("signals while the tab is hidden", () => {
+  test("a query that does not read again on focus is read once the tab is shown", async () => {
+    const client = new QueryClient()
+    doc.hidden = false
+    const { reads, stop } = mount(client, false)
+    await wait(20)
+    expect(reads).toHaveLength(1)
+
+    doc.hidden = true
+    scheduleInvalidation(client, [members])
+    await wait(COALESCE_MS + 50)
+    // Marked stale, nothing fetched.
+    expect(reads).toHaveLength(1)
+    expect(client.getQueryState(members)?.isInvalidated).toBe(true)
+    expect(listeners.size).toBe(1)
+
+    doc.hidden = false
+    for (const listener of listeners) listener()
+    await wait(COALESCE_MS + 50)
+    expect(reads).toHaveLength(2)
+    expect(listeners.size).toBe(0)
+    stop()
+  })
+
+  test("a tab that stays hidden keeps waiting", async () => {
+    const client = new QueryClient()
+    doc.hidden = false
+    const { reads, stop } = mount(client, false)
+    await wait(20)
+
+    doc.hidden = true
+    scheduleInvalidation(client, [members])
+    await wait(COALESCE_MS + 50)
+    for (const listener of listeners) listener()
+    await wait(COALESCE_MS + 50)
+    expect(reads).toHaveLength(1)
+    stop()
+  })
+
+  test("a query that reads again on focus waits for the focus, not for us", async () => {
+    const client = new QueryClient()
+    doc.hidden = false
+    const { reads, stop } = mount(client, true)
+    await wait(20)
+
+    doc.hidden = true
+    scheduleInvalidation(client, [members])
+    await wait(COALESCE_MS + 50)
+    expect(client.getQueryState(members)?.isInvalidated).toBe(true)
+    expect(reads).toHaveLength(1)
+    expect(listeners.size).toBe(0)
+    stop()
+  })
+
+  test("the ids a hidden tab was told are kept until it is shown", async () => {
+    const client = new QueryClient()
+    doc.hidden = false
+    const { reads, stop } = mount(client, false)
+    await wait(20)
+
+    doc.hidden = true
+    scheduleInvalidation(client, [members], null, ["m9"])
+    scheduleInvalidation(client, [members], null, ["m1"])
+    await wait(COALESCE_MS + 50)
+    expect(reads).toHaveLength(1)
+
+    doc.hidden = false
+    for (const listener of listeners) listener()
+    await wait(COALESCE_MS + 50)
+    expect(reads).toHaveLength(2)
+    stop()
   })
 })

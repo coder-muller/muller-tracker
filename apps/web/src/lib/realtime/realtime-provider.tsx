@@ -297,7 +297,9 @@ export function RealtimeProvider({
           if (!workspace) return
           scheduleInvalidation(
             queryClient,
-            keysForWorkspaceTopics(workspace, change.topics)
+            keysForWorkspaceTopics(workspace, change.topics),
+            null,
+            change.targets
           )
           return
         }
