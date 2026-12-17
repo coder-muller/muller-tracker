@@ -137,7 +137,12 @@ export async function changeMemberAccess(
 
   const delta = snapshotDelta(accessSnapshot(before), accessSnapshot(planned))
   if (!delta && changes.length === 0) {
-    return { access: planned, changed: false, targetUserId: target.userId }
+    return {
+      access: planned,
+      changed: false,
+      sightChanged: false,
+      targetUserId: target.userId,
+    }
   }
 
   await writeMemberAccess(tx, workspace.organizationId, target.id, planned)
@@ -149,14 +154,22 @@ export async function changeMemberAccess(
     details: { changes, accessPreset: presetOf(planned) },
     snapshot: delta,
   })
-  return { access: planned, changed: true, targetUserId: target.userId }
+  return {
+    access: planned,
+    changed: true,
+    // Full access lifts the project limit (and losing it brings it back).
+    sightChanged:
+      canGrant(before.permissions, ALL_PERMISSIONS) !==
+      canGrant(planned.permissions, ALL_PERMISSIONS),
+    targetUserId: target.userId,
+  }
 }
 
 /** What a member sees: every project, or only these (by id). */
 export type ProjectAccess = { allProjects: boolean; projectIds: string[] }
 
 /** The stored project access of a member (no row: every project). */
-export async function loadProjectAccess(
+async function loadProjectAccess(
   executor: Executor,
   memberId: string
 ): Promise<ProjectAccess> {

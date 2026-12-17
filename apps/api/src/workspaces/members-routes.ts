@@ -234,10 +234,12 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
       })
       // Full access lifts the project limit and losing it brings it back:
       // their streams reconnect and read the projects they now see.
-      void publishRevoke({
-        workspaceId: workspace.organizationId,
-        userId: saved.targetUserId,
-      })
+      if (saved.sightChanged) {
+        void publishRevoke({
+          workspaceId: workspace.organizationId,
+          userId: saved.targetUserId,
+        })
+      }
     }
     return c.json({ access: saved.access })
   })

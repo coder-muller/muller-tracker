@@ -59,7 +59,7 @@ const OWNER_CONTEXT = {
  * (the "Acesso total" preset, the workspace's admins) always see all; anyone
  * else sees all unless a `member_projects` row limits them.
  */
-export function projectScopeOf(
+function projectScopeOf(
   permissions: PermissionMap,
   projectIds: readonly string[] | null | undefined
 ): ProjectScope {

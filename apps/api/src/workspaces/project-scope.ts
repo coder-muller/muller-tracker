@@ -11,11 +11,6 @@ export type ProjectScope = readonly string[] | null
 
 export const ALL_PROJECTS: ProjectScope = null
 
-/** Whether the scope reaches the project. */
-export function inScope(scope: ProjectScope, projectId: string) {
-  return scope === null || scope.includes(projectId)
-}
-
 /** The `where` part that keeps rows of the scope (undefined: no limit). */
 export function scopeCondition(
   column: PgColumn,
@@ -23,14 +18,4 @@ export function scopeCondition(
 ): SQL | undefined {
   if (scope === null) return undefined
   return scope.length === 0 ? sql`false` : inArray(column, [...scope])
-}
-
-/** The ids of `candidates` the scope reaches. */
-export function narrowToScope(
-  scope: ProjectScope,
-  candidates: readonly string[]
-) {
-  return scope === null
-    ? [...candidates]
-    : candidates.filter((id) => scope.includes(id))
 }
