@@ -1,0 +1,56 @@
+/*
+ * AgentAvatar while the agent works: the Tracker mark is the big element and
+ * the agent's tile the badge in the corner; a fine pointer over the avatar
+ * trades them. Both layers fill the avatar box and the small one is scaled
+ * down from the badge corner, so nothing moves in the layout and only
+ * `transform` animates. Plain transitions, so leaving mid-swap reverses.
+ *
+ * Set on the root: --s (badge edge / avatar edge) and --ring (the badge ring,
+ * 2px once scaled, so 2px / --s before).
+ */
+.agent-avatar[data-swap] > .agent-avatar-tile,
+.agent-avatar[data-swap] > .agent-avatar-mark {
+  position: absolute;
+  inset: 0;
+  transform-origin: 100% 100%;
+  transition: transform 180ms var(--ease-out-strong);
+}
+
+.agent-avatar[data-swap] > .agent-avatar-tile {
+  z-index: 1;
+  transform: translate(3px, 3px) scale(var(--s));
+  box-shadow: 0 0 0 var(--ring) var(--color-background);
+}
+
+.agent-avatar[data-swap] > .agent-avatar-mark {
+  z-index: 0;
+  border-radius: 29%;
+}
+
+/* A little more reach than the box, without touching the layout. */
+.agent-avatar[data-swap]::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agent-avatar[data-swap]:hover > .agent-avatar-tile {
+    z-index: 0;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .agent-avatar[data-swap]:hover > .agent-avatar-mark {
+    z-index: 1;
+    transform: translate(3px, 3px) scale(var(--s));
+    box-shadow: 0 0 0 var(--ring) var(--color-background);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-avatar[data-swap] > .agent-avatar-tile,
+  .agent-avatar[data-swap] > .agent-avatar-mark {
+    transition: none;
+  }
+}
