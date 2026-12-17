@@ -52,6 +52,9 @@ export const PAGES: readonly Page[] = [
   { path: "/reset-password", title: titled("Nova senha"), index: false },
   { path: "/onboarding", title: titled("Primeiros passos"), index: false },
   { path: "/inbox", title: titled("Caixa de entrada"), index: false },
+  { path: "/projects", title: titled("Projetos"), index: false },
+  { path: "/projects/$key", title: titled("Tarefas"), index: false },
+  { path: "/projects/$key/$number", title: titled("Tarefa"), index: false },
   { path: "/admin", title: titled("Administração"), index: false },
   { path: "/invite/$id", title: titled("Convite"), index: false },
   { path: "/settings", title: titled("Configurações"), index: false },
@@ -60,6 +63,8 @@ export const PAGES: readonly Page[] = [
   { path: "/settings/invitations", title: titled("Convites"), index: false },
   { path: "/settings/account", title: titled("Conta"), index: false },
   { path: "/settings/audit", title: titled("Auditoria"), index: false },
+  { path: "/settings/projects", title: titled("Projetos"), index: false },
+  { path: "/settings/agents", title: titled("Agentes"), index: false },
 ]
 
 const segmentsOf = (path: string) => path.split("/").filter(Boolean)
