@@ -15,7 +15,7 @@
   },
   "scripts": {
     "dev": "NODE_ENV=development bun --env-file=../../.env --hot src/index.ts",
-    "build": "bun build src/index.ts --target=bun --outdir=dist --minify",
+    "build": "bun build src/index.ts --target=bun --outdir=dist --minify --external sharp",
     "start": "NODE_ENV=production WEB_DIST=../web/dist bun --env-file=../../.env dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "bun test",

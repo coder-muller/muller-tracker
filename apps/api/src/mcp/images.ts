@@ -33,9 +33,9 @@ const isFactory = (value: unknown): value is SharpFactory =>
 let resizer: Promise<Resizer | null> | undefined
 
 /**
- * `sharp` when it is installed (it is an optional dependency, a native
- * library), loaded once. The specifier is built at run time so the bundler
- * never tries to inline a native module; without it prints go out as stored.
+ * `sharp` when it is installed (it is an optional dependency and a native
+ * library, so the build keeps it external: `--external sharp`), loaded once.
+ * Without it prints go out as stored.
  */
 function loadResizer(): Promise<Resizer | null> {
   resizer ??= (async () => {
