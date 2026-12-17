@@ -172,20 +172,16 @@ describe("account and workspace flow", () => {
   })
 })
 
+function create(body: Record<string, unknown>) {
+  return call("POST", "/auth/organization/create", { slug: "x", ...body })
+}
+
 describe("the drawn mark", () => {
   type Created = {
     id: string
     logo: string | null
     markShape: string
     markPalette: string
-  }
-
-  async function create(body: Record<string, unknown>) {
-    const res = await call("POST", "/auth/organization/create", {
-      slug: "x",
-      ...body,
-    })
-    return res
   }
 
   test("a workspace created without a mark gets the default of its name", async () => {
@@ -235,15 +231,24 @@ describe("the drawn mark", () => {
   })
 
   test("an unknown mark, or a client-set logo, is refused on create", async () => {
-    for (const body of [
-      { markShape: "estrela" },
-      { markShape: "espiral" },
-      { markPalette: "neon" },
-    ]) {
-      const res = await create({ name: "Inválida", ...body })
-      expect(res.status).toBe(400)
-      expect((await read<{ code: string }>(res)).code).toBe("INVALID_MARK")
-    }
+    const refused = await Promise.all(
+      [
+        { markShape: "estrela" },
+        { markShape: "espiral" },
+        { markPalette: "neon" },
+      ].map((body) => create({ name: "Inválida", ...body }))
+    )
+    const codes = await Promise.all(
+      refused.map(async (res) => [
+        res.status,
+        (await read<{ code: string }>(res)).code,
+      ])
+    )
+    expect(codes).toEqual([
+      [400, "INVALID_MARK"],
+      [400, "INVALID_MARK"],
+      [400, "INVALID_MARK"],
+    ])
     const logo = await create({
       name: "Inválida",
       logo: "https://api.dicebear.com/11.x/slice/svg?seed=abcdefgh",
