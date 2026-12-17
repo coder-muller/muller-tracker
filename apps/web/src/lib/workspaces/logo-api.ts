@@ -42,16 +42,6 @@ export function uploadLogo(
 }
 
 /** Each call below names its workspace: the active one may change before it ends. */
-export async function drawLogo(
-  seed: string,
-  workspaceId?: string
-): Promise<ImageChange> {
-  const result = await unwrap(
-    logo.$put({ json: { source: "dice", seed } }, inWorkspace(workspaceId))
-  )
-  return { image: result.logo, previousKey: result.previousKey }
-}
-
 export async function removeLogo(workspaceId?: string): Promise<ImageChange> {
   const result = await unwrap(logo.$delete(undefined, inWorkspace(workspaceId)))
   return { image: result.logo, previousKey: result.previousKey }
@@ -71,14 +61,13 @@ export async function restoreLogo(
     )
     return { image: result.logo, previousKey: result.previousKey }
   }
-  if (target.type === "dice") return drawLogo(target.seed, workspaceId)
   if (target.type === "remove") return removeLogo(workspaceId)
   throw new Error("There is nothing to restore")
 }
 
 /**
  * The picture chosen while creating a workspace: sent once the workspace exists.
- * Never throws; `false` means the workspace keeps its drawn logo.
+ * Never throws; `false` means the workspace keeps its mark.
  */
 export async function uploadFirstLogo(blob: Blob, workspaceId: string) {
   try {

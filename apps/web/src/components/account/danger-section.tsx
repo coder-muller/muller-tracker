@@ -279,6 +279,7 @@ function Outcomes({ snapshot }: { snapshot: Snapshot }) {
             <WorkspaceLogo
               name={workspace.name}
               logo={workspace.logo}
+              mark={workspace.mark}
               size="sm"
             />
             <span className="min-w-0 flex-1 truncate text-sm font-medium">
@@ -398,7 +399,12 @@ function PlanRow({
   return (
     <li className="flex flex-col gap-3 p-3 sm:p-4">
       <div className="flex items-center gap-3">
-        <WorkspaceLogo name={workspace.name} logo={workspace.logo} size="md" />
+        <WorkspaceLogo
+          name={workspace.name}
+          logo={workspace.logo}
+          mark={workspace.mark}
+          size="md"
+        />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-medium">{workspace.name}</span>
           <span className="font-mono text-xs text-muted-foreground tabular-nums">

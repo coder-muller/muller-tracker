@@ -136,6 +136,7 @@ export function InvitationsList() {
             <WorkspaceLogo
               name={invitation.workspace.name}
               logo={invitation.workspace.logo}
+              mark={invitation.workspace.mark}
               size="lg"
             />
             <div className="flex min-w-0 flex-1 flex-col">

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm"
 import { auditLog } from "../db/schema"
 import type { SessionEnv } from "../http/session"
 import type { Executor } from "../workspaces/db"
+import type { MarkPalette, MarkShape } from "../workspaces/shared"
 import type { AuditAction, AuditChange, AuditDetails } from "./shared"
 
 export type AuditSnapshotInput = {
@@ -136,10 +137,20 @@ export function snapshotDelta(
   return { before: from, after: to }
 }
 
-/** The name and logo changes of a workspace update; `next` holds only the sent fields. */
+/** The name, logo and mark changes of a workspace update; `next` holds only the sent fields. */
 export function workspaceUpdateChanges(
-  current: { name: string; logo: string | null },
-  next: { name?: string | null; logo?: string | null }
+  current: {
+    name: string
+    logo: string | null
+    markShape: MarkShape
+    markPalette: MarkPalette
+  },
+  next: {
+    name?: string | null
+    logo?: string | null
+    markShape?: MarkShape | undefined
+    markPalette?: MarkPalette | undefined
+  }
 ): AuditChange[] {
   const changes: AuditChange[] = []
   if (next.name != null && next.name !== current.name) {
@@ -148,6 +159,16 @@ export function workspaceUpdateChanges(
   const logo = next.logo === undefined ? undefined : next.logo || null
   if (logo !== undefined && logo !== (current.logo || null)) {
     changes.push({ field: "logo", from: current.logo || null, to: logo })
+  }
+  // The mark's halves are edited as one: a single change, whichever moved.
+  const shape = next.markShape ?? current.markShape
+  const palette = next.markPalette ?? current.markPalette
+  if (shape !== current.markShape || palette !== current.markPalette) {
+    changes.push({
+      field: "mark",
+      from: { shape: current.markShape, palette: current.markPalette },
+      to: { shape, palette },
+    })
   }
   return changes
 }

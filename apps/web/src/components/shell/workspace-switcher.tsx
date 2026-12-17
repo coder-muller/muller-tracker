@@ -18,6 +18,7 @@ import {
   preloadWorkspaceSwitcherPanel,
 } from "@/components/shell/lazy-workspace-switcher-panel"
 import { WorkspaceLogo } from "@/components/workspaces/workspace-logo"
+import { markFromRow } from "@/components/workspaces/workspace-mark"
 import { apiErrorMessage } from "@/lib/api"
 import { whenIdle } from "@/lib/idle"
 import { useCurrentWorkspace, useMyWorkspaces } from "@/lib/workspaces/queries"
@@ -57,6 +58,9 @@ export function WorkspaceSwitcher() {
   const known = workspaces.data?.find((workspace) => workspace.id === activeId)
   const name = current.data?.workspace.name ?? known?.name
   const logo = current.data ? current.data.workspace.logo : known?.logo
+  const mark = current.data
+    ? current.data.workspace.mark
+    : markFromRow(known ?? {})
   // Only the owner holds a position of its own; everyone else is just a member.
   const role = current.data?.me.isOwner
     ? current.data.workspace.ownerLabel
@@ -99,7 +103,7 @@ export function WorkspaceSwitcher() {
           className="flex h-9 min-w-0 items-center gap-2 rounded-lg pr-1.5 pl-1.5 text-sm font-medium transition-[background-color] duration-150 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-[popup-open]:bg-muted max-sm:h-11"
         >
           {name ? (
-            <WorkspaceLogo name={name} logo={logo} size="xs" />
+            <WorkspaceLogo name={name} logo={logo} mark={mark} size="xs" />
           ) : (
             <Skeleton className="size-5 shrink-0 rounded-md" />
           )}

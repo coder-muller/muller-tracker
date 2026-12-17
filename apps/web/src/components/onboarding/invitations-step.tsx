@@ -9,6 +9,7 @@ import { AuthTextButton } from "@/components/auth/auth-link"
 import { OnboardingPane } from "@/components/onboarding/onboarding-stage"
 import { useJoinWorkspace } from "@/components/onboarding/use-onboarding-actions"
 import { WorkspaceLogo } from "@/components/workspaces/workspace-logo"
+import type { Mark } from "@/components/workspaces/workspace-mark"
 import { apiErrorMessage } from "@/lib/api"
 import { PRESET_LABEL } from "@/lib/workspaces/member-access"
 import type { MyInvitation } from "@/lib/workspaces/types"
@@ -44,7 +45,11 @@ export function InvitationsStep({
   onCreateOwn,
 }: {
   invitations: MyInvitation[]
-  onJoined: (workspace: { name: string; logo: string | null }) => void
+  onJoined: (workspace: {
+    name: string
+    logo: string | null
+    mark: Mark
+  }) => void
   onCreateOwn: () => void
 }) {
   const join = useJoinWorkspace()
@@ -74,6 +79,7 @@ export function InvitationsStep({
     onJoined({
       name: invitation.workspace.name,
       logo: invitation.workspace.logo,
+      mark: invitation.workspace.mark,
     })
   }
 
@@ -105,6 +111,7 @@ export function InvitationsStep({
                   <WorkspaceLogo
                     name={invitation.workspace.name}
                     logo={invitation.workspace.logo}
+                    mark={invitation.workspace.mark}
                     size="lg"
                   />
                   <div className="flex min-w-0 flex-1 flex-col">

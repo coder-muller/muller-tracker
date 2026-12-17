@@ -1,4 +1,9 @@
-import { presetOrBasic } from "../workspaces/shared"
+import {
+  markOf,
+  presetOrBasic,
+  type MarkPalette,
+  type MarkShape,
+} from "../workspaces/shared"
 
 export type UserInvitationRow = {
   id: string
@@ -7,6 +12,8 @@ export type UserInvitationRow = {
   workspaceId: string
   workspaceName: string
   workspaceLogo: string | null
+  workspaceMarkShape: MarkShape
+  workspaceMarkPalette: MarkPalette
   inviterName: string
 }
 
@@ -23,6 +30,10 @@ export function mapUserInvitations(rows: readonly UserInvitationRow[]) {
         id: row.workspaceId,
         name: row.workspaceName,
         logo: row.workspaceLogo,
+        mark: markOf({
+          markShape: row.workspaceMarkShape,
+          markPalette: row.workspaceMarkPalette,
+        }),
       },
       preset: presetOrBasic(row.accessPreset),
       inviterName: row.inviterName,

@@ -15,6 +15,13 @@
       "when": 1797526201552,
       "tag": "0001_admin_audit_log",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797528310318,
+      "tag": "0002_workspace_marks",
+      "breakpoints": true
     }
   ]
 }

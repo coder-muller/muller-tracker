@@ -4,6 +4,7 @@ import { Button } from "@workspace/ui/components/button"
 
 import { OnboardingPane } from "@/components/onboarding/onboarding-stage"
 import { WorkspaceLogo } from "@/components/workspaces/workspace-logo"
+import type { Mark } from "@/components/workspaces/workspace-mark"
 
 /** How long the confirmation stays before the app opens by itself. */
 const HOLD_MS = 1400
@@ -16,10 +17,12 @@ const HOLD_MS = 1400
 export function JoinedStep({
   name,
   logo,
+  mark,
   onContinue,
 }: {
   name: string
   logo: string | null
+  mark: Mark
   onContinue: () => void
 }) {
   const latest = useRef(onContinue)
@@ -44,7 +47,7 @@ export function JoinedStep({
       }
     >
       <output className="flex flex-col items-center gap-6">
-        <WorkspaceLogo name={name} logo={logo} size="xl" />
+        <WorkspaceLogo name={name} logo={logo} mark={mark} size="xl" />
         <Button
           size="lg"
           className="h-11 w-full rounded-lg"

@@ -145,6 +145,27 @@ describe("describeChanges", () => {
     ])
   })
 
+  test("a mark change names both marks", () => {
+    expect(
+      describeChanges({
+        changes: [
+          {
+            field: "mark",
+            from: { shape: "anel", palette: "espectro" },
+            to: { shape: "elos", palette: "grafite" },
+          },
+        ],
+      })
+    ).toEqual([
+      {
+        kind: "swap",
+        label: "Marca",
+        from: "Anel · Espectro",
+        to: "Elos · Grafite",
+      },
+    ])
+  })
+
   test("a missing side reads as Nenhum", () => {
     expect(
       describeChanges({

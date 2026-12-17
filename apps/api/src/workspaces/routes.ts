@@ -29,7 +29,12 @@ import {
   transferOwnership,
 } from "./ownership"
 import { findWorkspaceMember } from "./queries"
-import { OWNER_LABEL_MAX, OWNER_LABEL_MIN, OWNER_ROLE_LABEL } from "./shared"
+import {
+  markOf,
+  OWNER_LABEL_MAX,
+  OWNER_LABEL_MIN,
+  OWNER_ROLE_LABEL,
+} from "./shared"
 import { requireSameWorkspace } from "./workspace-header"
 
 const ownerLabelBody = z.object({
@@ -55,6 +60,8 @@ async function loadWorkspace(organizationId: string) {
       name: workspaces.name,
       slug: workspaces.slug,
       logo: workspaces.logo,
+      markShape: workspaces.markShape,
+      markPalette: workspaces.markPalette,
       ownerRoleLabel: workspaces.ownerRoleLabel,
       createdAt: workspaces.createdAt,
     })
@@ -74,13 +81,16 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
 
   .get("/current", async (c) => {
     const workspace = c.var.workspace
-    const { ownerRoleLabel, ...current } = await loadWorkspace(
-      workspace.organizationId
-    )
+    const { ownerRoleLabel, markShape, markPalette, ...current } =
+      await loadWorkspace(workspace.organizationId)
 
     return c.json({
       // What the workspace calls its owner ("Dono" until it renames it).
-      workspace: { ...current, ownerLabel: ownerLabelOf(ownerRoleLabel) },
+      workspace: {
+        ...current,
+        mark: markOf({ markShape, markPalette }),
+        ownerLabel: ownerLabelOf(ownerRoleLabel),
+      },
       me: {
         memberId: workspace.memberId,
         isOwner: workspace.isOwner,

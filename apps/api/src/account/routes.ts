@@ -23,7 +23,7 @@ import {
 } from "../realtime/publish"
 import { loadMembershipsAccess } from "../workspaces/member-access"
 import { deleteWorkspace, transferOwnership } from "../workspaces/ownership"
-import { ACCESS_PRESETS, presetOf } from "../workspaces/shared"
+import { ACCESS_PRESETS, markOf, presetOf } from "../workspaces/shared"
 import { CONFIRMATION_ACTIONS } from "./confirmation-code"
 import { issueConfirmationCode } from "./confirmation-store"
 import { photoRoutes } from "./photo-routes"
@@ -113,6 +113,8 @@ export const accountRoutes = new Hono<SessionEnv>()
         workspaceId: workspaces.id,
         workspaceName: workspaces.name,
         workspaceLogo: workspaces.logo,
+        workspaceMarkShape: workspaces.markShape,
+        workspaceMarkPalette: workspaces.markPalette,
         inviterName: users.name,
       })
       .from(invitations)
@@ -141,6 +143,8 @@ export const accountRoutes = new Hono<SessionEnv>()
           id: workspaces.id,
           name: workspaces.name,
           logo: workspaces.logo,
+          markShape: workspaces.markShape,
+          markPalette: workspaces.markPalette,
         })
         .from(workspaces)
         .where(inArray(workspaces.id, ids)),
@@ -173,6 +177,7 @@ export const accountRoutes = new Hono<SessionEnv>()
           id: workspace.id,
           name: workspace.name,
           logo: workspace.logo,
+          mark: markOf(workspace),
           memberCount: inWorkspace.length,
           candidates: inWorkspace
             .filter((row) => row.userId !== c.var.user.id)

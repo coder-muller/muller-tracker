@@ -1,6 +1,4 @@
-import { diceSeedFromLogo } from "api/images-shared"
-
-/** Which image is being changed; only a logo can be a drawn DiceBear one. */
+/** Which image is being changed. */
 export type ImageSlotKind = "photo" | "logo"
 
 /**
@@ -10,27 +8,19 @@ export type ImageSlotKind = "photo" | "logo"
  */
 export type UndoTarget =
   | { type: "upload"; key: string }
-  | { type: "dice"; seed: string }
   | { type: "remove" }
   | { type: "none" }
 
 /**
  * Picks the way back from what the image was and what the server returned.
  * The server keeps the replaced upload for about a day under `previousKey`;
- * a drawn logo is rebuilt from its seed; no image at all is undone by
- * removing again.
+ * no image at all is undone by removing again.
  */
 export function resolveUndo(
-  slot: ImageSlotKind,
   previousValue: string | null,
   previousKey: string | null
 ): UndoTarget {
   if (previousKey) return { type: "upload", key: previousKey }
-
-  if (slot === "logo") {
-    const seed = diceSeedFromLogo(previousValue)
-    if (seed) return { type: "dice", seed }
-  }
 
   if (previousValue === null) return { type: "remove" }
   return { type: "none" }

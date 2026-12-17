@@ -4,6 +4,7 @@ import { eq, inArray } from "drizzle-orm"
 import { app } from "../app"
 import { getDb } from "../db"
 import { members, sessions, users, workspaces } from "../db/schema"
+import { defaultMarkFor } from "./shared"
 
 /**
  * The account and workspace paths against the real database: sign-up, the
@@ -168,5 +169,168 @@ describe("account and workspace flow", () => {
       "invitation.create",
       "workspace.create",
     ])
+  })
+})
+
+function create(body: Record<string, unknown>) {
+  return call("POST", "/auth/organization/create", { slug: "x", ...body })
+}
+
+describe("the drawn mark", () => {
+  type Created = {
+    id: string
+    logo: string | null
+    markShape: string
+    markPalette: string
+  }
+
+  test("a workspace created without a mark gets the default of its name", async () => {
+    const res = await create({ name: "Sem Marca" })
+    expect(res.status).toBe(200)
+    const created = await read<Created>(res)
+    workspaceIds.push(created.id)
+
+    const expected = defaultMarkFor("Sem Marca")
+    expect(created.markShape).toBe(expected.shape)
+    expect(created.markPalette).toBe(expected.palette)
+    expect(created.logo).toBeNull()
+
+    const [row] = await db
+      .select({
+        shape: workspaces.markShape,
+        palette: workspaces.markPalette,
+        logo: workspaces.logo,
+      })
+      .from(workspaces)
+      .where(eq(workspaces.id, created.id))
+    expect(row).toEqual({
+      shape: expected.shape,
+      palette: expected.palette,
+      logo: null,
+    })
+  })
+
+  test("a workspace created with a mark keeps it", async () => {
+    const res = await create({
+      name: "Com Marca",
+      markShape: "elos",
+      markPalette: "aco",
+    })
+    expect(res.status).toBe(200)
+    const created = await read<Created>(res)
+    workspaceIds.push(created.id)
+    expect(created.markShape).toBe("elos")
+    expect(created.markPalette).toBe("aco")
+
+    const scope = { "x-workspace-id": created.id }
+    const current = await call("GET", "/workspaces/current", undefined, scope)
+    const body = await read<{
+      workspace: { mark: { shape: string; palette: string } }
+    }>(current)
+    expect(body.workspace.mark).toEqual({ shape: "elos", palette: "aco" })
+  })
+
+  test("an unknown mark, or a client-set logo, is refused on create", async () => {
+    const refused = await Promise.all(
+      [
+        { markShape: "estrela" },
+        { markShape: "espiral" },
+        { markPalette: "neon" },
+      ].map((body) => create({ name: "Inválida", ...body }))
+    )
+    const codes = await Promise.all(
+      refused.map(async (res) => [
+        res.status,
+        (await read<{ code: string }>(res)).code,
+      ])
+    )
+    expect(codes).toEqual([
+      [400, "INVALID_MARK"],
+      [400, "INVALID_MARK"],
+      [400, "INVALID_MARK"],
+    ])
+    const logo = await create({
+      name: "Inválida",
+      logo: "https://api.dicebear.com/11.x/slice/svg?seed=abcdefgh",
+    })
+    expect(logo.status).toBe(400)
+    expect((await read<{ code: string }>(logo)).code).toBe("LOGO_UPLOAD_ONLY")
+  })
+
+  test("updating the mark is audited as one workspace update, before and after", async () => {
+    const res = await create({
+      name: "Muda Marca",
+      markShape: "anel",
+      markPalette: "espectro",
+    })
+    const created = await read<Created>(res)
+    workspaceIds.push(created.id)
+    const scope = { "x-workspace-id": created.id }
+
+    const bad = await call("POST", "/auth/organization/update", {
+      organizationId: created.id,
+      data: { markShape: "estrela" },
+    })
+    expect(bad.status).toBe(400)
+    expect((await read<{ code: string }>(bad)).code).toBe("INVALID_MARK")
+
+    const update = await call("POST", "/auth/organization/update", {
+      organizationId: created.id,
+      data: { markShape: "porca", markPalette: "oceano" },
+    })
+    expect(update.status).toBe(200)
+
+    const [row] = await db
+      .select({
+        shape: workspaces.markShape,
+        palette: workspaces.markPalette,
+      })
+      .from(workspaces)
+      .where(eq(workspaces.id, created.id))
+    expect(row).toEqual({ shape: "porca", palette: "oceano" })
+
+    const audit = await call("GET", "/workspaces/audit", undefined, scope)
+    const page = await read<{
+      entries: {
+        id: string
+        action: string
+        details: { changes?: unknown[] }
+      }[]
+    }>(audit)
+    const entry = page.entries.find(
+      (item) => item.action === "workspace.update"
+    )
+    expect(entry?.details.changes).toEqual([
+      {
+        field: "mark",
+        from: { shape: "anel", palette: "espectro" },
+        to: { shape: "porca", palette: "oceano" },
+      },
+    ])
+
+    // Sending the same mark again changes nothing, so it logs nothing.
+    await call("POST", "/auth/organization/update", {
+      organizationId: created.id,
+      data: { markShape: "porca", markPalette: "oceano" },
+    })
+    const again = await read<{ entries: { action: string }[] }>(
+      await call("GET", "/workspaces/audit", undefined, scope)
+    )
+    expect(
+      again.entries.filter((item) => item.action === "workspace.update")
+    ).toHaveLength(1)
+
+    // The entry keeps the data it changed, both sides.
+    const data = await call(
+      "GET",
+      `/workspaces/audit/${entry?.id}/snapshot`,
+      undefined,
+      scope
+    )
+    expect(data.status).toBe(200)
+    expect(await data.json()).toEqual({
+      before: { markShape: "anel", markPalette: "espectro" },
+      after: { markShape: "porca", markPalette: "oceano" },
+    })
   })
 })

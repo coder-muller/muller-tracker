@@ -4,8 +4,9 @@ import { z } from "zod"
 
 import { OutlineButton, SubmitButton } from "@/components/auth/submit-button"
 import { FormError, TextField } from "@/components/auth/text-field"
-import { ImageField } from "@/components/images/image-field"
-import { useLocalLogo } from "@/components/images/use-local-logo"
+import { MarkWalker } from "@/components/workspaces/mark-walker"
+import { useLocalLook } from "@/components/workspaces/use-local-look"
+import { useLogoEditor } from "@/components/workspaces/use-logo-editor"
 import { apiErrorMessage } from "@/lib/api"
 import { LOGO_NOT_SENT } from "@/lib/workspaces/logo"
 import {
@@ -18,9 +19,9 @@ import { toast } from "@/lib/toast"
 const schema = z.object({ name: workspaceNameSchema })
 
 /**
- * Name and logo of a new workspace. The logo starts as a random DiceBear
- * squircle (the default for every workspace); the person can draw another or
- * pick and crop a picture, which is sent right after the workspace is created.
+ * Name and look of a new workspace. The mark starts random (the default for
+ * every workspace); the person can draw another or send a picture, which is
+ * cropped here and sent right after the workspace is created.
  * On success the workspace is already active: `onCreated` decides where to go.
  */
 export function CreateWorkspaceForm({
@@ -32,7 +33,7 @@ export function CreateWorkspaceForm({
   onCancel?: () => void
 }) {
   const create = useCreateWorkspace()
-  const logo = useLocalLogo()
+  const local = useLocalLook()
   const form = useForm<
     z.input<typeof schema>,
     unknown,
@@ -44,14 +45,20 @@ export function CreateWorkspaceForm({
   const { errors, isSubmitting } = form.formState
 
   const name = useWatch({ control: form.control, name: "name" })
+  const logoEditor = useLogoEditor({
+    value: local.value,
+    ops: local.ops,
+    quiet: true,
+    disabled: isSubmitting,
+  })
 
   async function onSubmit(values: z.output<typeof schema>) {
     let logoSent: boolean
     try {
       const result = await create.mutateAsync({
         name: values.name,
-        logo: logo.drawn,
-        logoBlob: logo.blob,
+        mark: local.look.mark,
+        logoBlob: local.blob,
       })
       logoSent = result.logoSent
     } catch (error) {
@@ -74,29 +81,25 @@ export function CreateWorkspaceForm({
       noValidate
       className="flex flex-col gap-6"
     >
-      <div className="flex flex-col gap-4">
-        <TextField
-          id="workspace-name"
-          label="Nome"
-          placeholder="Família Silva"
-          autoComplete="off"
-          maxLength={WORKSPACE_NAME_MAX}
-          disabled={isSubmitting}
-          error={errors.name}
-          description="Dá para mudar o nome e o logo depois."
-          {...form.register("name")}
-        />
-        <ImageField
-          disabled={isSubmitting}
-          quiet
-          kind="workspace"
-          name={name || "Workspace"}
-          value={logo.value}
-          ops={logo.ops}
-          description="Sorteamos um para você. Envie o seu, se preferir."
-          className="rounded-xl border p-3.5"
-        />
-      </div>
+      <MarkWalker
+        size="md"
+        name={name}
+        look={local.look}
+        onLookChange={local.setLook}
+        logoEditor={logoEditor}
+        disabled={isSubmitting}
+      />
+      <TextField
+        id="workspace-name"
+        label="Nome"
+        placeholder="Acme Inc."
+        autoComplete="off"
+        maxLength={WORKSPACE_NAME_MAX}
+        disabled={isSubmitting}
+        error={errors.name}
+        description="Dá para mudar o nome e o logo depois."
+        {...form.register("name")}
+      />
 
       <div className="flex flex-col gap-3">
         <FormError error={errors.root} />

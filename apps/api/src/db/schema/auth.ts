@@ -9,9 +9,25 @@ import {
   index,
   uniqueIndex,
   check,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core"
 
-import { ACCESS_PRESET_KEYS } from "../../workspaces/shared"
+import {
+  ACCESS_PRESET_KEYS,
+  DEFAULT_MARK_PALETTE,
+  DEFAULT_MARK_SHAPE,
+  MARK_PALETTES,
+  MARK_SHAPES,
+  type MarkPalette,
+  type MarkShape,
+} from "../../workspaces/shared"
+
+/** `column in ('a', 'b')` for a check constraint over a closed list. */
+const oneOf = (column: AnyPgColumn, values: readonly string[]) =>
+  sql`${column} in (${sql.join(
+    values.map((value) => sql.raw(`'${value}'`)),
+    sql`, `
+  )})`
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -137,8 +153,24 @@ export const workspaces = pgTable(
     metadata: text("metadata"),
     /** What the workspace calls its owner position; null reads as "Dono". */
     ownerRoleLabel: text("owner_role_label"),
+    /** The drawn mark: a shape and a palette (see `MARK_SHAPES`). */
+    markShape: text("mark_shape")
+      .$type<MarkShape>()
+      .default(DEFAULT_MARK_SHAPE)
+      .notNull(),
+    markPalette: text("mark_palette")
+      .$type<MarkPalette>()
+      .default(DEFAULT_MARK_PALETTE)
+      .notNull(),
   },
-  (table) => [uniqueIndex("workspaces_slug_uidx").on(table.slug)]
+  (table) => [
+    uniqueIndex("workspaces_slug_uidx").on(table.slug),
+    check("workspaces_mark_shape_known", oneOf(table.markShape, MARK_SHAPES)),
+    check(
+      "workspaces_mark_palette_known",
+      oneOf(table.markPalette, MARK_PALETTES)
+    ),
+  ]
 )
 
 export const members = pgTable(
@@ -194,10 +226,7 @@ export const invitations = pgTable(
       .where(sql`${table.status} = 'pending'`),
     check(
       "invitations_access_preset_known",
-      sql`${table.accessPreset} in (${sql.join(
-        ACCESS_PRESET_KEYS.map((value) => sql.raw(`'${value}'`)),
-        sql`, `
-      )})`
+      oneOf(table.accessPreset, ACCESS_PRESET_KEYS)
     ),
   ]
 )

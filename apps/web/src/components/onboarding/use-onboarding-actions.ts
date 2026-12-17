@@ -6,6 +6,7 @@ import { unwrapAuth } from "@/lib/api"
 import { authClient } from "@/lib/auth/client"
 import { invalidateSession } from "@/lib/auth/session"
 import { queryKeys } from "@/lib/query-keys"
+import type { Mark } from "@/components/workspaces/workspace-mark"
 import { uploadFirstLogo } from "@/lib/workspaces/logo-api"
 import { makeSlug } from "@/lib/workspaces/workspace-mutations"
 
@@ -41,7 +42,7 @@ export function useCreateFirstWorkspace() {
   const create = useMutation({
     mutationFn: async (input: {
       name: string
-      logo: string
+      mark: Mark
       logoBlob?: Blob | null
     }) => {
       let workspaceId = createdId.current
@@ -51,7 +52,8 @@ export function useCreateFirstWorkspace() {
           authClient.organization.create({
             name: input.name,
             slug: makeSlug(input.name),
-            ...(input.logo ? { logo: input.logo } : {}),
+            markShape: input.mark.shape,
+            markPalette: input.mark.palette,
           })
         )
         workspaceId = workspace.id
@@ -63,7 +65,7 @@ export function useCreateFirstWorkspace() {
       )
 
       // The picture the person chose goes up now that the workspace is active; if
-      // it fails the workspace keeps its drawn logo and the caller says so.
+      // it fails the workspace keeps its mark and the caller says so.
       let logoSent = true
       if (input.logoBlob && !logoTried.current) {
         logoTried.current = true

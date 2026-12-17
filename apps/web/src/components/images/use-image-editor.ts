@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { randomLogoSeed, workspaceLogoUrl } from "api/workspaces-shared"
 
 import { apiErrorMessage } from "@/lib/api"
 import {
@@ -13,7 +12,6 @@ import {
   type ImageSource,
 } from "@/lib/images/crop-image"
 import type { ImageOps } from "@/lib/images/image-ops"
-import { preloadImage } from "@/lib/images/preload"
 import { isAbortError } from "@/lib/images/put-file"
 import { canStillUndo, resolveUndo, type UndoTarget } from "@/lib/images/undo"
 import type { ImageChange } from "@/lib/images/upload-image"
@@ -33,7 +31,7 @@ function release(url: string) {
 
 /**
  * The whole life of one image field: pick a file, crop it, save (optimistic,
- * with real progress and a way to cancel), remove, draw. The surface only
+ * with real progress and a way to cancel), remove. The surface only
  * renders what this returns.
  *
  * `quiet` is for an image that is not stored yet (a workspace being created):
@@ -180,7 +178,7 @@ export function useImageEditor({
       change: ImageChange,
       at: string | null | undefined
     ) => {
-      const target = resolveUndo(copy.slot, previousValue, change.previousKey)
+      const target = resolveUndo(previousValue, change.previousKey)
       const canUndo =
         latest.current.ops.restore !== undefined && target.type !== "none"
       toast.success(
@@ -199,7 +197,7 @@ export function useImageEditor({
           : undefined
       )
     },
-    [copy.slot, sameScope, undo]
+    [sameScope, undo]
   )
 
   const send = useCallback(
@@ -313,29 +311,6 @@ export function useImageEditor({
     }
   }, [announce, copy.removeFailed, copy.removed])
 
-  const draw = useCallback(async () => {
-    const { ops: current, value: previous, quiet: silent } = latest.current
-    if (!current.draw || busyRef.current || latest.current.disabled) return
-    const at = current.scope?.()
-    busyRef.current = true
-    setBusy(true)
-    try {
-      const seed = randomLogoSeed()
-      // The new logo is cached before it replaces the old one: no monogram flash.
-      await preloadImage(workspaceLogoUrl(seed))
-      if (!sameScope(at)) return
-      const change = await current.draw(seed)
-      if (!silent) announce(copy.updated, previous, change, at)
-    } catch (failure) {
-      toast.error(
-        apiErrorMessage(failure, "Não foi possível salvar. Tente novamente.")
-      )
-    } finally {
-      busyRef.current = false
-      setBusy(false)
-    }
-  }, [announce, copy.updated, sameScope])
-
   const shown = preview ?? value
 
   return {
@@ -343,7 +318,6 @@ export function useImageEditor({
     shown,
     hasImage: shown !== null,
     canRemove: ops.remove !== undefined,
-    canDraw: ops.draw !== undefined,
     phase,
     progress,
     busy,
@@ -356,7 +330,6 @@ export function useImageEditor({
     save,
     cancelUpload,
     remove,
-    draw,
   }
 }
 

@@ -6,10 +6,11 @@ import { AuthTextButton } from "@/components/auth/auth-link"
 import { SubmitButton } from "@/components/auth/submit-button"
 import { FormError, TextField } from "@/components/auth/text-field"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
-import { ImageField } from "@/components/images/image-field"
-import { useLocalLogo } from "@/components/images/use-local-logo"
 import { OnboardingPane } from "@/components/onboarding/onboarding-stage"
 import { useCreateFirstWorkspace } from "@/components/onboarding/use-onboarding-actions"
+import { MarkWalker } from "@/components/workspaces/mark-walker"
+import { useLocalLook } from "@/components/workspaces/use-local-look"
+import { useLogoEditor } from "@/components/workspaces/use-logo-editor"
 import { apiErrorMessage } from "@/lib/api"
 import { LOGO_NOT_SENT } from "@/lib/workspaces/logo"
 import {
@@ -21,13 +22,13 @@ import { toast } from "@/lib/toast"
 const schema = z.object({ name: workspaceNameSchema })
 
 /**
- * "Crie seu workspace": the name and the logo. The logo starts as a random
- * DiceBear squircle; the person can draw another or pick and crop a picture,
- * which is sent as soon as the workspace exists.
+ * "Crie seu workspace": the mark first (walked shape by shape, random to start,
+ * so typing a name and continuing already gives a good one), then the name.
+ * A picture can replace the mark: cropped here, sent once the workspace exists.
  */
 export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
   const { create, wasCreated } = useCreateFirstWorkspace()
-  const logo = useLocalLogo()
+  const local = useLocalLook()
   const form = useForm<
     z.input<typeof schema>,
     unknown,
@@ -38,6 +39,12 @@ export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
   })
   const { errors, isSubmitting } = form.formState
   const name = useWatch({ control: form.control, name: "name" })
+  const logoEditor = useLogoEditor({
+    value: local.value,
+    ops: local.ops,
+    quiet: true,
+    disabled: isSubmitting,
+  })
 
   useFocusFirstField(() => form.setFocus("name"), { touchSafe: true })
 
@@ -45,8 +52,8 @@ export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
     try {
       const result = await create.mutateAsync({
         name: values.name,
-        logo: logo.drawn,
-        logoBlob: logo.blob,
+        mark: local.look.mark,
+        logoBlob: local.blob,
       })
       if (!result.logoSent) toast.warning(LOGO_NOT_SENT)
     } catch (error) {
@@ -69,30 +76,25 @@ export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
       <form
         onSubmit={form.handleSubmit(onSubmit)}
         noValidate
-        className="flex flex-col gap-6"
+        className="flex flex-col gap-7"
       >
-        <div className="flex flex-col gap-4">
-          <TextField
-            id="workspace-name"
-            label="Nome do workspace"
-            placeholder="Família Silva"
-            autoComplete="off"
-            maxLength={WORKSPACE_NAME_MAX}
-            disabled={isSubmitting}
-            error={errors.name}
-            {...form.register("name")}
-          />
-          <ImageField
-            disabled={isSubmitting}
-            quiet
-            kind="workspace"
-            name={name || "Workspace"}
-            value={logo.value}
-            ops={logo.ops}
-            description="Sorteamos um para você. Envie o seu, se preferir."
-            className="rounded-xl border p-3.5"
-          />
-        </div>
+        <MarkWalker
+          name={name}
+          look={local.look}
+          onLookChange={local.setLook}
+          logoEditor={logoEditor}
+          disabled={isSubmitting}
+        />
+        <TextField
+          id="workspace-name"
+          label="Nome do workspace"
+          placeholder="Acme Inc."
+          autoComplete="off"
+          maxLength={WORKSPACE_NAME_MAX}
+          disabled={isSubmitting}
+          error={errors.name}
+          {...form.register("name")}
+        />
 
         <div className="flex flex-col gap-3">
           <FormError error={errors.root} />

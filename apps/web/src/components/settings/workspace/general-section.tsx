@@ -1,13 +1,11 @@
 import { OWNER_LABEL_MAX } from "api/workspaces-shared"
 
-import { ImageField } from "@/components/images/image-field"
 import { InlineTextField } from "@/components/settings/inline-text-field"
+import { LookRow } from "@/components/settings/workspace/look-row"
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows"
-import { WorkspaceLogo } from "@/components/workspaces/workspace-logo"
 import { apiErrorMessage } from "@/lib/api"
 import { ownerLabelSchema, workspaceNameSchema } from "@/lib/workspaces/schemas"
 import {
-  useLogoOps,
   useRenameOwnerLabel,
   useUpdateWorkspace,
 } from "@/lib/workspaces/workspace-mutations"
@@ -22,10 +20,10 @@ function asSaveError(failure: unknown) {
 }
 
 /**
- * The workspace's logo and name, as two rows that edit in place. The logo is a
- * picture to send (cropped here), a drawn one or none, and every change
- * brings a way back in its toast; the name saves on Enter, on the check, or
- * when the field is left. Without permission to edit, both are only shown.
+ * The workspace's logo and name. The logo is a drawn mark (a shape and a
+ * palette) or a picture to send, edited in a dialog with the same picker as
+ * onboarding and saved as one change; the name saves on Enter, on the check, or when the
+ * field is left. Without permission to edit, both are only shown.
  */
 export function GeneralSection({
   workspace,
@@ -38,31 +36,10 @@ export function GeneralSection({
 }) {
   const update = useUpdateWorkspace()
   const renameOwner = useRenameOwnerLabel()
-  const logoOps = useLogoOps()
 
   return (
     <SettingsGroup heading="Workspace">
-      {canEdit ? (
-        <ImageField
-          kind="workspace"
-          name={workspace.name}
-          value={workspace.logo ?? null}
-          ops={logoOps}
-          className="px-4 py-4 sm:px-5"
-        />
-      ) : (
-        <SettingsRow
-          inline
-          label="Logo"
-          description="Aparece no seletor de workspaces e nos convites."
-        >
-          <WorkspaceLogo
-            name={workspace.name}
-            logo={workspace.logo}
-            size="lg"
-          />
-        </SettingsRow>
-      )}
+      <LookRow workspace={workspace} canEdit={canEdit} />
       <SettingsRow
         label="Nome"
         description={

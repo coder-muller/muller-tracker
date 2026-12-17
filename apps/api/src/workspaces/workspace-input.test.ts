@@ -1,10 +1,11 @@
 import { APIError } from "better-auth/api"
 import { describe, expect, test } from "bun:test"
 
-import { workspaceLogoUrl } from "./shared"
+import { MARK_PALETTES, MARK_SHAPES } from "./shared"
 import {
   assertNotSetByClient,
   validateNewWorkspaceLogo,
+  validateWorkspaceFields,
 } from "./workspace-input"
 
 function codeOf(fn: () => void) {
@@ -17,19 +18,54 @@ function codeOf(fn: () => void) {
 }
 
 describe("validateNewWorkspaceLogo", () => {
-  test("accepts no logo or a generated one", () => {
-    for (const logo of [undefined, null, "", workspaceLogoUrl("abcdefgh")]) {
+  test("accepts no logo at all", () => {
+    for (const logo of [undefined, null, ""]) {
       expect(codeOf(() => validateNewWorkspaceLogo(logo))).toBeUndefined()
     }
   })
 
   test.each([
     "https://example.com/a.png",
+    "https://api.dicebear.com/11.x/slice/svg?seed=abcdefgh",
     "/api/images/workspaces/s/logo/x.webp",
-    "data:image/png;base64,AAAA",
     42,
-  ])("rejects %p with INVALID_LOGO", (logo) => {
-    expect(codeOf(() => validateNewWorkspaceLogo(logo))).toBe("INVALID_LOGO")
+  ])("rejects %p with LOGO_UPLOAD_ONLY", (logo) => {
+    expect(codeOf(() => validateNewWorkspaceLogo(logo))).toBe(
+      "LOGO_UPLOAD_ONLY"
+    )
+  })
+})
+
+describe("validateWorkspaceFields and the mark", () => {
+  test("accepts every shape and palette, and a request without them", () => {
+    for (const markShape of MARK_SHAPES) {
+      expect(
+        codeOf(() => validateWorkspaceFields({ name: "Casa", markShape }))
+      ).toBeUndefined()
+    }
+    for (const markPalette of MARK_PALETTES) {
+      expect(
+        codeOf(() => validateWorkspaceFields({ markPalette }))
+      ).toBeUndefined()
+    }
+    expect(
+      codeOf(() => validateWorkspaceFields({ name: "Casa" }))
+    ).toBeUndefined()
+    expect(codeOf(() => validateWorkspaceFields(undefined))).toBeUndefined()
+  })
+
+  test.each([
+    { markShape: "estrela" },
+    { markShape: "espiral" },
+    { markShape: null },
+    { markShape: 3 },
+    { markPalette: "neon" },
+    { markPalette: "" },
+    { markShape: "anel", markPalette: "neon" },
+  ])("rejects %j with INVALID_MARK", (fields) => {
+    expect(
+      codeOf(() => validateWorkspaceFields({ name: "Casa", ...fields }))
+    ).toBe("INVALID_MARK")
   })
 })
 

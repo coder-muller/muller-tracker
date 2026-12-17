@@ -16,7 +16,7 @@ import type { ImageOps } from "@/lib/images/image-ops"
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
 import { CropPreview, CropStage, ZoomControl } from "./crop-stage"
-import { DrawButton, RemoveButton, UploadStatus } from "./field-parts"
+import { RemoveButton, UploadStatus } from "./field-parts"
 import { EditOverlay, ImageSlot } from "./image-slot"
 import { KINDS, SHAPE_RADIUS, type ImageKind } from "./kinds"
 import { useFileDrop, useFilePicker } from "./use-file-input"
@@ -276,9 +276,6 @@ export function ImageField({
                   )}
                   {editor.hasImage ? copy.replace : copy.pick}
                 </Button>
-                {editor.canDraw ? (
-                  <DrawButton editor={editor} disabled={!free} />
-                ) : null}
                 {editor.canRemove && editor.hasImage ? (
                   <RemoveButton kind={kind} editor={editor} disabled={!free} />
                 ) : null}

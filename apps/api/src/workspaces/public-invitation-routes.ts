@@ -7,7 +7,12 @@ import { invitations, workspaces, users } from "../db/schema"
 import { parseImageUrl } from "../images/policy"
 import { signedImageUrl } from "../images/service"
 import { maskEmail } from "./invitations"
-import { presetOrBasic, type AccessPresetKey } from "./shared"
+import {
+  markOf,
+  presetOrBasic,
+  type AccessPresetKey,
+  type WorkspaceMark,
+} from "./shared"
 
 type InvitationStatus =
   | "pending"
@@ -19,7 +24,7 @@ type InvitationStatus =
 
 type InvitationPreview = {
   status: InvitationStatus
-  workspace?: { name: string; logo: string | null }
+  workspace?: { name: string; logo: string | null; mark: WorkspaceMark }
   inviterName?: string
   /** What the person gets on accepting. */
   preset?: AccessPresetKey
@@ -74,6 +79,8 @@ export const publicInvitationRoutes = new Hono().get("/:id", async (c) => {
         organizationId: invitations.organizationId,
         workspaceName: workspaces.name,
         workspaceLogo: workspaces.logo,
+        workspaceMarkShape: workspaces.markShape,
+        workspaceMarkPalette: workspaces.markPalette,
         inviterName: users.name,
       })
       .from(invitations)
@@ -95,13 +102,20 @@ export const publicInvitationRoutes = new Hono().get("/:id", async (c) => {
   }
 
   // The visitor holds no session, so an uploaded logo is a signed URL (the
-  // invitation id is the proof); DiceBear and legacy values stay as they are.
+  // invitation id is the proof); legacy values stay as they are.
   const upload = parseImageUrl(row.workspaceLogo)
   const logo = upload ? (await signedImageUrl(upload)).url : row.workspaceLogo
 
   const preview: InvitationPreview = {
     status,
-    workspace: { name: row.workspaceName, logo },
+    workspace: {
+      name: row.workspaceName,
+      logo,
+      mark: markOf({
+        markShape: row.workspaceMarkShape,
+        markPalette: row.workspaceMarkPalette,
+      }),
+    },
     inviterName: row.inviterName,
     preset: presetOrBasic(row.accessPreset),
     emailHint: maskEmail(row.email),

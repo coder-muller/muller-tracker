@@ -45,7 +45,7 @@ describe("logo routes need permission to edit the workspace", () => {
 
   test.each([
     ["POST", "/logo/upload-url", { contentType: "image/webp", size: 10 }],
-    ["PUT", "/logo", { source: "dice", seed: "abcdefgh" }],
+    ["PUT", "/logo", { source: "upload", key: "tmp/x" }],
     ["DELETE", "/logo", undefined],
   ] as const)("%s %s answers 403", async (method, path, body) => {
     const response = await send(app, method, path, body)

@@ -9,6 +9,7 @@ import {
 } from "api/audit-shared"
 import { PERMISSION_CATALOG } from "api/workspaces-shared"
 
+import { markLabel } from "@/components/workspaces/workspace-mark"
 import { dayLabel, formatTime, toDateKey } from "@/lib/dates"
 import { formatCount } from "@/lib/format"
 
@@ -204,6 +205,8 @@ function viewsOf(change: AuditChange): ChangeView[] {
               : "Adicionado",
         },
       ]
+    case "mark":
+      return [swap("Marca", markLabel(change.from), markLabel(change.to))]
     case "permissions":
       return [
         {

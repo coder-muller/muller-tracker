@@ -1,7 +1,6 @@
-import { IconDice5, IconTrash } from "@tabler/icons-react"
+import { IconTrash } from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
-import { Spinner } from "@workspace/ui/components/spinner"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { progressStep } from "@/lib/images/progress-step"
@@ -11,31 +10,6 @@ import type { ImageEditor } from "./use-image-editor"
 
 const ICON_BUTTON =
   "rounded-lg text-muted-foreground hover:text-foreground max-sm:size-11"
-
-/** "Sortear logo": a new DiceBear logo, for workspaces only. */
-export function DrawButton({
-  editor,
-  disabled,
-  className,
-}: {
-  editor: ImageEditor
-  disabled?: boolean
-  className?: string
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      aria-label="Sortear outro logo"
-      disabled={disabled || editor.busy}
-      onClick={() => void editor.draw()}
-      className={cn(ICON_BUTTON, className)}
-    >
-      {editor.busy ? <Spinner aria-hidden /> : <IconDice5 aria-hidden />}
-    </Button>
-  )
-}
 
 /** Removes the image; the toast that follows carries the way back. */
 export function RemoveButton({

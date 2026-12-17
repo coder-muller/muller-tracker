@@ -3,13 +3,16 @@ import type {
   AccessPresetKey,
   MemberAccess,
   PermissionMap,
+  WorkspaceMark as StoredMark,
 } from "api/workspaces-shared"
 
 export type WorkspaceSummary = {
   id: string
   name: string
   slug: string
+  /** The uploaded picture; it wins over the mark. */
   logo: string | null
+  mark: StoredMark
   createdAt: string
 }
 
@@ -95,6 +98,7 @@ export type OwnedWorkspace = {
   id: string
   name: string
   logo: string | null
+  mark: StoredMark
   memberCount: number
   /** Members who could take over, if any. */
   candidates: {
@@ -115,7 +119,12 @@ export type TransferAfter = { type: "full" } | { type: "leave" }
 /** An invitation addressed to me: `GET /api/account/invitations`. */
 export type MyInvitation = {
   id: string
-  workspace: { id: string; name: string; logo: string | null }
+  workspace: {
+    id: string
+    name: string
+    logo: string | null
+    mark: StoredMark
+  }
   /** The access the invitation grants. */
   preset: AccessPresetKey
   inviterName: string
@@ -131,7 +140,9 @@ export type InvitationPreview = {
     | "accepted"
     | "rejected"
     | "not_found"
-  workspace?: { name: string; logo: string | null } | undefined
+  workspace?:
+    | { name: string; logo: string | null; mark: StoredMark }
+    | undefined
   inviterName?: string | undefined
   preset?: AccessPresetKey | undefined
   /** `g•••@gmail.com`: never reveals whether an account exists. */

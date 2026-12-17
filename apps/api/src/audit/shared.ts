@@ -63,6 +63,8 @@ export function actionsIn(domain: AuditDomain): AuditAction[] {
   return ACTIONS.filter((action) => domainOf(action) === domain)
 }
 
+import type { MarkPalette, MarkShape } from "../workspaces/shared"
+
 /** One field that changed. */
 export type AuditChange =
   | {
@@ -70,8 +72,12 @@ export type AuditChange =
       from: string | null
       to: string | null
     }
+  /** A workspace's drawn mark: its two halves are one change. */
+  | { field: "mark"; from: AuditMark; to: AuditMark }
   /** Entries like "member.update". */
   | { field: "permissions"; added: string[]; removed: string[] }
+
+export type AuditMark = { shape: MarkShape; palette: MarkPalette }
 
 export type AuditDetails = {
   changes?: AuditChange[]
