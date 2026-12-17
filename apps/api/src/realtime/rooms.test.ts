@@ -206,6 +206,19 @@ describe("admin activity streams", () => {
     expect(events).toEqual([{ type: "activity" }])
   })
 
+  test("hear a platform activity signal, and no workspace stream does", () => {
+    const events: AdminEvent[] = []
+    const release = subscribeAdmin("admin", (event) => events.push(event))
+    if (!release) throw new Error("full")
+    releases.push(release)
+    const inside = join("workspace-a", "u1")
+
+    dispatch({ kind: "activity" })
+
+    expect(events).toEqual([{ type: "activity" }])
+    expect(inside.events).toEqual([])
+  })
+
   test("are told to refetch when the listener reconnects", () => {
     const events: AdminEvent[] = []
     const release = subscribeAdmin("admin", (event) => events.push(event))

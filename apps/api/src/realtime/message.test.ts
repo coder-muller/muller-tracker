@@ -23,6 +23,9 @@ describe("notifications", () => {
     expect(parseNotification(encodeNotification({ kind: "ping" }))).toEqual({
       kind: "ping",
     })
+    expect(parseNotification(encodeNotification({ kind: "activity" }))).toEqual(
+      { kind: "activity" }
+    )
   })
 
   test("drops anything off-shape", () => {

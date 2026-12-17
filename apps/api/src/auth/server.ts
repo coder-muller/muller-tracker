@@ -14,12 +14,13 @@ import {
   workspaceUpdateChanges,
   type AuditInput,
 } from "../audit/record"
+import { ADMIN_ROLE } from "../admin/shared"
 import { getDb } from "../db"
 import * as schema from "../db/schema"
 import { sendInvitationEmail } from "../email/send-invitation-email"
 import { sendOtpEmail } from "../email/send-otp-email"
 import { getEnv } from "../env"
-import { publishChange } from "../realtime/publish"
+import { publishActivity, publishChange } from "../realtime/publish"
 import { resolveMemberContext } from "../workspaces/context"
 import {
   findOldestWorkspaceId,
@@ -94,9 +95,6 @@ const NEW_PASSWORD_FIELDS: Record<string, string> = {
   "/email-otp/reset-password": "password",
   "/change-password": "newPassword",
 }
-
-/** The only role that may use the platform admin area. Set by hand in SQL, never by the app. */
-const ADMIN_ROLE = "admin"
 
 /** Anti-abuse cap on the workspaces one user can belong to. */
 const WORKSPACE_LIMIT_PER_USER = 50
@@ -455,7 +453,13 @@ function createAuth() {
       // (defense in depth: the hooks above already refuse client images; our
       // own drizzle writes of an uploaded photo never pass through here).
       user: {
-        create: { before: async (user) => checkUserFields(user) },
+        create: {
+          before: async (user) => checkUserFields(user),
+          // A new account is on the admin's activity page.
+          after: async () => {
+            await publishActivity()
+          },
+        },
         update: { before: async (user) => checkUserFields(user) },
       },
       session: {
@@ -475,6 +479,10 @@ function createAuth() {
             if (!activeOrganizationId) return undefined
 
             return { data: { ...session, activeOrganizationId } }
+          },
+          // A sign-in is on the admin's activity page.
+          after: async () => {
+            await publishActivity()
           },
         },
       },
@@ -581,6 +589,7 @@ function createAuth() {
             },
           }),
           afterCreateOrganization: async ({ organization: created, user }) => {
+            await publishActivity()
             await recordAuditSafely(async () => ({
               organizationId: created.id,
               actor: { id: user.id, name: user.name },

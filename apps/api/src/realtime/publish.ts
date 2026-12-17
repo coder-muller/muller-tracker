@@ -55,6 +55,14 @@ export function publishChange(input: {
   })
 }
 
+/**
+ * Tells the platform admins' activity streams that something they count
+ * happened (a new account, a sign-in, a workspace): no workspace hears it.
+ */
+export function publishActivity() {
+  return notify({ kind: "activity" })
+}
+
 /** Closes the person's streams in the workspace (everyone's without `userId`). */
 export function publishRevoke(input: { workspaceId: string; userId?: string }) {
   return notify({ kind: "revoke", ...input })

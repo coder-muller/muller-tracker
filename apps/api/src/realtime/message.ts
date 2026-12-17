@@ -53,6 +53,10 @@ const notificationSchema = z.discriminatedUnion("kind", [
     workspaceId: z.string().min(1).max(100),
     userId: z.string().min(1).max(100).optional(),
   }),
+  // Something the platform admin's activity page counts happened outside any
+  // workspace stream (an account, a sign-in, a workspace created). Only the
+  // admins' streams hear it, and it carries nothing.
+  z.object({ kind: z.literal("activity") }),
   // The listener's own liveness probe; carries nothing.
   z.object({ kind: z.literal("ping") }),
 ])

@@ -148,6 +148,10 @@ function deliver(
 /** Routes one notification from Postgres to this process's streams. */
 export function dispatch(notification: Notification, now = Date.now()) {
   if (notification.kind === "ping") return
+  if (notification.kind === "activity") {
+    deliverAdmins({ type: "activity" })
+    return
+  }
   // Any change in any workspace: the admin hears only that it happened and
   // refetches the counts.
   if (notification.kind === "change") deliverAdmins({ type: "activity" })

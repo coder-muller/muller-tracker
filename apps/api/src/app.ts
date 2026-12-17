@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit"
 import { createMiddleware } from "hono/factory"
 
 import { accountRoutes } from "./account/routes"
+import { adminRoutes } from "./admin/routes"
 import { maskOtpStatus } from "./auth/mask-otp-status"
 import { auth } from "./auth/server"
 import { handleError } from "./http/errors"
@@ -70,6 +71,7 @@ export const app = new Hono()
   .use("/me", noStore)
   .use("/account/*", noStore)
   .use("/workspaces/*", noStore)
+  .use("/admin/*", noStore)
   .get("/me", async (c) => {
     const result = await auth.api.getSession({ headers: c.req.raw.headers })
     if (!result) return c.json({ message: "Unauthorized" }, 401)
@@ -85,6 +87,7 @@ export const app = new Hono()
   .use("/account/*", writeLimit)
   .route("/workspaces", workspacesRoutes)
   .route("/account", accountRoutes)
+  .route("/admin", adminRoutes)
   .route("/images", imageRoutes)
   .route("/invitations", publicInvitationRoutes)
 
