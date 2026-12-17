@@ -100,8 +100,15 @@ export function useDeletePasskey() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: { id: string }) =>
-      unwrapAuth(authClient.passkey.deletePasskey(input)),
+    // Confirmed like the other destructive account actions: better-auth's own
+    // delete route is closed on the server.
+    mutationFn: ({ id, proof }: { id: string; proof: ConfirmationProof }) =>
+      unwrap(
+        api.api.account.passkeys[":id"].$delete({
+          param: { id },
+          json: proof,
+        })
+      ),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.passkeys }),
   })

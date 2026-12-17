@@ -8,15 +8,6 @@ import {
 } from "motion/react"
 import { IconDots, IconPencil, IconTrash } from "@tabler/icons-react"
 
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@workspace/ui/components/alert-dialog"
 import { Button } from "@workspace/ui/components/button"
 import {
   DropdownMenu,
@@ -26,13 +17,13 @@ import {
 } from "@workspace/ui/components/dropdown-menu"
 import { Input } from "@workspace/ui/components/input"
 import { Skeleton } from "@workspace/ui/components/skeleton"
-import { Spinner } from "@workspace/ui/components/spinner"
 
 import { AddPasskeyDialog } from "@/components/account/add-passkey-dialog"
 import {
   PASSKEY_NAME_MAX,
   passkeyProvider,
 } from "@/components/account/passkey-names"
+import { ConfirmWithCodeDialog } from "@/components/workspaces/confirm-with-code-dialog"
 import { SettingsSection } from "@/components/workspaces/settings-section"
 import {
   useDeletePasskey,
@@ -378,73 +369,24 @@ function RemovePasskeyDialog({
   /** Where focus goes after a removal (the row that held the trigger is gone). */
   finalFocus: RefObject<HTMLElement | null>
 }) {
-  const removed = useRef(false)
   const remove = useDeletePasskey()
 
-  async function confirm() {
-    if (!passkey) return
-
-    try {
-      await remove.mutateAsync({ id: passkey.id })
-      removed.current = true
-      onClose()
-      toast.success("Passkey removido.")
-    } catch (failure) {
-      toast.error(
-        apiErrorMessage(
-          failure,
-          "Não foi possível remover o passkey. Tente novamente."
-        )
-      )
-    }
-  }
-
   return (
-    <AlertDialog
+    <ConfirmWithCodeDialog
       open={open}
       onOpenChange={(next) => {
-        if (!next && !remove.isPending) onClose()
+        if (!next) onClose()
       }}
-    >
-      <AlertDialogContent
-        finalFocus={() => {
-          if (!removed.current) return true
-          removed.current = false
-          return finalFocus.current ?? true
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle className="break-words">
-            Remover o passkey ‘{passkey ? passkeyName(passkey) : ""}’?
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            Você não poderá mais entrar com ele.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel
-            size="lg"
-            className="h-11 rounded-lg sm:h-8 sm:px-3"
-            disabled={remove.isPending}
-          >
-            Cancelar
-          </AlertDialogCancel>
-          <Button
-            type="button"
-            variant="destructive"
-            size="lg"
-            className="h-11 rounded-lg sm:h-8 sm:px-3"
-            disabled={remove.isPending}
-            aria-busy={remove.isPending || undefined}
-            onClick={() => void confirm()}
-          >
-            {remove.isPending ? (
-              <Spinner role="presentation" aria-hidden />
-            ) : null}
-            Remover passkey
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      finalFocus={() => finalFocus.current}
+      action="delete-passkey"
+      title={`Remover o passkey ‘${passkey ? passkeyName(passkey) : ""}’?`}
+      description="Você não poderá mais entrar com ele."
+      confirmLabel="Remover passkey"
+      onConfirm={async ({ proof }) => {
+        if (!passkey) return
+        await remove.mutateAsync({ id: passkey.id, proof })
+        toast.success("Passkey removido.")
+      }}
+    />
   )
 }

@@ -5,7 +5,7 @@ import { z } from "zod"
 import { actorOf, recordAudit, snapshotOf } from "../audit/record"
 import { auth } from "../auth/server"
 import { getDb } from "../db"
-import { invitations, members, workspaces, users } from "../db/schema"
+import { invitations, members, passkeys, workspaces, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
@@ -20,6 +20,7 @@ import {
   publishRevoke,
   publishRevokeUser,
   publishUserChange,
+  publishUsersFromRequest,
 } from "../realtime/publish"
 import { loadMembershipsAccess } from "../workspaces/member-access"
 import { deleteWorkspace, transferOwnership } from "../workspaces/ownership"
@@ -57,6 +58,9 @@ const deleteAccountBody = withProof({
     )
     .max(MAX_PLAN_ITEMS),
 })
+
+/** Proof of "delete-passkey": the emailed code, or a passkey on file. */
+const deletePasskeyBody = withProof({})
 
 /** Proof of "add-passkey": the emailed code, or a passkey already on file. */
 const passkeyGrantBody = withProof({})
@@ -100,6 +104,38 @@ export const accountRoutes = new Hono<SessionEnv>()
       proof: proofOf(c.req.valid("json")),
     })
     return c.json(await createPasskeyGrant(c.var.session.id))
+  })
+
+  /**
+   * Removes one of the caller's passkeys after confirming "delete-passkey"
+   * (better-auth's own /passkey/delete-passkey is closed: it only needed a
+   * session). The passkey must be the caller's before the proof is spent.
+   */
+  .delete("/passkeys/:id", jsonBody(deletePasskeyBody), async (c) => {
+    const userId = c.var.user.id
+    const id = c.req.param("id")
+    const db = getDb()
+
+    const [owned] = await db
+      .select({ id: passkeys.id })
+      .from(passkeys)
+      .where(and(eq(passkeys.id, id), eq(passkeys.userId, userId)))
+      .limit(1)
+    if (!owned) {
+      throw new ApiError(404, "PASSKEY_NOT_FOUND", "Passkey not found")
+    }
+
+    await consumeConfirmation({
+      userId,
+      action: "delete-passkey",
+      proof: proofOf(c.req.valid("json")),
+    })
+
+    await db
+      .delete(passkeys)
+      .where(and(eq(passkeys.id, id), eq(passkeys.userId, userId)))
+    void publishUsersFromRequest(c, [userId], ["security"])
+    return c.json({ ok: true })
   })
 
   /** The signed-in user's pending, unexpired invitations (the inbox). */

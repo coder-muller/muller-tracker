@@ -13,6 +13,9 @@ export const CONFIRMATION_ACTIONS = [
   "delete-workspace",
   "transfer-ownership",
   "add-passkey",
+  // Removing a passkey takes away a way into the account: a stolen session
+  // alone must not be able to do it.
+  "delete-passkey",
   // Platform admin actions (`/api/admin/*`): the admin confirms, not the target.
   "ban-user",
   "revoke-user-sessions",

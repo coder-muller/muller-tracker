@@ -42,7 +42,6 @@ const SECURITY_PATHS = new Set([
   "/revoke-other-sessions",
   PASSKEY_VERIFY_REGISTRATION_PATH,
   PASSKEY_UPDATE_PATH,
-  "/passkey/delete-passkey",
 ])
 
 /** A string field of a request body, if it carries one. */

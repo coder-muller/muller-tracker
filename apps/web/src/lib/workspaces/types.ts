@@ -77,6 +77,7 @@ export type ConfirmationAction =
   | "delete-workspace"
   | "transfer-ownership"
   | "add-passkey"
+  | "delete-passkey"
   // Platform admin actions: the admin confirms, not the target.
   | "ban-user"
   | "revoke-user-sessions"
