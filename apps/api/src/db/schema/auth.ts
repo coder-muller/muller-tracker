@@ -1,4 +1,10 @@
-import { relations, sql } from "drizzle-orm"
+/**
+ * Written by `bun run auth:generate`, which overwrites this whole file. The
+ * hand-written indexes and checks (workspace slug, one membership per person,
+ * pending invitations, the preset and mark checks) are kept in
+ * `./constraints.ts` for that reason: edit them there, not here.
+ */
+import { relations } from "drizzle-orm"
 import {
   pgTable,
   text,
@@ -8,26 +14,14 @@ import {
   integer,
   index,
   uniqueIndex,
-  check,
-  type AnyPgColumn,
 } from "drizzle-orm/pg-core"
 
 import {
-  ACCESS_PRESET_KEYS,
   DEFAULT_MARK_PALETTE,
   DEFAULT_MARK_SHAPE,
-  MARK_PALETTES,
-  MARK_SHAPES,
   type MarkPalette,
   type MarkShape,
 } from "../../workspaces/shared"
-
-/** `column in ('a', 'b')` for a check constraint over a closed list. */
-const oneOf = (column: AnyPgColumn, values: readonly string[]) =>
-  sql`${column} in (${sql.join(
-    values.map((value) => sql.raw(`'${value}'`)),
-    sql`, `
-  )})`
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -142,36 +136,25 @@ export const passkeys = pgTable(
 )
 
 /** The better-auth organization, named `workspaces` (plugin `modelName`). */
-export const workspaces = pgTable(
-  "workspaces",
-  {
-    id: text("id").primaryKey(),
-    name: text("name").notNull(),
-    slug: text("slug").notNull(),
-    logo: text("logo"),
-    createdAt: timestamp("created_at").notNull(),
-    metadata: text("metadata"),
-    /** What the workspace calls its owner position; null reads as "Dono". */
-    ownerRoleLabel: text("owner_role_label"),
-    /** The drawn mark: a shape and a palette (see `MARK_SHAPES`). */
-    markShape: text("mark_shape")
-      .$type<MarkShape>()
-      .default(DEFAULT_MARK_SHAPE)
-      .notNull(),
-    markPalette: text("mark_palette")
-      .$type<MarkPalette>()
-      .default(DEFAULT_MARK_PALETTE)
-      .notNull(),
-  },
-  (table) => [
-    uniqueIndex("workspaces_slug_uidx").on(table.slug),
-    check("workspaces_mark_shape_known", oneOf(table.markShape, MARK_SHAPES)),
-    check(
-      "workspaces_mark_palette_known",
-      oneOf(table.markPalette, MARK_PALETTES)
-    ),
-  ]
-)
+export const workspaces = pgTable("workspaces", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull(),
+  logo: text("logo"),
+  createdAt: timestamp("created_at").notNull(),
+  metadata: text("metadata"),
+  /** What the workspace calls its owner position; null reads as "Dono". */
+  ownerRoleLabel: text("owner_role_label"),
+  /** The drawn mark: a shape and a palette (see `MARK_SHAPES`). */
+  markShape: text("mark_shape")
+    .$type<MarkShape>()
+    .default(DEFAULT_MARK_SHAPE)
+    .notNull(),
+  markPalette: text("mark_palette")
+    .$type<MarkPalette>()
+    .default(DEFAULT_MARK_PALETTE)
+    .notNull(),
+})
 
 export const members = pgTable(
   "members",
@@ -189,11 +172,6 @@ export const members = pgTable(
   (table) => [
     index("members_organizationId_idx").on(table.organizationId),
     index("members_userId_idx").on(table.userId),
-    // One membership per person and workspace, whatever path created it.
-    uniqueIndex("members_organizationId_userId_uidx").on(
-      table.organizationId,
-      table.userId
-    ),
   ]
 )
 
@@ -218,16 +196,7 @@ export const invitations = pgTable(
   (table) => [
     index("invitations_organizationId_idx").on(table.organizationId),
     index("invitations_email_idx").on(table.email),
-    index("invitations_lower_email_idx").on(sql`lower(${table.email})`),
     index("invitations_inviterId_idx").on(table.inviterId),
-    // One open invitation per address and workspace (emails are stored lowercase).
-    uniqueIndex("invitations_pending_organizationId_email_uidx")
-      .on(table.organizationId, sql`lower(${table.email})`)
-      .where(sql`${table.status} = 'pending'`),
-    check(
-      "invitations_access_preset_known",
-      oneOf(table.accessPreset, ACCESS_PRESET_KEYS)
-    ),
   ]
 )
 

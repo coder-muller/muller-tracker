@@ -152,6 +152,9 @@ function createAuth() {
       "/unlink-account",
       "/revoke-sessions",
       "/delete-user",
+      // Removing a passkey needs the same confirmation as the other
+      // destructive account actions: DELETE /api/account/passkeys/:id.
+      "/passkey/delete-passkey",
       "/organization/invite-member",
       "/organization/cancel-invitation",
       "/organization/update-member-role",

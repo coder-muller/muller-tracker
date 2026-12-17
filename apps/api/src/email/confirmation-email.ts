@@ -30,6 +30,11 @@ const COPY: Record<
     heading: "Confirme para adicionar um passkey",
     description: `Use o código abaixo para confirmar a adição de um passkey à sua conta no ${APP_NAME}. Com ele, qualquer pessoa que tenha esse dispositivo e consiga desbloqueá-lo poderá entrar na conta.`,
   },
+  "delete-passkey": {
+    subject: "Seu código para remover um passkey",
+    heading: "Confirme para remover um passkey",
+    description: `Use o código abaixo para confirmar a remoção de um passkey da sua conta no ${APP_NAME}. Ele deixará de funcionar para entrar na conta.`,
+  },
   "ban-user": {
     subject: "Seu código para suspender uma conta",
     heading: "Suspender uma conta",
