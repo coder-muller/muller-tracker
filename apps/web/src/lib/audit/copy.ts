@@ -29,6 +29,9 @@ export const DOMAIN_LABELS: Record<AuditDomain, string> = {
   workspace: "Workspace",
   member: "Membros",
   invitation: "Convites",
+  project: "Projetos",
+  task: "Tarefas",
+  agent: "Agentes",
 }
 
 // ---------------------------------------------------------------------------
@@ -49,6 +52,13 @@ const VERBS = {
   "invitation.resend": "reenviou o convite para",
   "invitation.cancel": "cancelou o convite de",
   "invitation.reject": "recusou o convite",
+  "project.create": "criou o projeto",
+  "project.update": "editou o projeto",
+  "project.archive": "arquivou o projeto",
+  "task.delete": "apagou a tarefa",
+  "agent.create": "criou a chave do agente",
+  "agent.update": "editou o agente",
+  "agent.revoke": "revogou a chave do agente",
 } as const satisfies Record<AuditAction, string>
 
 /** Actions whose target is already the actor's own (so the sentence skips it). */
@@ -273,7 +283,9 @@ export function describeFacts(
   if (details.note === "left") {
     facts.push({ label: "Depois", value: "Saiu do workspace" })
   } else if (details.note) {
-    facts.push({ label: "Nota", value: details.note })
+    // A project's note is its key.
+    const label = entry.action.startsWith("project.") ? "Sigla" : "Nota"
+    facts.push({ label, value: details.note })
   }
   const count = describeMeta(entry).count
   if (count) facts.push({ label: "Quantidade", value: count })
