@@ -10,6 +10,7 @@ import { ApiError } from "../http/errors"
 import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody } from "../http/validate"
+import { publishChange, publishRevoke } from "../realtime/publish"
 import { loadMembershipsAccess } from "../workspaces/member-access"
 import { deleteWorkspace, transferOwnership } from "../workspaces/ownership"
 import { ACCESS_PRESETS, presetOf } from "../workspaces/shared"
@@ -228,6 +229,14 @@ export const accountRoutes = new Hono<SessionEnv>()
       proof: proofOf(proofFields),
     })
 
+    // Read before the rows go: whose streams and lists this account touches.
+    const belonged = (
+      await db
+        .select({ organizationId: members.organizationId })
+        .from(members)
+        .where(eq(members.userId, userId))
+    ).map((row) => row.organizationId)
+
     await db.transaction(async (tx) => {
       // Re-read under lock: a transfer to this user while the request ran
       // would otherwise be deleted along with the account.
@@ -297,6 +306,33 @@ export const accountRoutes = new Hono<SessionEnv>()
         item.action === "delete" ? [item.workspaceId] : []
       ),
     })
+
+    // The deleted workspaces vanish for everyone in them; the others lose a
+    // member (and a transferred one gains its new owner). The account's own
+    // open streams end with it.
+    const deleted = new Set(
+      plan.flatMap((item) =>
+        item.action === "delete" ? [item.workspaceId] : []
+      )
+    )
+    const newOwners = new Map(
+      plan.flatMap((item) => {
+        if (item.action !== "transfer") return []
+        const target = targets.find((row) => row.id === item.memberId)
+        return target ? [[item.workspaceId, target.userId] as const] : []
+      })
+    )
+    for (const workspaceId of belonged) {
+      void publishRevoke({ workspaceId, userId })
+      if (deleted.has(workspaceId)) {
+        void publishRevoke({ workspaceId })
+        continue
+      }
+      void publishChange({ workspaceId, topics: ["members"] })
+      const heir = newOwners.get(workspaceId)
+      if (heir)
+        void publishChange({ workspaceId, topics: ["me"], userId: heir })
+    }
 
     // The session row is gone; this only clears the cookie in the browser.
     const signedOut = await auth.api

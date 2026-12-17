@@ -3,6 +3,7 @@ import { join, resolve } from "node:path"
 
 import { getEnv } from "./env"
 import { r2Origin } from "./images/r2"
+import { startRealtimeListener } from "./realtime/listener"
 import { createServer } from "./server"
 
 // Fail at boot, not on the first sign-up, when the environment is wrong
@@ -21,6 +22,10 @@ const webDist = process.env.WEB_DIST ? resolve(process.env.WEB_DIST) : undefined
 if (webDist && !existsSync(join(webDist, "index.html"))) {
   throw new Error(`Invalid WEB_DIST: no index.html in ${webDist}`)
 }
+
+// One dedicated LISTEN connection per process fans every change out to the
+// streams this process holds, whichever process served the mutation.
+startRealtimeListener()
 
 export default {
   port,

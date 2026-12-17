@@ -12,6 +12,7 @@ import {
   workspaces,
 } from "../db/schema"
 import { jsonBody } from "../http/validate"
+import { publishFromRequest, publishRevoke } from "../realtime/publish"
 import { requirePermission, type WorkspaceEnv } from "./context"
 import { ownerLabelOf } from "./db"
 import { accessFromRow, BASIC_ACCESS } from "./member-access"
@@ -191,6 +192,14 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
       })
     )
 
+    // The members list (and the audit log) is the workspace's; what the
+    // change gives or takes is only the target's own view of their rights.
+    if (saved.changed) {
+      void publishFromRequest(c, workspace.organizationId, ["members"])
+      void publishFromRequest(c, workspace.organizationId, ["me"], {
+        userId: saved.targetUserId,
+      })
+    }
     return c.json({ access: saved.access })
   })
 
@@ -198,9 +207,16 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
     const workspace = c.var.workspace
     requirePermission(workspace, { member: ["delete"] })
 
-    await getDb().transaction((tx) =>
+    const removed = await getDb().transaction((tx) =>
       removeMember(tx, workspace, actorOf(c), c.req.param("memberId"))
     )
 
+    // Their streams end and their tabs move out of the workspace; everyone
+    // else sees the member list and the log change.
+    void publishRevoke({
+      workspaceId: workspace.organizationId,
+      userId: removed.userId,
+    })
+    void publishFromRequest(c, workspace.organizationId, ["members"])
     return c.json({ ok: true })
   })

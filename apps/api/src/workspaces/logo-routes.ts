@@ -14,6 +14,7 @@ import {
   replaceValue,
   type ImageStore,
 } from "../images/service"
+import { publishFromRequest } from "../realtime/publish"
 import { requirePermission, type WorkspaceEnv } from "./context"
 import { WORKSPACE_LOGO_SEED_PATTERN, workspaceLogoUrl } from "./shared"
 
@@ -96,11 +97,13 @@ export const logoRoutes = new Hono<WorkspaceEnv>()
 
     if (body.source === "upload") {
       const { image, previousKey } = await finalizeUpload(store, body.key)
+      void publishFromRequest(c, organizationId, ["workspace"])
       return c.json({ logo: image, previousKey })
     }
 
     const logo = workspaceLogoUrl(body.seed)
     const { previousKey } = await replaceValue(store, logo)
+    void publishFromRequest(c, organizationId, ["workspace"])
     return c.json({ logo, previousKey })
   })
 
@@ -111,5 +114,6 @@ export const logoRoutes = new Hono<WorkspaceEnv>()
       logoStore(organizationId, actorOf(c)),
       null
     )
+    void publishFromRequest(c, organizationId, ["workspace"])
     return c.json({ logo: null, previousKey })
   })

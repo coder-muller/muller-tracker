@@ -21,8 +21,8 @@ function createDb() {
   const client = postgres(getEnv().DATABASE_URL, {
     connection: { TimeZone: "UTC" },
     // Explicit instead of library defaults. Postgres allows 100 connections
-    // by default; 10 per process was as fast as 5 and 20 under 20 clients:
-    // the load is CPU, not the pool.
+    // by default and the realtime listener holds one more; 10 per process
+    // was as fast as 5 and 20 under 20 clients: the load is CPU, not the pool.
     max: 10,
     // Seconds. Idle connections are released after a minute; a dead server
     // fails a connect after 10 s instead of the default 30.

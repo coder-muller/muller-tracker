@@ -19,6 +19,7 @@ import * as schema from "../db/schema"
 import { sendInvitationEmail } from "../email/send-invitation-email"
 import { sendOtpEmail } from "../email/send-otp-email"
 import { getEnv } from "../env"
+import { publishChange } from "../realtime/publish"
 import { resolveMemberContext } from "../workspaces/context"
 import {
   findOldestWorkspaceId,
@@ -662,6 +663,20 @@ function createAuth() {
             }
           },
           /**
+           * Renaming or changing the logo goes through better-auth's own
+           * route, and so does accepting or rejecting an invitation: all of
+           * them announce themselves here. There is no tab origin to echo
+           * from a hook.
+           */
+          afterUpdateOrganization: async ({ organization: workspace }) => {
+            if (workspace) {
+              await publishChange({
+                workspaceId: workspace.id,
+                topics: ["workspace"],
+              })
+            }
+          },
+          /**
            * The invitation's access preset is stored by the invitation route
            * (see `withInvitationPreset`), never taken from a request body.
            */
@@ -762,6 +777,10 @@ function createAuth() {
                 }),
               },
             }))
+            await publishChange({
+              workspaceId: workspace.id,
+              topics: ["members", "invitations"],
+            })
           },
           afterRejectInvitation: async ({
             invitation,
@@ -793,6 +812,10 @@ function createAuth() {
                 }),
               },
             }))
+            await publishChange({
+              workspaceId: workspace.id,
+              topics: ["invitations"],
+            })
           },
           /** Leaving or being removed must not leave a dangling active workspace. */
           afterRemoveMember: async ({ organization: workspace, user }) => {

@@ -12,6 +12,8 @@ import { ApiError } from "../http/errors"
 import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession } from "../http/session"
 import { jsonBody } from "../http/validate"
+import { publishFromRequest, publishRevoke } from "../realtime/publish"
+import { realtimeRoutes } from "../realtime/routes"
 import { requireOwner, requireWorkspace, type WorkspaceEnv } from "./context"
 import { findOldestWorkspaceId, ownerLabelOf } from "./db"
 import { logoRoutes } from "./logo-routes"
@@ -114,6 +116,7 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
       }
     })
 
+    void publishFromRequest(c, workspace.organizationId, ["workspace"])
     return c.json({ ownerLabel: label })
   })
 
@@ -141,6 +144,8 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
 
     await deleteOwnedImages({ workspaceIds: [workspace.organizationId] })
 
+    // Everyone in the workspace, the owner included, loses it.
+    void publishRevoke({ workspaceId: workspace.organizationId })
     return c.json({
       nextWorkspaceId: await findOldestWorkspaceId(db, c.var.user.id),
     })
@@ -153,6 +158,11 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
     const nextWorkspaceId = await getDb().transaction((tx) =>
       leaveWorkspace(tx, workspace.organizationId, actorOf(c))
     )
+    void publishRevoke({
+      workspaceId: workspace.organizationId,
+      userId: c.var.user.id,
+    })
+    void publishFromRequest(c, workspace.organizationId, ["members"])
     return c.json({ nextWorkspaceId })
   })
 
@@ -191,6 +201,21 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
     )
 
     const left = after.type === "leave"
+    if (left) {
+      void publishRevoke({
+        workspaceId: workspace.organizationId,
+        userId: c.var.user.id,
+      })
+    }
+    // Roles moved: the list changes for everyone, the new owner's rights
+    // and mine (when I stay) for the two of us.
+    void publishFromRequest(c, workspace.organizationId, ["members"])
+    void publishFromRequest(c, workspace.organizationId, ["me"], {
+      userId: target.userId,
+    })
+    if (!left) {
+      void publishFromRequest(c, workspace.organizationId, ["me"], "actor")
+    }
     return c.json({
       left,
       nextWorkspaceId: left
@@ -203,3 +228,4 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
   .route("/invitations", invitationsRoutes)
   .route("/logo", logoRoutes)
   .route("/audit", auditRoutes)
+  .route("/realtime", realtimeRoutes)

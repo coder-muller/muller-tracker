@@ -14,6 +14,7 @@ import { getDb } from "../db"
 import { invitations, members, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
+import { publishFromRequest } from "../realtime/publish"
 import { lockBucket, recordSends, refundSends, sendTimes } from "../send-events"
 import { withInvitationPreset } from "../auth/invitation-preset"
 import {
@@ -294,6 +295,9 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
       }
     }
 
+    if (results.some((result) => result.status === "invited")) {
+      void publishFromRequest(c, workspace.organizationId, ["invitations"])
+    }
     return c.json({ results })
   })
 
@@ -372,6 +376,7 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
         { expiresAt: renewed.expiresAt }
       ),
     })
+    void publishFromRequest(c, workspace.organizationId, ["invitations"])
     return c.json({ invitationId: renewed.id, expiresAt: renewed.expiresAt })
   })
 
@@ -404,6 +409,7 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
       snapshot: { before: invitationSnapshot(invitation) },
     })
 
+    void publishFromRequest(c, workspace.organizationId, ["invitations"])
     return c.json({ ok: true })
   })
 
