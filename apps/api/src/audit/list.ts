@@ -31,7 +31,7 @@ export type AuditFilters = {
  * own entries (its id is the target) and a removed task's (its code, which
  * starts with the project key, is the note).
  */
-export function auditScopeCondition(
+function auditScopeCondition(
   organizationId: string,
   scope: ProjectScope
 ): SQL | undefined {
