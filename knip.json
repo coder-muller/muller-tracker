@@ -21,5 +21,6 @@
       "includeEntryExports": true
     }
   },
-  "ignoreBinaries": ["hk"]
+  "ignoreBinaries": ["hk"],
+  "ignore": [".claude/**", ".prototypes/**"]
 }

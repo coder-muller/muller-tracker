@@ -42,3 +42,6 @@ perf-results/
 
 # design prototypes kept out of git (logo exploration)
 .prototypes/
+
+# agent worktrees
+.claude/worktrees/
