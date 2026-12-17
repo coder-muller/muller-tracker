@@ -80,6 +80,9 @@ const updateBody = z.strictObject({
   prUrl: z.string().max(300).nullable().optional(),
 })
 
+/** A print to attach; `creation` marks one sent along with creating the task. */
+const attachBody = finalizeBody.extend({ creation: z.boolean().optional() })
+
 const returnBody = z.strictObject({
   comment: z.string().trim().min(1).max(EVENT_BODY_MAX),
 })
@@ -279,18 +282,24 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
     )
   })
 
-  .put("/:id/images", jsonBody(finalizeBody), async (c) => {
+  .put("/:id/images", jsonBody(attachBody), async (c) => {
     const { organizationId } = c.var.workspace
     const id = await taskIdOf(organizationId, c.req.param("id"))
+    const body = c.req.valid("json")
     let added: TaskImage | undefined
     await finalizeUpload(
       taskImageStore(
-        { organizationId, taskId: id, actor: userActor(c) },
+        {
+          organizationId,
+          taskId: id,
+          actor: userActor(c),
+          creation: body.creation === true,
+        },
         (image) => {
           added = image
         }
       ),
-      c.req.valid("json").key
+      body.key
     )
     announceTasks(c, organizationId, [id])
     return c.json({ image: added ?? null }, 201)

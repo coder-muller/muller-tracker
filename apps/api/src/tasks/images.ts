@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq, gt, sql } from "drizzle-orm"
 
 import { getDb } from "../db"
 import { taskEvents, taskImages, tasks } from "../db/schema"
@@ -7,11 +7,52 @@ import { parseImageUrl, buildImageKey } from "../images/policy"
 import { releaseImage, type ImageStore } from "../images/service"
 import { IMAGE_PATH_PREFIX } from "../images/shared"
 import { eventRow, type Actor } from "./actor"
+import type { Executor } from "../workspaces/db"
 import { newId } from "./ids"
 import { notFound, signTaskImages } from "./queries"
 import { TASK_IMAGES_MAX, type TaskImage } from "./shared"
 
-type Scope = { organizationId: string; taskId: string; actor: Actor }
+type Scope = {
+  organizationId: string
+  taskId: string
+  actor: Actor
+  /**
+   * The upload belongs to the task's creation (the composer sends the prints
+   * right after making the task): it counts in the "created" entry instead of
+   * writing an "image_added" of its own.
+   */
+  creation?: boolean
+}
+
+/** How long after creating a task its prints still count as part of it. */
+const CREATION_WINDOW_MS = 10 * 60_000
+
+/**
+ * Counts one more print in the task's "created" entry. False (so the caller
+ * writes a regular "image_added") unless that entry is the actor's own and
+ * recent: a flag cannot turn a late upload into a silent edit.
+ */
+async function foldIntoCreated(tx: Executor, scope: Scope): Promise<boolean> {
+  if (scope.actor.type !== "user") return false
+  const [created] = await tx
+    .select({ id: taskEvents.id, data: taskEvents.data })
+    .from(taskEvents)
+    .where(
+      and(
+        eq(taskEvents.taskId, scope.taskId),
+        eq(taskEvents.kind, "created"),
+        eq(taskEvents.actorUserId, scope.actor.userId),
+        gt(taskEvents.createdAt, new Date(Date.now() - CREATION_WINDOW_MS))
+      )
+    )
+    .for("update")
+  if (!created) return false
+  await tx
+    .update(taskEvents)
+    .set({ data: { count: (created.data?.count ?? 0) + 1 } })
+    .where(eq(taskEvents.id, created.id))
+  return true
+}
 
 /**
  * Where a task's prints are stored. Finalizing an upload adds a row (the task
@@ -77,11 +118,15 @@ export function taskImageStore(
           .update(tasks)
           .set({ updatedAt: new Date() })
           .where(eq(tasks.id, scope.taskId))
-        await tx
-          .insert(taskEvents)
-          .values(
-            eventRow(scope, { kind: "image_added", data: { count: count + 1 } })
+        const folded = scope.creation ? await foldIntoCreated(tx, scope) : false
+        if (!folded) {
+          await tx.insert(taskEvents).values(
+            eventRow(scope, {
+              kind: "image_added",
+              data: { count: count + 1 },
+            })
           )
+        }
         const [signed] = await signTaskImages([
           { id, key, width: meta.width, height: meta.height },
         ])

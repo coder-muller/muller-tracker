@@ -59,7 +59,7 @@ async function sendOne(upload: PrintUpload, file: File) {
       (progress) => update(upload.id, { progress }),
       new AbortController().signal
     )
-    await attachPrint(upload.taskId, key)
+    await attachPrint(upload.taskId, key, true)
     return true
   } catch (error) {
     update(upload.id, { failed: true })

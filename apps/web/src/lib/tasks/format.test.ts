@@ -55,6 +55,17 @@ describe("describeEvent", () => {
     expect(describeEvent(base)).toBe("moveu para Para revisar")
   })
 
+  test("a task created with prints says how many", () => {
+    const created = { ...base, kind: "created", data: null } as const
+    expect(describeEvent(created)).toBe("criou a tarefa")
+    expect(describeEvent({ ...created, data: { count: 1 } })).toBe(
+      "criou a tarefa com 1 print"
+    )
+    expect(describeEvent({ ...created, data: { count: 3 } })).toBe(
+      "criou a tarefa com 3 prints"
+    )
+  })
+
   test("a return with a comment says so", () => {
     expect(
       describeEvent({

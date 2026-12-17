@@ -53,8 +53,11 @@ function isStatus(value: unknown): value is TaskStatus {
  */
 export function describeEvent(event: TaskEvent): string {
   switch (event.kind) {
-    case "created":
-      return "criou a tarefa"
+    case "created": {
+      const prints = event.data?.count ?? 0
+      if (prints <= 0) return "criou a tarefa"
+      return `criou a tarefa com ${prints} ${prints === 1 ? "print" : "prints"}`
+    }
     case "edited":
       return "editou a tarefa"
     case "status": {
