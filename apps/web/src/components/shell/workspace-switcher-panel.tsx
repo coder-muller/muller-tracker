@@ -11,11 +11,19 @@ import {
 } from "@workspace/ui/components/command"
 
 import { WorkspaceLogo } from "@/components/workspaces/workspace-logo"
+import { markFromRow } from "@/components/workspaces/workspace-mark"
 
 /** Shared look of the list rows: one height, one gap, logo then name. */
 const ROW = "h-10 gap-2.5 rounded-lg px-2 text-sm max-md:min-h-11"
 
-type SwitcherWorkspace = { id: string; name: string; logo?: string | null }
+type SwitcherWorkspace = {
+  id: string
+  name: string
+  logo?: string | null
+  /** The two stored halves of the mark, as the list endpoint returns them. */
+  markShape?: unknown
+  markPalette?: unknown
+}
 
 /**
  * What the workspace switcher's popover holds: the search, the workspaces with a
@@ -62,6 +70,7 @@ export function WorkspaceSwitcherPanel({
                 <WorkspaceLogo
                   name={workspace.name}
                   logo={workspace.logo}
+                  mark={markFromRow(workspace)}
                   size="sm"
                 />
                 <span className="min-w-0 flex-1 truncate">

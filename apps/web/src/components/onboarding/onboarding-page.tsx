@@ -24,6 +24,7 @@ import {
 } from "@/components/onboarding/onboarding-stage"
 import { StepIndicator } from "@/components/onboarding/step-indicator"
 import { useFinishOnboarding } from "@/components/onboarding/use-onboarding-actions"
+import type { Mark } from "@/components/workspaces/workspace-mark"
 import { useMyInvitations } from "@/lib/workspaces/queries"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
 import type { InviteResult } from "@/lib/workspaces/types"
@@ -62,6 +63,7 @@ export function OnboardingPage() {
   const [joined, setJoined] = useState<{
     name: string
     logo: string | null
+    mark: Mark
   } | null>(null)
   const [results, setResults] = useState<InviteResult[] | null>(null)
   // What the invite step shows again after going back or fixing a failure.
@@ -173,6 +175,7 @@ export function OnboardingPage() {
               <JoinedStep
                 name={joined.name}
                 logo={joined.logo}
+                mark={joined.mark}
                 onContinue={() => void finish()}
               />
             ) : null}

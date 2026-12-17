@@ -48,6 +48,7 @@ function CreatedWorkspace() {
       <WorkspaceLogo
         name={data.workspace.name}
         logo={data.workspace.logo}
+        mark={data.workspace.mark}
         size="sm"
       />
       <span className="max-w-48 truncate font-medium">

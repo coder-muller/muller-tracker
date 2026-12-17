@@ -29,6 +29,7 @@ import { AuthTextButton } from "@/components/auth/auth-link"
 import { OutlineButton, SubmitButton } from "@/components/auth/submit-button"
 import { FormError } from "@/components/auth/text-field"
 import { WorkspaceLogo } from "@/components/workspaces/workspace-logo"
+import type { Mark } from "@/components/workspaces/workspace-mark"
 import { apiErrorMessage, unwrapAuth } from "@/lib/api"
 import { PRESET_LABEL } from "@/lib/workspaces/member-access"
 import { authClient } from "@/lib/auth/client"
@@ -145,8 +146,21 @@ export function InviteBody({
   onJoined,
   onOpenApp,
 }: Props) {
+  // The accepted invitation no longer carries the workspace: keep what was seen.
+  const [seen, setSeen] = useState(preview?.workspace)
+  if (preview?.workspace && preview.workspace !== seen) {
+    setSeen(preview.workspace)
+  }
+
   if (joinedName) {
-    return <Joined name={joinedName} onContinue={onOpenApp} />
+    return (
+      <Joined
+        name={joinedName}
+        logo={seen?.logo}
+        mark={seen?.mark}
+        onContinue={onOpenApp}
+      />
+    )
   }
 
   if (loading) return <InviteSkeleton />
@@ -251,6 +265,7 @@ function Pending({
         <WorkspaceLogo
           name={workspaceName}
           logo={preview.workspace?.logo}
+          mark={preview.workspace?.mark}
           size="xl"
         />
         <h1 className="flex flex-col gap-1">
@@ -504,9 +519,13 @@ function WrongAccount({
 /** The short success moment; the app opens by itself. */
 function Joined({
   name,
+  logo,
+  mark,
   onContinue,
 }: {
   name: string
+  logo?: string | null | undefined
+  mark?: Mark | undefined
   onContinue: () => void
 }) {
   const latest = useRef(onContinue)
@@ -523,7 +542,7 @@ function Joined({
   return (
     <output className="flex flex-col gap-8">
       <div className="flex flex-col items-center gap-5">
-        <WorkspaceLogo name={name} size="xl" />
+        <WorkspaceLogo name={name} logo={logo} mark={mark} size="xl" />
         <AuthHeading
           title="Você entrou"
           description={

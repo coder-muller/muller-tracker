@@ -5,44 +5,46 @@ import {
 } from "@workspace/ui/components/avatar"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { monogram } from "@/lib/workspaces/logo"
+import {
+  markOrFallback,
+  WorkspaceMark,
+  type Mark,
+} from "@/components/workspaces/workspace-mark"
 
+/** Edge, corner radius and the air around the drawn mark, per size. */
 const SIZES = {
-  xs: "size-5 text-[9px]",
-  sm: "size-6 text-[10px]",
-  md: "size-8 text-xs",
-  lg: "size-10 text-sm",
-  xl: "size-14 text-lg",
+  xs: { tile: "size-5 rounded-md after:rounded-md", pad: "p-[3px]" },
+  sm: { tile: "size-6 rounded-md after:rounded-md", pad: "p-[3px]" },
+  md: { tile: "size-8 rounded-lg after:rounded-lg", pad: "p-1" },
+  lg: { tile: "size-10 rounded-lg after:rounded-lg", pad: "p-1" },
+  xl: { tile: "size-14 rounded-xl after:rounded-xl", pad: "p-1.5" },
+  "2xl": { tile: "size-16 rounded-2xl after:rounded-2xl", pad: "p-2" },
 } as const
 
 export type WorkspaceLogoSize = keyof typeof SIZES
 
 /**
- * A workspace's logo, in the squircle of the default DiceBear set. Without a URL
- * (or when it fails to load) the monogram of the name takes its place, so the
- * slot never goes empty or shows a broken image. Decorative: the name is
- * always written next to it.
+ * A workspace's logo: the uploaded picture when there is one, otherwise its
+ * drawn mark on a card tile. The mark also stands in while the picture loads
+ * or fails, so the slot never goes empty or shows a broken image. Decorative:
+ * the name is always written next to it.
  */
 export function WorkspaceLogo({
   name,
   logo,
+  mark,
   size = "md",
   className,
 }: {
   name: string
+  /** The uploaded picture; it wins over the mark. */
   logo?: string | null | undefined
+  mark?: Mark | null | undefined
   size?: WorkspaceLogoSize
   className?: string
 }) {
   return (
-    <Avatar
-      className={cn(
-        "rounded-lg after:rounded-lg",
-        SIZES[size],
-        size === "xl" && "rounded-xl after:rounded-xl",
-        className
-      )}
-    >
+    <Avatar className={cn(SIZES[size].tile, className)}>
       {logo ? (
         <AvatarImage
           src={logo}
@@ -53,10 +55,14 @@ export function WorkspaceLogo({
         />
       ) : null}
       <AvatarFallback
-        className="rounded-[inherit] font-medium tracking-tight"
         aria-hidden
+        className={cn("rounded-[inherit] bg-card", SIZES[size].pad)}
       >
-        {monogram(name)}
+        <WorkspaceMark
+          mark={markOrFallback(mark)}
+          name={name}
+          className="size-full"
+        />
       </AvatarFallback>
     </Avatar>
   )
