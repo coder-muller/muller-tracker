@@ -392,12 +392,14 @@ export async function addComment(input: {
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
   const keyId = input.actor.type === "agent" ? input.actor.keyId : null
   const outcome = await getDb().transaction(async (tx) => {
+    let leaseEnded = false
     if (keyId) {
       const current = await lockTask(tx, scope)
       if (current.lapsed && current.claimedByKeyId === keyId) {
-        // The comment would have renewed a lease that is already gone.
+        // The lease is already gone: end it the way the sweep would. The
+        // comment still counts (anyone may comment), it just renews nothing.
         await expireLease(tx, scope, current.claimedByName)
-        return { error: notHeld({ ...current, status: "todo" }, "comment") }
+        leaseEnded = true
       }
     }
     const holds = keyId
@@ -422,14 +424,18 @@ export async function addComment(input: {
       { kind: "comment", body: input.body },
     ])
     return {
-      error: null,
-      value: { taskId: input.taskId, event: event ? wireEvent(event) : null },
+      taskId: input.taskId,
+      event: event ? wireEvent(event) : null,
+      leaseEnded,
     }
   })
-  if (outcome.error) {
-    throw lapsedError(input.organizationId, input.taskId, outcome.error)
+  if (outcome.leaseEnded) {
+    announceTasksFromAgent(input.organizationId, [input.taskId], {
+      counts: true,
+      audit: true,
+    })
   }
-  return outcome.value
+  return outcome
 }
 
 /**

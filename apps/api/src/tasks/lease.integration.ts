@@ -489,11 +489,37 @@ async function lapsed() {
 }
 
 describe("a lease that ran out before the sweep", () => {
+  test("a comment is kept, renews nothing and audits the expiry", async () => {
+    const taskId = await lapsed()
+    const result = await addComment({
+      ...scope(),
+      taskId,
+      actor: agentA(),
+      body: "Ainda aqui",
+    })
+    expect(result.leaseEnded).toBe(true)
+    const task = await detail(taskId)
+    expect(task.status).toBe("todo")
+    expect(task.claim).toBeNull()
+    expect(await kinds(taskId)).toEqual([
+      "comment",
+      "lease_expired",
+      "claimed",
+      "created",
+    ])
+    expect(await auditOf(taskId)).toMatchObject([
+      { action: "task.claim", actorName: "Claude A" },
+      {
+        action: "task.expire",
+        actorName: "Sistema",
+        details: { holder: "Claude A" },
+      },
+    ])
+  })
+
   const calls = {
     heartbeat: (taskId: string) =>
       heartbeat({ ...scope(), taskId, actor: agentA() }),
-    comment: (taskId: string) =>
-      addComment({ ...scope(), taskId, actor: agentA(), body: "Ainda aqui" }),
     link: (taskId: string) =>
       linkPr({
         ...scope(),

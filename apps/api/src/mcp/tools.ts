@@ -238,10 +238,17 @@ export function createMcpServer(context: McpContext) {
     ({ task, body }) =>
       guarded(async () => {
         const ref = await resolveTask(db, organizationId, task)
-        await addComment({ organizationId, taskId: ref.id, actor, body })
+        const { leaseEnded } = await addComment({
+          organizationId,
+          taskId: ref.id,
+          actor,
+          body,
+        })
         announce(ref.id)
         return text(
-          `Comment added to ${ref.code}. If you hold the task, its lease was renewed too.`
+          leaseEnded
+            ? `Comment added to ${ref.code}, but your lease had already expired: the task went back to "A fazer". Stop working on it; claim it again with claim_task only if it is still free.`
+            : `Comment added to ${ref.code}. If you hold the task, its lease was renewed too.`
         )
       })
   )
