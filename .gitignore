@@ -1,0 +1,44 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# turbo
+.turbo
+
+# local dev output (fake emails log)
+.dev/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# typescript
+*.tsbuildinfo
+
+# perf harness output (apps/api/scripts/perf)
+perf-results/
+
+# design prototypes kept out of git (logo exploration)
+.prototypes/
