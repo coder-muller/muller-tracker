@@ -85,6 +85,7 @@ const changeData = z.strictObject({
         "workspace",
         "members",
         "invitations",
+        "audit",
         // The user room
         "workspaces",
         "session",
@@ -355,6 +356,8 @@ test("access: a saved access reaches the whole workspace as `members` and only t
   // The member list names the one member it touched, and only that.
   const listed = await bystanderStream.waitFor(changeOn("members"), FANOUT_MS)
   expect(change(listed).targets).toEqual([targetId])
+  // The change is also a new line in the log.
+  expect(change(listed).topics).toContain("audit")
   expect(listed.raw).not.toContain(target.userId)
   // The workspace's data carries the target's own rights: nobody else hears it.
   expect(

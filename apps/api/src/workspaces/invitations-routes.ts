@@ -300,7 +300,10 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
     // already has an account.
     const invited = results.filter((result) => result.status === "invited")
     if (invited.length > 0) {
-      void publishFromRequest(c, workspace.organizationId, ["invitations"])
+      void publishFromRequest(c, workspace.organizationId, [
+        "invitations",
+        "audit",
+      ])
       void publishToAddresses(
         c,
         invited.map((result) => result.email),
@@ -389,7 +392,7 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
     void publishFromRequest(
       c,
       workspace.organizationId,
-      ["invitations"],
+      ["invitations", "audit"],
       "workspace",
       [invitation.id]
     )
@@ -429,7 +432,7 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
     void publishFromRequest(
       c,
       workspace.organizationId,
-      ["invitations"],
+      ["invitations", "audit"],
       "workspace",
       [invitation.id]
     )

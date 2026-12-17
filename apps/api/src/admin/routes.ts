@@ -557,7 +557,7 @@ export const adminRoutes = new Hono<SessionEnv>()
       ...keptWorkspaces.map((workspaceId) =>
         changeNotification({
           workspaceId,
-          topics: ["members", "invitations"],
+          topics: ["members", "invitations", "audit"],
         })
       ),
       ...userChangeNotifications({

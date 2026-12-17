@@ -36,7 +36,7 @@ function announceLogo(
   c: Parameters<typeof publishFromRequest>[0],
   organizationId: string
 ) {
-  void publishFromRequest(c, organizationId, ["workspace"])
+  void publishFromRequest(c, organizationId, ["workspace", "audit"])
   void publishToMembers(c, organizationId, ["workspaces"])
 }
 

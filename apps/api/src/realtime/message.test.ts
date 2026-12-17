@@ -14,7 +14,7 @@ describe("notifications", () => {
       {
         kind: "change",
         workspaceId: "ws_123",
-        topics: ["workspace", "members", "invitations"],
+        topics: ["workspace", "members", "invitations", "audit"],
         origin: "tab_abcdefgh",
         actorId: "user_1",
         userId: "user_1",
@@ -99,7 +99,7 @@ describe("targets", () => {
     const raw = encodeNotification({
       kind: "change",
       workspaceId: crypto.randomUUID(),
-      topics: ["workspace", "members", "invitations"],
+      topics: ["workspace", "members", "invitations", "audit"],
       origin: "x".repeat(64),
       actorId: crypto.randomUUID(),
       userId: crypto.randomUUID(),

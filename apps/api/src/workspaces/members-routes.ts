@@ -202,7 +202,7 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
       void publishFromRequest(
         c,
         workspace.organizationId,
-        ["members"],
+        ["members", "audit"],
         "workspace",
         [memberId]
       )
@@ -230,7 +230,7 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
     void publishFromRequest(
       c,
       workspace.organizationId,
-      ["members"],
+      ["members", "audit"],
       "workspace",
       [c.req.param("memberId")]
     )

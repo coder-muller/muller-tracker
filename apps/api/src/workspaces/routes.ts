@@ -121,10 +121,13 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
     })
 
     // The label shows in the workspace's data and in the members list.
-    void publishFromRequest(c, workspace.organizationId, [
-      "workspace",
-      "members",
-    ])
+    void publishFromRequest(
+      c,
+      workspace.organizationId,
+      label === before
+        ? ["workspace", "members"]
+        : ["workspace", "members", "audit"]
+    )
     return c.json({ ownerLabel: label })
   })
 
@@ -181,7 +184,7 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
     })
     // The member list changed for those who stay, and my other tabs and
     // devices lose the workspace from their lists.
-    void publishFromRequest(c, workspace.organizationId, ["members"])
+    void publishFromRequest(c, workspace.organizationId, ["members", "audit"])
     void publishUsersFromRequest(c, [c.var.user.id], ["workspaces", "session"])
     return c.json({ nextWorkspaceId })
   })
@@ -230,7 +233,7 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
     // Both roles moved: the list changes for everyone, and the rights
     // (`current`) of the new owner and of me. The two of them also see the
     // workspaces they own change (the delete-account plan).
-    void publishFromRequest(c, workspace.organizationId, ["members"])
+    void publishFromRequest(c, workspace.organizationId, ["members", "audit"])
     void publishFromRequest(c, workspace.organizationId, ["workspace"], {
       userId: target.userId,
     })

@@ -333,7 +333,7 @@ export const accountRoutes = new Hono<SessionEnv>()
       if (deleted.includes(workspaceId)) continue
       void publishChange({
         workspaceId,
-        topics: ["members", "invitations"],
+        topics: ["members", "invitations", "audit"],
       })
     }
     void publishUserChange({

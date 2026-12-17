@@ -125,7 +125,7 @@ export async function announceAuthChange(ctx: AfterContext) {
         notifications.push(
           changeNotification({
             workspaceId,
-            topics: ["workspace"],
+            topics: ["workspace", "audit"],
             origin,
             actorId: userId,
           })
@@ -141,7 +141,7 @@ export async function announceAuthChange(ctx: AfterContext) {
         notifications.push(
           changeNotification({
             workspaceId,
-            topics: ["members", "invitations"],
+            topics: ["members", "invitations", "audit"],
           })
         )
       }
@@ -150,7 +150,7 @@ export async function announceAuthChange(ctx: AfterContext) {
       const workspaceId = await workspaceOfInvitation(ctx.body)
       if (workspaceId) {
         notifications.push(
-          changeNotification({ workspaceId, topics: ["invitations"] })
+          changeNotification({ workspaceId, topics: ["invitations", "audit"] })
         )
       }
       mine(["invitations"])
@@ -171,7 +171,8 @@ export async function announceAuthChange(ctx: AfterContext) {
         notifications.push(
           changeNotification({
             workspaceId,
-            topics: ["members", "invitations"],
+            // The log names people as they are called now.
+            topics: ["members", "invitations", "audit"],
             origin,
             actorId: userId,
           })

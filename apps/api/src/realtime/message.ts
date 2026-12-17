@@ -4,9 +4,15 @@ import { z } from "zod"
  * What changed in a workspace, as every member sees it. `workspace` is its
  * data and the caller's own rights in it, `members` the people and what each
  * holds, `invitations` the pending invitations (which the members query
- * carries).
+ * carries), `audit` a new entry in its audit log (the signal carries no
+ * entry: the ones who may read the log refetch it).
  */
-const WORKSPACE_TOPICS = ["workspace", "members", "invitations"] as const
+const WORKSPACE_TOPICS = [
+  "workspace",
+  "members",
+  "invitations",
+  "audit",
+] as const
 
 /**
  * What changed for one person, whatever the workspace: `workspaces` the list
@@ -71,7 +77,7 @@ const notificationSchema = z.discriminatedUnion("kind", [
     userId: z.string().min(1).max(100).optional(),
     /**
      * The records a `members` or `invitations` change touched (member and
-     * invitation ids). Absent means "anything may have changed" (a bigger
+     * invitation ids); the other topics ignore it. Absent means "anything may have changed" (a bigger
      * change than MAX_TARGETS records, or a writer that does not say).
      */
     targets: z.array(targetSchema).min(1).max(MAX_TARGETS).optional(),
