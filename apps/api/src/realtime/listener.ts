@@ -52,6 +52,9 @@ function connect(state: ListenerState) {
     onnotice: () => {},
   })
   state.client = client
+  // A connecting client has heard nothing yet: the watchdog must not count
+  // the silence from before it existed against it.
+  state.lastSeenAt = Date.now()
 
   client
     .listen(
