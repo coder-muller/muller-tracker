@@ -34,7 +34,7 @@ export function CreateWorkspaceDialog({
         <DialogHeader>
           <DialogTitle className="text-base">Criar workspace</DialogTitle>
           <DialogDescription>
-            Reúna as pessoas e a agenda de um grupo, como uma família ou uma
+            Reúna as pessoas e as tarefas de um grupo, como uma família ou uma
             equipe.
           </DialogDescription>
         </DialogHeader>
