@@ -10,7 +10,7 @@ import { createServer } from "./server"
 const env = getEnv()
 console.info(`[email] delivery: ${env.EMAIL_DELIVERY}`)
 
-const port = Number(process.env.PORT ?? 3000)
+const port = Number(process.env.PORT || 3000)
 
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   throw new Error(`Invalid PORT: ${process.env.PORT}`)
