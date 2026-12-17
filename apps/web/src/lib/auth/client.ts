@@ -7,6 +7,9 @@ import {
 } from "better-auth/client/plugins"
 import { createAuthClient } from "better-auth/react"
 
+import { REALTIME_ORIGIN_HEADER } from "@/lib/realtime/constants"
+import { realtimeOrigin } from "@/lib/realtime/origin"
+
 /**
  * Same origin as the app: Vite proxies `/api` to the API, so no baseURL.
  *
@@ -16,6 +19,11 @@ import { createAuthClient } from "better-auth/react"
  * the API from each member's own access.
  */
 export const authClient = createAuthClient({
+  // This tab's realtime origin, so the server echoes it back and the tab
+  // skips its own changes. Without it, creating a workspace in onboarding
+  // came back over SSE as "another tab", re-ran the route guards while the
+  // URL was still /onboarding and bounced to /inbox before the invite step.
+  fetchOptions: { headers: { [REALTIME_ORIGIN_HEADER]: realtimeOrigin } },
   plugins: [
     emailOTPClient(),
     passkeyClient(),
