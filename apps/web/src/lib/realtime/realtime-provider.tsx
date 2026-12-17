@@ -356,7 +356,10 @@ export function RealtimeProvider({
       }
       const wasHiddenAt = hiddenAt
       hiddenAt = null
-      if (shouldReconnectOnVisible(wasHiddenAt, Date.now())) reconnectNow()
+      // A live stream needs nothing: TanStack's focus refetch covers the rest.
+      if (shouldReconnectOnVisible(wasHiddenAt, Date.now(), lastEventAt)) {
+        reconnectNow()
+      }
     }
 
     window.addEventListener("online", onOnline)

@@ -5,7 +5,19 @@ export function isStreamStale(now: number, lastEventAt: number) {
   return now - lastEventAt > STALE_MS
 }
 
-/** A tab hidden for a while may have lost frames or its socket silently. */
-export function shouldReconnectOnVisible(hiddenAt: number | null, now: number) {
-  return hiddenAt !== null && now - hiddenAt > HIDDEN_RECONNECT_MS
+/**
+ * A tab hidden for a while reconnects when shown, but only if its stream also
+ * went quiet: a live one needs nothing, and the focus refetch of the queries
+ * already covers what a hidden tab skipped.
+ */
+export function shouldReconnectOnVisible(
+  hiddenAt: number | null,
+  now: number,
+  lastEventAt: number
+) {
+  return (
+    hiddenAt !== null &&
+    now - hiddenAt > HIDDEN_RECONNECT_MS &&
+    isStreamStale(now, lastEventAt)
+  )
 }

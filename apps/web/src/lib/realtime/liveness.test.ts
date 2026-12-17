@@ -17,8 +17,14 @@ describe("isStreamStale", () => {
 
 describe("shouldReconnectOnVisible", () => {
   test("only after a long hidden period", () => {
-    expect(shouldReconnectOnVisible(null, 100_000)).toBe(false)
-    expect(shouldReconnectOnVisible(50_000, 100_000)).toBe(false)
-    expect(shouldReconnectOnVisible(0, 60_001)).toBe(true)
+    expect(shouldReconnectOnVisible(null, 100_000, 0)).toBe(false)
+    expect(shouldReconnectOnVisible(50_000, 100_000, 0)).toBe(false)
+    expect(shouldReconnectOnVisible(0, 60_000, 0)).toBe(false)
+  })
+
+  test("only when the stream also went quiet", () => {
+    const now = 200_000
+    expect(shouldReconnectOnVisible(0, now, now - HEARTBEAT_MS)).toBe(false)
+    expect(shouldReconnectOnVisible(0, now, now - STALE_MS - 1)).toBe(true)
   })
 })
