@@ -25,6 +25,31 @@ function isBunServer(value: unknown): value is BunServerLike {
   )
 }
 
+const PING = sseFrame("ping", {})
+
+/**
+ * One ticker for every stream of the process, not an interval per stream. It
+ * runs while at least one stream is open.
+ */
+const heartbeats = new Set<(chunk: Uint8Array) => void>()
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+
+function startHeartbeat(send: (chunk: Uint8Array) => void) {
+  heartbeats.add(send)
+  heartbeatTimer ??= setInterval(() => {
+    // A stream that drops itself on a failed send leaves the set mid-walk.
+    for (const beat of heartbeats) beat(PING)
+  }, HEARTBEAT_MS)
+}
+
+function stopHeartbeat(send: (chunk: Uint8Array) => void) {
+  heartbeats.delete(send)
+  if (heartbeats.size === 0 && heartbeatTimer) {
+    clearInterval(heartbeatTimer)
+    heartbeatTimer = null
+  }
+}
+
 export type SseControls = {
   /** Queues one frame; a reader that stopped reading is dropped instead. */
   send: (chunk: Uint8Array) => void
@@ -34,7 +59,8 @@ export type SseControls = {
 
 /**
  * A long-lived `text/event-stream` response with the guarantees every
- * stream of this API keeps: a `ping` frame every 25 s, a `max-age` frame
+ * stream of this API keeps: a `ping` frame every 25 s (one shared ticker for
+ * the whole process), a `max-age` frame
  * and a close at 15 minutes (authorization is resolved once, at connect, so
  * the browser reconnects and authenticates again), a reader that stalls is
  * dropped rather than buffered, and one teardown path for abort, max age, a
@@ -65,7 +91,7 @@ export function sseResponse(
       function close() {
         if (closed) return
         closed = true
-        clearInterval(heartbeat)
+        stopHeartbeat(send)
         clearTimeout(maxAge)
         request.signal.removeEventListener("abort", close)
         release?.()
@@ -94,9 +120,7 @@ export function sseResponse(
         }
       }
 
-      const heartbeat = setInterval(() => {
-        send(sseFrame("ping", {}))
-      }, HEARTBEAT_MS)
+      startHeartbeat(send)
       const maxAge = setTimeout(() => {
         send(sseFrame("max-age", {}))
         close()

@@ -11,16 +11,27 @@ import {
 } from "./rooms"
 import { sseFrame, sseResponse } from "./sse"
 
+/**
+ * `dispatch` hands every stream of an audience the same event object, so the
+ * frame is encoded once per event, not once per stream.
+ */
+const frames = new WeakMap<RoomEvent, Uint8Array>()
+
 function frameOf(event: RoomEvent) {
-  if (event.type === "change") {
-    return sseFrame("change", {
-      room: event.room,
-      topics: event.topics,
-      at: event.at,
-      origin: event.origin ?? null,
-    })
+  let frame = frames.get(event)
+  if (!frame) {
+    frame =
+      event.type === "change"
+        ? sseFrame("change", {
+            room: event.room,
+            topics: event.topics,
+            at: event.at,
+            origin: event.origin ?? null,
+          })
+        : sseFrame(event.type, { at: Date.now() })
+    frames.set(event, frame)
   }
-  return sseFrame(event.type, { at: Date.now() })
+  return frame
 }
 
 /**

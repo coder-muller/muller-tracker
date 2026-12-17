@@ -304,3 +304,33 @@ describe("admin activity streams", () => {
     expect(subscribe("busy", "w-a", () => {})).toBeNull()
   })
 })
+
+describe("shared events", () => {
+  test("every stream of an audience gets the same event object", () => {
+    const actorA = join("u1", "w-a")
+    const actorB = join("u1", "w-a")
+    const otherA = join("u2", "w-a")
+    const otherB = join("u3", "w-a")
+    dispatch({
+      kind: "change",
+      workspaceId: "w-a",
+      topics: ["members"],
+      origin: "tab-12345",
+      actorId: "u1",
+    })
+    expect(actorA.events[0]).toBe(actorB.events[0])
+    expect(otherA.events[0]).toBe(otherB.events[0])
+    expect(actorA.events[0]).not.toBe(otherA.events[0])
+  })
+
+  test("a stream that leaves while being served does not skip the next", () => {
+    const first = join("u1", "w-a")
+    const second = join("u2", "w-a")
+    first.events.push = (...items) => {
+      first.release()
+      return items.length
+    }
+    dispatch({ kind: "change", workspaceId: "w-a", topics: ["members"] })
+    expect(second.events).toHaveLength(1)
+  })
+})

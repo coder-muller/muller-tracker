@@ -166,14 +166,19 @@ function deliverAdmins(event: AdminEvent) {
   }
 }
 
-/** Hands `eventFor(entry)` to each stream of the room that `wants` it. */
+/**
+ * Hands `eventFor(entry)` to each stream of the room that `wants` it. The
+ * room's set is walked as it is: a subscriber that closes itself leaves it
+ * mid-walk, which a `Set` iteration tolerates (nothing joins while we are in
+ * here). One event object is built per audience by the caller, not per
+ * stream, so the route can encode its frame once.
+ */
 function deliver(
   room: Iterable<Entry>,
   eventFor: (entry: Entry) => RoomEvent,
   wants?: (entry: Entry) => boolean
 ) {
-  // Copied: a subscriber that closes itself leaves the set while we iterate.
-  for (const entry of Array.from(room)) {
+  for (const entry of room) {
     if (wants && !wants(entry)) continue
     try {
       entry.send(eventFor(entry))
@@ -181,6 +186,21 @@ function deliver(
       // A dead stream cleans itself up; one never blocks the others.
     }
   }
+}
+
+/**
+ * The event for the actor's own streams (which alone learn, and skip, their
+ * origin) and the one every other stream gets: two objects per change.
+ */
+function changeEvents(
+  build: (origin: string | undefined) => RoomEvent,
+  actorId: string | undefined,
+  origin: string | undefined
+) {
+  const others = build(undefined)
+  const actor = origin === undefined ? others : build(origin)
+  return (entry: Entry) =>
+    actorId !== undefined && entry.userId === actorId ? actor : others
 }
 
 /** Routes one notification from Postgres to this process's streams. */
@@ -196,21 +216,23 @@ export function dispatch(notification: Notification, now = Date.now()) {
     const room = rooms().byUser.get(notification.userId)
     if (!room) return
     const { actorId, origin, topics } = notification
-    deliver(room, (entry) => ({
-      type: "change",
-      room: "user",
-      topics,
-      at: now,
-      // Only the actor's own streams learn (and skip) their origin.
-      origin:
-        actorId !== undefined && entry.userId === actorId ? origin : undefined,
-    }))
+    deliver(
+      room,
+      changeEvents(
+        (o) => ({ type: "change", room: "user", topics, at: now, origin: o }),
+        actorId,
+        origin
+      )
+    )
     return
   }
 
   if (notification.kind === "revoke-user") {
     const room = rooms().byUser.get(notification.userId)
-    if (room) deliver(room, () => ({ type: "revoked" }))
+    if (room) {
+      const event: RoomEvent = { type: "revoked" }
+      deliver(room, () => event)
+    }
     return
   }
 
@@ -228,29 +250,30 @@ export function dispatch(notification: Notification, now = Date.now()) {
     const { actorId, origin, topics } = notification
     deliver(
       room,
-      (entry) => ({
-        type: "change",
-        room: "workspace",
-        topics,
-        at: now,
-        origin:
-          actorId !== undefined && entry.userId === actorId
-            ? origin
-            : undefined,
-      }),
+      changeEvents(
+        (o) => ({
+          type: "change",
+          room: "workspace",
+          topics,
+          at: now,
+          origin: o,
+        }),
+        actorId,
+        origin
+      ),
       wants
     )
     return
   }
 
-  deliver(room, () => ({ type: "revoked" }), wants)
+  const event: RoomEvent = { type: "revoked" }
+  deliver(room, () => event, wants)
 }
 
 /** The LISTEN dropped and came back: whatever was said meanwhile is lost. */
 export function resyncAll() {
   // Every stream is in its person's room, so this reaches each exactly once.
-  for (const room of rooms().byUser.values()) {
-    deliver(room, () => ({ type: "resync" }))
-  }
+  const event: RoomEvent = { type: "resync" }
+  for (const room of rooms().byUser.values()) deliver(room, () => event)
   deliverAdmins({ type: "resync" })
 }
