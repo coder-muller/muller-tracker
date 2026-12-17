@@ -101,6 +101,25 @@ export function matchPage(pathname: string): Page | undefined {
   return MATCH_ORDER.find((page) => matches(page, segments))
 }
 
+const TASK_PATH = "/projects/$key/$number"
+
+/**
+ * The tab title for a URL pathname. A task's own page names the task by its
+ * code (`TRA-9 · Müller Tracker`): the code is in the URL, so it shows at once,
+ * also while the task loads or when it does not exist. Anything that is not a
+ * code (`/projects/x/y`) keeps the page's generic title.
+ */
+export function titleFor(pathname: string): string {
+  const page = matchPage(pathname)
+  if (page?.path === TASK_PATH) {
+    const [, key = "", number = ""] = segmentsOf(pathname)
+    if (/^[A-Za-z][A-Za-z0-9]*$/.test(key) && /^[1-9][0-9]*$/.test(number)) {
+      return titled(`${key.toUpperCase()}-${number}`)
+    }
+  }
+  return page?.title ?? NOT_FOUND_TITLE
+}
+
 /** A file-name-safe name for the page's baked HTML (dist/_pages/<slug>.html). */
 export function pageSlug(path: string) {
   const slug = segmentsOf(path)

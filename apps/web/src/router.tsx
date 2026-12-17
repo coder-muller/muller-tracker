@@ -2,7 +2,7 @@ import { createRouter } from "@tanstack/react-router"
 
 import { getSession } from "@/lib/auth/session"
 import { markFirstScreenReady } from "@/lib/idle"
-import { matchPage, NOT_FOUND_TITLE } from "@/lib/seo/pages"
+import { titleFor } from "@/lib/seo/pages"
 import { routeTree } from "@/routeTree.gen"
 
 export const router = createRouter({
@@ -15,7 +15,7 @@ export const router = createRouter({
 // The server bakes each page's title into its HTML; this keeps the tab title
 // right on client-side navigation.
 router.subscribe("onResolved", ({ toLocation }) => {
-  document.title = matchPage(toLocation.pathname)?.title ?? NOT_FOUND_TITLE
+  document.title = titleFor(toLocation.pathname)
 })
 
 // No screen loads data that the first paint waits for: every page is ready
