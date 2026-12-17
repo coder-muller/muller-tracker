@@ -79,6 +79,8 @@
   --animate-slide-in-next: slide-in-next 220ms var(--ease-out-strong) backwards;
   --animate-slide-in-prev: slide-in-prev 220ms var(--ease-out-strong) backwards;
   --animate-pop-in: pop-in 160ms var(--ease-out-strong) backwards;
+  /* A rare card (the not-found page) appearing at once: fade from 0.98. */
+  --animate-card-in: card-in 160ms var(--ease-out-strong) backwards;
   /* A strip that drifts sideways forever: its content is doubled, so moving
      by half its width lands on an identical frame. Constant motion, linear. */
   --animate-marquee: marquee 48s linear infinite;
@@ -140,6 +142,13 @@
     from {
       opacity: 0;
       transform: scale(calc(1 - 0.04 * var(--motion-scale, 1)));
+    }
+  }
+
+  @keyframes card-in {
+    from {
+      opacity: 0;
+      transform: scale(calc(1 - 0.02 * var(--motion-scale, 1)));
     }
   }
 
