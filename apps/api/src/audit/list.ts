@@ -161,16 +161,21 @@ export async function listAudit(
   }
 }
 
+/** How many agents the "who" filter lists. */
+const AUDIT_AGENTS_MAX = 200
+
 /** The agents that appear in the log, by their latest name and look. */
 export async function listAuditAgents(
   executor: Executor,
   organizationId: string
 ): Promise<AuditAgent[]> {
-  const rows = await executor
+  // Each key's latest entry, then the most recently active keys first.
+  const latest = executor
     .selectDistinctOn([auditLog.actorKeyId], {
       keyId: auditLog.actorKeyId,
       name: auditLog.actorName,
       avatar: auditLog.actorAvatar,
+      at: auditLog.createdAt,
     })
     .from(auditLog)
     .where(
@@ -179,8 +184,13 @@ export async function listAuditAgents(
         isNotNull(auditLog.actorKeyId)
       )
     )
-    .orderBy(auditLog.actorKeyId, desc(auditLog.createdAt))
-    .limit(100)
+    .orderBy(auditLog.actorKeyId, desc(auditLog.createdAt), desc(auditLog.id))
+    .as("latest")
+  const rows = await executor
+    .select()
+    .from(latest)
+    .orderBy(desc(latest.at))
+    .limit(AUDIT_AGENTS_MAX)
   return rows.flatMap((row) =>
     row.keyId
       ? [{ keyId: row.keyId, name: row.name ?? "Agente", avatar: row.avatar }]

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm"
 import { auditLog } from "../db/schema"
 import type { SessionEnv } from "../http/session"
 import type { Actor } from "../tasks/actor"
+import { newId } from "../tasks/ids"
 import type { AgentAvatar } from "../tasks/shared"
 import type { Executor } from "../workspaces/db"
 import type { MarkPalette, MarkShape } from "../workspaces/shared"
@@ -29,6 +30,8 @@ export type AuditInput = {
   details?: AuditDetails
   /** The data to keep: see `snapshotOf` and `snapshotDelta`. */
   snapshot?: AuditSnapshotInput | null
+  /** The moment of the change: pass one value to every entry of a transaction. */
+  at?: Date
 }
 
 /** The signed-in person behind a request. */
@@ -57,7 +60,10 @@ const json = (value: unknown) =>
  * an entry exists exactly when its change does.
  */
 export async function recordAudit(executor: Executor, input: AuditInput) {
-  const id = crypto.randomUUID()
+  const at = input.at ?? new Date()
+  // Time-ordered, and never backwards in this process: entries of one
+  // transaction (same millisecond) keep the order they were written in.
+  const id = newId(at.getTime())
   const row = {
     id,
     organizationId: input.organizationId,
@@ -71,7 +77,7 @@ export async function recordAudit(executor: Executor, input: AuditInput) {
     details: input.details ?? {},
     // Set here, not by `now()`: Postgres keeps microseconds, a JS Date only
     // milliseconds, so a cursor built from a row would skip its neighbours.
-    createdAt: new Date(),
+    createdAt: at,
   }
 
   const before = input.snapshot?.before ?? null
