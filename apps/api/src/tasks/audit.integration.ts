@@ -250,16 +250,16 @@ describe("an agent's task actions", () => {
   })
 })
 
-describe("other ways a task changes", () => {
-  /** A task an agent took to "review", so a person can decide on it. */
-  async function inReview(title: string) {
-    const code = await newTask(title)
-    await tool("claim_task", { task: code })
-    await tool("link_pr", { task: code, url: "https://github.com/a/b/pull/4" })
-    await tool("submit_for_review", { task: code, summary: "Pronto" })
-    return code
-  }
+/** A task an agent took to "review", so a person can decide on it. */
+async function inReview(title: string) {
+  const code = await newTask(title)
+  await tool("claim_task", { task: code })
+  await tool("link_pr", { task: code, url: "https://github.com/a/b/pull/4" })
+  await tool("submit_for_review", { task: code, summary: "Pronto" })
+  return code
+}
 
+describe("other ways a task changes", () => {
   test("a status patch to approved or done is the same decision as its button", async () => {
     const code = await inReview("Pelo seletor")
     await person("PATCH", `/${code}`, { status: "approved" })

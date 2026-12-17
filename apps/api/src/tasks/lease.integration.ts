@@ -480,15 +480,15 @@ async function auditOf(taskId: string) {
   return rows.filter((row) => row.action !== "task.create")
 }
 
-describe("a lease that ran out before the sweep", () => {
-  /** Held by agent A, lease already in the past. */
-  async function lapsed() {
-    const taskId = await newTask()
-    await claimTask({ ...scope(), taskId, actor: agentA() })
-    await setLease(taskId, -5)
-    return taskId
-  }
+/** Held by agent A, lease already in the past. */
+async function lapsed() {
+  const taskId = await newTask()
+  await claimTask({ ...scope(), taskId, actor: agentA() })
+  await setLease(taskId, -5)
+  return taskId
+}
 
+describe("a lease that ran out before the sweep", () => {
   const calls = {
     heartbeat: (taskId: string) =>
       heartbeat({ ...scope(), taskId, actor: agentA() }),
