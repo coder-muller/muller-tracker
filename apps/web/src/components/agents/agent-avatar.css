@@ -8,6 +8,11 @@
  * Set on the root: --s (badge edge / avatar edge) and --ring (the badge ring,
  * 2px once scaled, so 2px / --s before).
  */
+/* Keeps the layers' z-index inside the avatar. */
+.agent-avatar[data-swap] {
+  isolation: isolate;
+}
+
 .agent-avatar[data-swap] > .agent-avatar-tile,
 .agent-avatar[data-swap] > .agent-avatar-mark {
   position: absolute;
@@ -19,12 +24,11 @@
 .agent-avatar[data-swap] > .agent-avatar-tile {
   z-index: 1;
   transform: translate(3px, 3px) scale(var(--s));
-  box-shadow: 0 0 0 var(--ring) var(--color-background);
+  box-shadow: 0 0 0 var(--ring) var(--background);
 }
 
 .agent-avatar[data-swap] > .agent-avatar-mark {
   z-index: 0;
-  border-radius: 29%;
 }
 
 /* A little more reach than the box, without touching the layout. */
@@ -44,7 +48,7 @@
   .agent-avatar[data-swap]:hover > .agent-avatar-mark {
     z-index: 1;
     transform: translate(3px, 3px) scale(var(--s));
-    box-shadow: 0 0 0 var(--ring) var(--color-background);
+    box-shadow: 0 0 0 var(--ring) var(--background);
   }
 }
 
