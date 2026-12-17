@@ -72,21 +72,21 @@ export function LogoMark({
     const svg = svgRef.current
     const current = currentRef.current
     const next = nextRef.current
-    if (!svg || !current || !next) return
+    if (!svg || !current || !next) return undefined
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)")
 
     if (loading) {
-      if (reduce.matches) return
+      if (reduce.matches) return undefined
       const animations = runSweep(current, next, true)
       return () => animations.forEach((a) => a.cancel())
     }
 
-    if (!interactive) return
+    if (!interactive) return undefined
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)")
     const trigger =
       svg.closest<HTMLElement>(".group\\/button") ?? svg.parentElement
-    if (!trigger) return
+    if (!trigger) return undefined
 
     const onEnter = () => {
       if (!finePointer.matches || reduce.matches) return
