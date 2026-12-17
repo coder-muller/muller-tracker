@@ -15,8 +15,8 @@ import {
 } from "@/lib/realtime/constants"
 
 /**
- * The query prefixes a workspace topic makes stale. Every change is also a
- * line in the audit log, so each topic refreshes it.
+ * The query prefixes a workspace topic makes stale. A change that is also a
+ * line in the audit log says so with the `audit` topic.
  */
 export function keysForWorkspaceTopics(
   workspaceId: string,
@@ -26,17 +26,20 @@ export function keysForWorkspaceTopics(
   for (const topic of topics) {
     if (topic === "workspace") {
       // Name, logo and owner label, and my own rights in it.
-      keys.push(queryKeys.current(workspaceId), queryKeys.audit(workspaceId))
+      keys.push(queryKeys.current(workspaceId))
     } else if (topic === "members") {
       keys.push(
         queryKeys.members(workspaceId),
         // A change of access moves my own rights, which `current` carries.
-        queryKeys.current(workspaceId),
-        queryKeys.audit(workspaceId)
+        queryKeys.current(workspaceId)
       )
+    } else if (topic === "audit") {
+      // Every filtered view of the log, under one prefix; `flush` reads only
+      // the first page of the ones on screen.
+      keys.push(queryKeys.auditLogs(workspaceId))
     } else {
       // The pending invitations come with the members query.
-      keys.push(queryKeys.members(workspaceId), queryKeys.audit(workspaceId))
+      keys.push(queryKeys.members(workspaceId))
     }
   }
   return keys
@@ -84,7 +87,7 @@ export function allKeys(workspaceId: string | null): QueryKey[] {
       ? [
           queryKeys.current(workspaceId),
           queryKeys.members(workspaceId),
-          queryKeys.audit(workspaceId),
+          queryKeys.auditLogs(workspaceId),
         ]
       : []),
     queryKeys.myWorkspaces,
@@ -210,6 +213,19 @@ function addTo(
   })
 }
 
+/** Whether `key` is the prefix of a workspace's audit log views. */
+function isAuditLogsKey(
+  key: QueryKey
+): key is readonly [string, string, ...string[]] {
+  return (
+    key.length === 4 &&
+    key[0] === "workspace" &&
+    typeof key[1] === "string" &&
+    key[2] === "audit" &&
+    key[3] === "log"
+  )
+}
+
 /** Whether `key` is a workspace's members query (it carries the invitations). */
 function isMembersKey(key: QueryKey) {
   return (
@@ -301,6 +317,23 @@ function flush(queryClient: QueryClient) {
   const hidden = document.hidden
   for (const pending of batch.values()) {
     const { key, staleBefore, targets } = pending
+    // A new row in the log only changes its top: read the first page of the
+    // views on screen instead of every page of them (after a reconnect too:
+    // a gap longer than a page starts the list over from that first page).
+    if (isAuditLogsKey(key)) {
+      // Loaded on demand: the log's code belongs to the screen, not to
+      // every page that listens to realtime.
+      const workspaceId = key[1]
+      void import("@/lib/audit/head")
+        .then(({ refreshAuditHeads }) => {
+          refreshAuditHeads(queryClient, workspaceId)
+        })
+        .catch(() => {
+          // The chunk did not load (offline): the next signal or visit reads the top.
+        })
+      continue
+    }
+
     const matches = (query: Query) =>
       concerns(key, targets, query) &&
       (staleBefore === null ||

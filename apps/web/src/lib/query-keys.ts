@@ -13,12 +13,15 @@ export const queryKeys = {
     ["workspace", workspaceId, "current"] as const,
   members: (workspaceId: string | null) =>
     ["workspace", workspaceId, "members"] as const,
-  /** Prefix of every cached page of the workspace's audit log. */
-  audit: (workspaceId: string | null) =>
-    ["workspace", workspaceId, "audit"] as const,
+  /**
+   * The audit log, one query per set of filters under one prefix, so a signal
+   * can read the first page of every view on screen.
+   */
+  auditLogs: (workspaceId: string | null) =>
+    ["workspace", workspaceId, "audit", "log"] as const,
   /** The audit log under one set of filters (an infinite list of pages). */
   auditLog: (workspaceId: string | null, filters: AuditSearch) =>
-    ["workspace", workspaceId, "audit", filters] as const,
+    ["workspace", workspaceId, "audit", "log", filters] as const,
   /** The data snapshot of one audit entry (immutable once written). */
   auditSnapshot: (workspaceId: string | null, entryId: string) =>
     ["workspace", workspaceId, "audit", "snapshot", entryId] as const,

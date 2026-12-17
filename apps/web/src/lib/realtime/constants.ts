@@ -33,7 +33,12 @@ export const RECONNECT_MAX_MS = 120_000
 export const MAX_TARGETS = 100
 
 /** Mirrors the server's topics (`apps/api/src/realtime/message.ts`). */
-export const WORKSPACE_TOPICS = ["workspace", "members", "invitations"] as const
+export const WORKSPACE_TOPICS = [
+  "workspace",
+  "members",
+  "invitations",
+  "audit",
+] as const
 export const USER_TOPICS = [
   "workspaces",
   "session",

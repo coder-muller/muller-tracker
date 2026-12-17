@@ -21,27 +21,41 @@ import {
 import { COALESCE_MS } from "@/lib/realtime/constants"
 
 describe("keysForWorkspaceTopics", () => {
-  test("maps each topic to its query prefixes, the audit log always among them", () => {
+  test("maps each topic to its query prefixes", () => {
     expect(keysForWorkspaceTopics("w1", ["workspace"])).toEqual([
       ["workspace", "w1", "current"],
-      ["workspace", "w1", "audit"],
     ])
     expect(keysForWorkspaceTopics("w1", ["members"])).toEqual([
       ["workspace", "w1", "members"],
+      // A change of access moves my own rights, which `current` carries.
       ["workspace", "w1", "current"],
-      ["workspace", "w1", "audit"],
     ])
     // The pending invitations are part of the members query.
     expect(keysForWorkspaceTopics("w1", ["invitations"])).toEqual([
       ["workspace", "w1", "members"],
-      ["workspace", "w1", "audit"],
+    ])
+  })
+
+  test("the audit topic names every view of the log under one prefix", () => {
+    expect(keysForWorkspaceTopics("w1", ["audit"])).toEqual([
+      ["workspace", "w1", "audit", "log"],
     ])
   })
 
   test("several topics add their keys in order", () => {
     expect(
-      keysForWorkspaceTopics("w1", ["members", "invitations"])
-    ).toHaveLength(5)
+      keysForWorkspaceTopics("w1", ["members", "invitations", "audit"])
+    ).toHaveLength(4)
+  })
+
+  test("targets leave the topics' keys alone", () => {
+    // The ids narrow what a query refreshes (see `scheduleInvalidation`),
+    // never which queries a topic names.
+    expect(keysForWorkspaceTopics("w1", ["audit", "members"])).toEqual([
+      ["workspace", "w1", "audit", "log"],
+      ["workspace", "w1", "members"],
+      ["workspace", "w1", "current"],
+    ])
   })
 })
 
@@ -84,7 +98,7 @@ describe("allKeys", () => {
     expect(allKeys("w1")).toEqual([
       ["workspace", "w1", "current"],
       ["workspace", "w1", "members"],
-      ["workspace", "w1", "audit"],
+      ["workspace", "w1", "audit", "log"],
       ["workspaces", "mine"],
       ["invitations", "mine"],
       ["account", "owned-workspaces"],

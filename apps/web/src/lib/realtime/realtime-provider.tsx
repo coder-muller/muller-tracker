@@ -179,7 +179,7 @@ export function RealtimeProvider({
     function listKeys() {
       return [
         ...(workspace
-          ? keysForWorkspaceTopics(workspace, ["workspace", "members"])
+          ? keysForWorkspaceTopics(workspace, ["workspace", "members", "audit"])
           : []),
         ...keysForUserTopics(["workspaces", "invitations"]),
       ]
