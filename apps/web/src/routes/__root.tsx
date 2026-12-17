@@ -1,11 +1,14 @@
-import { createRootRoute, Outlet } from "@tanstack/react-router"
+import { createRootRouteWithContext, Outlet } from "@tanstack/react-router"
 
 import { NotFound } from "@/components/not-found"
-import { AppProviders } from "@/components/providers/app-providers"
 import { RouteError } from "@/components/route-error"
 import { RouteProgress } from "@/components/route-progress"
+import type { getSession } from "@/lib/auth/session"
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{
+  /** One shared, cached session lookup, for guards and links alike. */
+  getSession: typeof getSession
+}>()({
   component: Root,
   notFoundComponent: NotFound,
   errorComponent: RouteError,
@@ -13,9 +16,9 @@ export const Route = createRootRoute({
 
 function Root() {
   return (
-    <AppProviders>
+    <>
       <RouteProgress />
       <Outlet />
-    </AppProviders>
+    </>
   )
 }
