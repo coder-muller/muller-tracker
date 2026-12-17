@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm"
 
 import { app } from "../app"
 import { getDb } from "../db"
-import { members, sessions, users, workspaces } from "../db/schema"
+import { apikeys, members, sessions, users, workspaces } from "../db/schema"
 import { signedSessionCookie } from "../realtime/integration-support"
 
 const ORIGIN = "http://localhost:5173"
@@ -98,6 +98,8 @@ export async function createTestWorkspace(
     call: (method, path, body) =>
       request(method, path, body, { cookie, "x-workspace-id": workspaceId }),
     cleanup: async () => {
+      // Keys name their person without a foreign key, so they go by hand.
+      await db.delete(apikeys).where(eq(apikeys.referenceId, userId))
       await db.delete(workspaces).where(eq(workspaces.id, workspaceId))
       await db.delete(users).where(eq(users.id, userId))
     },

@@ -1,11 +1,24 @@
 import type { SessionEnv } from "../http/session"
 import { newId } from "./ids"
-import type { EventKind, TaskEventData } from "./shared"
+import type {
+  AgentAvatar,
+  AgentClient,
+  EventKind,
+  TaskEventData,
+} from "./shared"
 
 /** Who does something to a task: a person, an agent through its key, or the system. */
 export type Actor =
   | { type: "user"; userId: string; name: string }
-  | { type: "agent"; keyId: string; userId: string; name: string }
+  | {
+      type: "agent"
+      keyId: string
+      userId: string
+      name: string
+      /** How the key looks and the program that last used it, as of this call. */
+      avatar: AgentAvatar
+      client: AgentClient | null
+    }
   | { type: "system"; name: string }
 
 /** The signed-in person behind a request. */
@@ -36,6 +49,8 @@ export function eventRow(
     actorUserId: actor.type === "user" ? actor.userId : null,
     actorKeyId: actor.type === "agent" ? actor.keyId : null,
     actorName: actor.name,
+    actorAvatar: actor.type === "agent" ? actor.avatar : null,
+    actorClient: actor.type === "agent" ? actor.client : null,
     kind: event.kind,
     body: event.body ?? null,
     data: event.data ?? null,

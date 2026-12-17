@@ -6,10 +6,11 @@ import { app } from "../app"
 import { getDb } from "../db"
 import { apikeys } from "../db/schema"
 import {
+  defaultAgentAvatar,
   AGENT_KEY_PREFIX,
   type CreatedAgentKey,
   type WireAgentKey,
-} from "./agent-keys-shared"
+} from "./shared"
 import { verifyAgentKey } from "./agent-keys"
 import {
   createTestWorkspace,
@@ -63,7 +64,28 @@ describe("agent keys", () => {
     expect(row?.key).not.toBe(created.key)
     expect(JSON.parse(row?.metadata ?? "{}")).toEqual({
       workspaceId: ws.workspaceId,
+      avatar: defaultAgentAvatar("Claude Code no Mac"),
     })
+  })
+
+  test("a key made without a look gets a palette from its name, and a bad look is refused", async () => {
+    expect(created.avatar).toEqual(defaultAgentAvatar("Claude Code no Mac"))
+    expect(created.lastClient).toBeNull()
+
+    const bad = await ws.call("POST", "/workspaces/agents/keys", {
+      name: "Com visual ruim",
+      avatar: { palette: "oceano", icon: "unicorn" },
+    })
+    expect(bad.status).toBe(400)
+
+    const picked = await ws.call("POST", "/workspaces/agents/keys", {
+      name: "Com visual",
+      avatar: { palette: "mata", icon: "brain" },
+    })
+    expect(picked.status).toBe(201)
+    const key = (await read<{ key: CreatedAgentKey }>(picked)).key
+    expect(key.avatar).toEqual({ palette: "mata", icon: "brain" })
+    await ws.call("DELETE", `/workspaces/agents/keys/${key.id}`)
   })
 
   test("the name needs a few characters", async () => {

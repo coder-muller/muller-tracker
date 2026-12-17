@@ -22,7 +22,7 @@ import {
   AGENT_KEY_PREFIX,
   AGENT_KEY_RATE_MAX,
   AGENT_KEY_RATE_WINDOW_MS,
-} from "../tasks/agent-keys-shared"
+} from "../tasks/shared"
 import { getDb } from "../db"
 import * as schema from "../db/schema"
 import { sendInvitationEmail } from "../email/send-invitation-email"

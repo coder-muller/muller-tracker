@@ -44,6 +44,8 @@ function wireEvent(row: ReturnType<typeof eventRow>): WireTaskEvent {
     kind: row.kind,
     actorType: row.actorType,
     actorName: row.actorName,
+    actorAvatar: row.actorAvatar,
+    actorClient: row.actorClient,
     body: row.body,
     data: row.data,
     createdAt: row.createdAt.toISOString(),
@@ -82,6 +84,8 @@ async function lockTask(tx: Executor, scope: Scope) {
 const NO_CLAIM = {
   claimedByKeyId: null,
   claimedByName: null,
+  claimedByAvatar: null,
+  claimedByClient: null,
   leaseExpiresAt: null,
 } as const
 
@@ -139,6 +143,7 @@ export async function createTask(input: {
       createdByUserId: actor.type === "user" ? actor.userId : null,
       createdByName: actor.name,
       createdByKeyId: actor.type === "agent" ? actor.keyId : null,
+      createdByAvatar: actor.type === "agent" ? actor.avatar : null,
     })
     await insertEvents(
       tx,
@@ -372,6 +377,8 @@ export async function claimTask(input: {
         status = 'doing',
         claimed_by_key_id = ${actor.keyId},
         claimed_by_name = ${actor.name},
+        claimed_by_avatar = ${JSON.stringify(actor.avatar)}::jsonb,
+        claimed_by_client = ${actor.client ? JSON.stringify(actor.client) : null}::jsonb,
         lease_expires_at = ${leaseEnd},
         last_signal_at = now(),
         status_changed_at = case when cur.status = 'doing' then t.status_changed_at else now() end,
@@ -507,6 +514,10 @@ export async function heartbeat(input: {
       .set({
         leaseExpiresAt: leaseEnd,
         lastSignalAt: sql`now()`,
+        // A live claim follows its key: a rename or a new picture shows at once.
+        claimedByName: actor.name,
+        claimedByAvatar: actor.avatar,
+        claimedByClient: actor.client,
         ...(note ? { updatedAt: new Date() } : {}),
       })
       .where(

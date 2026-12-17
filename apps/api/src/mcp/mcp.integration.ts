@@ -1,17 +1,19 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 
 import { app } from "../app"
-import type { CreatedAgentKey } from "../tasks/agent-keys-shared"
+import type { CreatedAgentKey } from "../tasks/shared"
 import {
   createTestWorkspace,
   read,
   type TestWorkspace,
 } from "../tasks/integration-support"
 import type {
+  AgentAvatar,
   TaskDetail,
   TaskEventsPage,
   TaskListPage,
   TaskRow,
+  WireAgentKey,
 } from "../tasks/shared"
 import { TOOL_DESCRIPTIONS } from "./instructions"
 
@@ -37,6 +39,15 @@ let other: CreatedAgentKey
 let projectId = ""
 let nextId = 1
 
+/** What the person picked for the first key; the second one keeps the default. */
+const AGENT_LOOK: AgentAvatar = { palette: "oceano", icon: "terminal" }
+const keysOf = async () =>
+  (
+    await read<{ keys: WireAgentKey[] }>(
+      await ws.call("GET", "/workspaces/agents/keys")
+    )
+  ).keys
+
 beforeAll(async () => {
   ws = await createTestWorkspace("mcp")
   const project = await ws.call("POST", "/workspaces/projects", {
@@ -44,13 +55,13 @@ beforeAll(async () => {
     key: "AGT",
   })
   projectId = (await read<{ project: { id: string } }>(project)).project.id
-  const make = async (name: string) =>
+  const make = async (name: string, avatar?: AgentAvatar) =>
     (
       await read<{ key: CreatedAgentKey }>(
-        await ws.call("POST", "/workspaces/agents/keys", { name })
+        await ws.call("POST", "/workspaces/agents/keys", { name, avatar })
       )
     ).key
-  agent = await make("Claude Code no Mac")
+  agent = await make("Claude Code no Mac", AGENT_LOOK)
   other = await make("Codex no servidor")
 })
 afterAll(async () => {
@@ -120,13 +131,52 @@ describe("connecting", () => {
     const reply = await rpc(agent.key, "initialize", {
       protocolVersion: "2025-06-18",
       capabilities: {},
-      clientInfo: { name: "test", version: "1" },
+      clientInfo: { name: "claude-code", version: "2.1.0" },
     })
     expect(reply.result?.serverInfo?.name).toBe("muller-tracker")
     const instructions = reply.result?.instructions ?? ""
     expect(instructions).toContain("30-MINUTE LEASE")
     expect(instructions).toContain("every ~10 minutes")
     expect(instructions).toContain("complete_task")
+  })
+
+  test("remembers which program connected, as it said on initialize", async () => {
+    const before = (await keysOf()).find((key) => key.id === agent.id)
+    expect(before?.lastClient).toMatchObject({
+      name: "claude-code",
+      version: "2.1.0",
+    })
+    expect(before?.lastClient?.seenAt).toBeString()
+    // The key's look is the one the person picked, the other's is derived.
+    expect(before?.avatar).toEqual(AGENT_LOOK)
+    expect((await keysOf()).find((key) => key.id === other.id)).toMatchObject({
+      avatar: { icon: "initials" },
+      lastClient: null,
+    })
+
+    await rpc(other.key, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "codex-cli", version: "0.4.0\u0000" },
+    })
+    expect(
+      (await keysOf()).find((key) => key.id === other.id)?.lastClient
+    ).toMatchObject({
+      name: "codex-cli",
+      version: "0.4.0",
+    })
+
+    // The same program again within a minute is not written again.
+    const seenAt = (await keysOf()).find((key) => key.id === agent.id)
+      ?.lastClient?.seenAt
+    await rpc(agent.key, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "claude-code", version: "2.1.0" },
+    })
+    expect(
+      (await keysOf()).find((key) => key.id === agent.id)?.lastClient?.seenAt
+    ).toBe(seenAt)
   })
 
   test("lists every tool of the contract, each with a manual", async () => {
@@ -215,6 +265,30 @@ describe("working a task", () => {
     expect(held.status).toBe("doing")
     expect(held.claim?.name).toBe("Claude Code no Mac")
     expect(held.working).toBe(true)
+    // Wherever the agent shows, its look and program come with it.
+    expect(held.claim?.avatar).toEqual(AGENT_LOOK)
+    expect(held.claim?.client).toEqual({
+      name: "claude-code",
+      version: "2.1.0",
+    })
+    expect(held.claimedByAvatar).toEqual(AGENT_LOOK)
+    expect(held.latestEvent).toMatchObject({
+      kind: "claimed",
+      actorAvatar: AGENT_LOOK,
+      actorClient: { name: "claude-code", version: "2.1.0" },
+    })
+    const row = (
+      await read<TaskListPage>(
+        await ws.call(
+          "GET",
+          `/workspaces/tasks?project=${projectId}&status=doing`
+        )
+      )
+    ).items.find((item) => item.id === held.id)
+    expect(row).toMatchObject({
+      claimedByName: "Claude Code no Mac",
+      claimedByAvatar: AGENT_LOOK,
+    })
 
     // A second agent is turned away and told what to do.
     const second = await tool(other.key, "claim_task", { task: code })
@@ -343,7 +417,11 @@ describe("working a task", () => {
     const code = /AGT-\d+/.exec(created.text)?.[0] ?? ""
     expect(code).not.toBe("")
     const task = await detail(code)
-    expect(task.createdBy).toEqual({ name: "Claude Code no Mac", agent: true })
+    expect(task.createdBy).toEqual({
+      name: "Claude Code no Mac",
+      agent: true,
+      avatar: AGENT_LOOK,
+    })
     expect(task.priority).toBe("low")
     expect(task.status).toBe("todo")
 
@@ -379,6 +457,94 @@ describe("working a task", () => {
   })
 })
 
+describe("an agent's appearance", () => {
+  test("renaming and re-dressing a key is audited, and old history keeps what it was written with", async () => {
+    const code = await newTask("Antes e depois")
+    await tool(other.key, "claim_task", { task: code })
+    const claimEvent = (await detail(code)).latestEvent
+    expect(claimEvent).toMatchObject({
+      actorName: "Codex no servidor",
+      actorAvatar: { icon: "initials" },
+      actorClient: { name: "codex-cli", version: "0.4.0" },
+    })
+
+    const patch = await ws.call(
+      "PATCH",
+      `/workspaces/agents/keys/${other.id}`,
+      {
+        name: "Codex da cozinha",
+        avatar: { palette: "brasa", icon: "cpu" },
+      }
+    )
+    expect(patch.status).toBe(200)
+    const changed = (await read<{ key: WireAgentKey }>(patch)).key
+    expect(changed).toMatchObject({
+      name: "Codex da cozinha",
+      avatar: { palette: "brasa", icon: "cpu" },
+      lastClient: { name: "codex-cli" },
+    })
+
+    // The next signal makes the live claim wear the new look; the entry written before does not change.
+    await tool(other.key, "heartbeat", { task: code, note: "Seguindo" })
+    const after = await detail(code)
+    expect(after.claim).toMatchObject({
+      name: "Codex da cozinha",
+      avatar: { palette: "brasa", icon: "cpu" },
+    })
+    const history = await read<TaskEventsPage>(
+      await ws.call("GET", `/workspaces/tasks/${code}/events`)
+    )
+    const old = history.items.find((event) => event.kind === "claimed")
+    expect(old).toMatchObject({
+      actorName: "Codex no servidor",
+      actorAvatar: { icon: "initials" },
+    })
+    expect(history.items[0]).toMatchObject({
+      kind: "progress",
+      actorName: "Codex da cozinha",
+      actorAvatar: { palette: "brasa", icon: "cpu" },
+    })
+
+    const audit = await read<{
+      entries: {
+        action: string
+        details: { changes?: { field: string }[] }
+      }[]
+    }>(await ws.call("GET", "/workspaces/audit?domain=agent"))
+    const update = audit.entries.find(
+      (entry) => entry.action === "agent.update"
+    )
+    expect(
+      update?.details.changes?.map((change) => change.field).toSorted()
+    ).toEqual(["avatar", "name"])
+  })
+
+  test("only a valid look is accepted, and only by the key's person", async () => {
+    const bad = await ws.call("PATCH", `/workspaces/agents/keys/${agent.id}`, {
+      avatar: { palette: "neon", icon: "robot" },
+    })
+    expect(bad.status).toBe(400)
+    const badIcon = await ws.call(
+      "PATCH",
+      `/workspaces/agents/keys/${agent.id}`,
+      {
+        avatar: { palette: "oceano", icon: "dragon" },
+      }
+    )
+    expect(badIcon.status).toBe(400)
+    const empty = await ws.call(
+      "PATCH",
+      `/workspaces/agents/keys/${agent.id}`,
+      {}
+    )
+    expect(empty.status).toBe(400)
+    const missing = await ws.call("PATCH", "/workspaces/agents/keys/nope", {
+      name: "Outro nome",
+    })
+    expect(missing.status).toBe(404)
+  })
+})
+
 describe("revoking", () => {
   test("a revoked key stops working at once", async () => {
     expect((await tool(other.key, "list_projects", {})).isError).toBe(false)
@@ -389,5 +555,28 @@ describe("revoking", () => {
       { authorization: `Bearer ${other.key}` }
     )
     expect(after.status).toBe(401)
+  })
+
+  test("what a revoked key wrote still shows its look", async () => {
+    const code = (
+      await read<TaskListPage>(
+        await ws.call(
+          "GET",
+          `/workspaces/tasks?project=${projectId}&status=doing`
+        )
+      )
+    ).items.find((row) => row.claimedByName === "Codex da cozinha")
+    expect(code).toBeDefined()
+    const history = await read<TaskEventsPage>(
+      await ws.call("GET", `/workspaces/tasks/${code?.id}/events`)
+    )
+    expect(
+      history.items.filter((event) => event.actorType === "agent").length
+    ).toBeGreaterThan(0)
+    for (const event of history.items.filter(
+      (item) => item.actorType === "agent"
+    )) {
+      expect(event.actorAvatar).not.toBeNull()
+    }
   })
 })

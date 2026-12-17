@@ -1,4 +1,5 @@
 import {
+  clientLabel,
   HEARTBEAT_EVERY_MINUTES,
   LEASE_MINUTES,
   PRIORITY_LABEL,
@@ -78,7 +79,8 @@ function actorText(event: WireTaskEvent) {
       : event.actorType === "agent"
         ? "agent"
         : "system"
-  return `${event.actorName} (${who})`
+  const via = event.actorClient ? `, via ${clientLabel(event.actorClient)}` : ""
+  return `${event.actorName} (${who}${via})`
 }
 
 /** What one history entry says, in a line (a comment's text follows on its own). */
@@ -157,7 +159,7 @@ export function formatTaskDetail(input: {
     const lease = task.claim.leaseExpiresAt
     const expired = lease !== null && new Date(lease) <= now
     out.push(
-      `- Claimed by: ${task.claim.name}${
+      `- Claimed by: ${task.claim.name}${task.claim.client ? ` via ${clientLabel(task.claim.client)}` : ""}${
         lease
           ? expired
             ? ` (lease expired ${when(lease)}: it can be claimed)`

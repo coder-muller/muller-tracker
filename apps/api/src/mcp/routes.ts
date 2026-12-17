@@ -1,13 +1,14 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js"
 import { Hono, type Context } from "hono"
 
-import { verifyAgentKey } from "../tasks/agent-keys"
+import { noteKeyClient, verifyAgentKey } from "../tasks/agent-keys"
+import { parseClientInfo, type AgentClient } from "../tasks/shared"
 import { createMcpServer } from "./tools"
 
 /** A JSON-RPC error body, which is what MCP clients know how to read. */
 function rpcError(
   c: Context,
-  status: 401 | 403 | 405 | 429,
+  status: 400 | 401 | 403 | 405 | 429,
   code: number,
   message: string,
   headers: Record<string, string> = {}
@@ -35,6 +36,20 @@ function withAcceptHeader(request: Request) {
   const headers = new Headers(request.headers)
   headers.set("accept", "application/json, text/event-stream")
   return new Request(request, { headers })
+}
+
+/** The `clientInfo` of an `initialize` request in the body (single or batched). */
+function clientOf(body: unknown): AgentClient | null {
+  const messages = Array.isArray(body) ? body : [body]
+  for (const message of messages) {
+    if (!message || typeof message !== "object") continue
+    if (Reflect.get(message, "method") !== "initialize") continue
+    const params: unknown = Reflect.get(message, "params")
+    if (!params || typeof params !== "object") continue
+    const client = parseClientInfo(Reflect.get(params, "clientInfo"))
+    if (client) return client
+  }
+  return null
 }
 
 /**
@@ -84,6 +99,26 @@ export const mcpRoutes = new Hono().all("/", async (c) => {
     )
   }
 
+  // Read here, not by the transport: under Bun's own server the SDK's body
+  // reader fails on `releaseLock` (not implemented for request streams in
+  // 1.3.5), and the size is already capped by the app's body limit.
+  let parsedBody: unknown
+  try {
+    parsedBody = await c.req.json()
+  } catch {
+    return rpcError(c, 400, -32700, "Parse error: the body is not valid JSON.")
+  }
+
+  // `initialize` is where a client says who it is. It is kept on the key
+  // (not guessed, and never the model: the protocol does not carry it), and
+  // the actor of this very call already wears it.
+  const introduced = clientOf(parsedBody)
+  if (introduced) {
+    await noteKeyClient(verified, introduced).catch((error: unknown) => {
+      console.error("[mcp] could not note the client", error)
+    })
+  }
+
   const server = createMcpServer({
     organizationId: verified.workspaceId,
     actor: {
@@ -91,6 +126,8 @@ export const mcpRoutes = new Hono().all("/", async (c) => {
       keyId: verified.keyId,
       userId: verified.userId,
       name: verified.name,
+      avatar: verified.avatar,
+      client: introduced ?? verified.client,
     },
   })
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -98,7 +135,9 @@ export const mcpRoutes = new Hono().all("/", async (c) => {
   })
   try {
     await server.connect(transport)
-    return await transport.handleRequest(withAcceptHeader(c.req.raw))
+    return await transport.handleRequest(withAcceptHeader(c.req.raw), {
+      parsedBody,
+    })
   } finally {
     await server.close()
   }

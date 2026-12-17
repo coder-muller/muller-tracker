@@ -37,12 +37,16 @@ const agentA = (): Agent => ({
   keyId: "key-a",
   userId: ws.userId,
   name: "Claude A",
+  avatar: { palette: "oceano", icon: "robot" },
+  client: { name: "claude-code", version: "2.1.0" },
 })
 const agentB = (): Agent => ({
   type: "agent",
   keyId: "key-b",
   userId: ws.userId,
   name: "Claude B",
+  avatar: { palette: "brasa", icon: "bolt" },
+  client: null,
 })
 
 beforeAll(async () => {

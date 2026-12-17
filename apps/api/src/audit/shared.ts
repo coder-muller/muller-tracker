@@ -39,6 +39,7 @@ export const AUDIT_ACTIONS = {
   "project.archive": { risk: "medium" },
   "task.delete": { risk: "medium" },
   "agent.create": { risk: "medium" },
+  "agent.update": { risk: "low" },
   "agent.revoke": { risk: "medium" },
 } as const satisfies Record<string, { risk: AuditRisk }>
 
@@ -76,6 +77,7 @@ export function actionsIn(domain: AuditDomain): AuditAction[] {
   return ACTIONS.filter((action) => domainOf(action) === domain)
 }
 
+import type { AgentAvatar } from "../tasks/shared"
 import type { MarkPalette, MarkShape } from "../workspaces/shared"
 
 /** One field that changed. */
@@ -87,6 +89,8 @@ export type AuditChange =
     }
   /** A workspace's drawn mark: its two halves are one change. */
   | { field: "mark"; from: AuditMark; to: AuditMark }
+  /** An agent key's look: palette and icon. */
+  | { field: "avatar"; from: AgentAvatar | null; to: AgentAvatar }
   /** Entries like "member.update". */
   | { field: "permissions"; added: string[]; removed: string[] }
 

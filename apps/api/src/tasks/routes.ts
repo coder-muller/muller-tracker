@@ -161,6 +161,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       prUrl: null,
       working: false,
       claimedByName: null,
+      claimedByAvatar: null,
       updatedAt: new Date().toISOString(),
     }
     return c.json({ task, code: created.code }, 201)

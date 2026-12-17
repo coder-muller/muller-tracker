@@ -56,6 +56,8 @@ export async function sweepExpiredLeases(): Promise<SweepResult> {
         status: "todo",
         claimedByKeyId: null,
         claimedByName: null,
+        claimedByAvatar: null,
+        claimedByClient: null,
         leaseExpiresAt: null,
         statusChangedAt: new Date(),
         updatedAt: new Date(),

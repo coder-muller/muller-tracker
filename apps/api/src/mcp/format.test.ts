@@ -21,6 +21,7 @@ const row = (overrides: Partial<TaskRow> = {}): TaskRow => ({
   prUrl: null,
   working: false,
   claimedByName: null,
+  claimedByAvatar: null,
   updatedAt: "2026-12-17T10:00:00.000Z",
   ...overrides,
 })
@@ -30,6 +31,8 @@ const event = (overrides: Partial<WireTaskEvent> = {}): WireTaskEvent => ({
   kind: "comment",
   actorType: "user",
   actorName: "Ana",
+  actorAvatar: null,
+  actorClient: null,
   body: null,
   data: null,
   createdAt: "2026-12-17T10:05:00.000Z",
@@ -43,7 +46,7 @@ const detail = (overrides: Partial<TaskDetail> = {}): TaskDetail => ({
   description: "Abrir **Conta**.",
   images: [],
   claim: null,
-  createdBy: { name: "Ana", agent: false },
+  createdBy: { name: "Ana", agent: false, avatar: null },
   createdAt: "2026-12-16T09:00:00.000Z",
   statusChangedAt: "2026-12-16T09:00:00.000Z",
   eventCount: 1,
@@ -134,6 +137,23 @@ describe("history entries", () => {
     expect(describeEvent(event({ kind: "image_removed" }))).toContain("removed")
   })
 
+  test("names the program an agent used, when it said which", () => {
+    const text = formatTaskDetail({
+      task: detail(),
+      events: [
+        event({
+          kind: "claimed",
+          actorType: "agent",
+          actorName: "Claude",
+          actorClient: { name: "codex-cli", version: null },
+        }),
+      ],
+      eventCount: 1,
+      imageNotes: [],
+    })
+    expect(text).toContain("Claude (agent, via codex-cli) claimed the task")
+  })
+
   test("formats times in UTC", () => {
     expect(when("2026-12-17T14:05:09.123Z")).toBe("2026-12-17 14:05 UTC")
   })
@@ -146,6 +166,8 @@ describe("the task text", () => {
         status: "doing",
         claim: {
           name: "Claude",
+          avatar: null,
+          client: { name: "claude-code", version: "2.1.0" },
           leaseExpiresAt: "2026-12-17T10:30:00.000Z",
           lastSignalAt: "2026-12-17T10:00:00.000Z",
         },
@@ -159,7 +181,7 @@ describe("the task text", () => {
     })
     expect(text.startsWith("# CAL-14 — Sessões somem")).toBe(true)
     expect(text).toContain(
-      "Claimed by: Claude (lease until 2026-12-17 10:30 UTC"
+      "Claimed by: Claude via claude-code 2.1.0 (lease until 2026-12-17 10:30 UTC"
     )
     expect(text).toContain("Abrir **Conta**.")
     expect(text).toContain("Claude (agent) claimed the task")
@@ -171,6 +193,8 @@ describe("the task text", () => {
         status: "doing",
         claim: {
           name: "Claude",
+          avatar: null,
+          client: null,
           leaseExpiresAt: "2026-12-17T10:30:00.000Z",
           lastSignalAt: null,
         },

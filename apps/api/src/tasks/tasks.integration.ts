@@ -145,7 +145,11 @@ describe("creating tasks", () => {
     const detail = await detailOf(task.id)
     expect(detail.code).toMatch(/^CAL-\d+$/)
     expect(detail.description).toContain("Passos")
-    expect(detail.createdBy).toEqual({ name: ws.userName, agent: false })
+    expect(detail.createdBy).toEqual({
+      name: ws.userName,
+      agent: false,
+      avatar: null,
+    })
     expect(detail.eventCount).toBe(1)
     expect(detail.latestEvent?.kind).toBe("created")
     expect(detail.images).toEqual([])

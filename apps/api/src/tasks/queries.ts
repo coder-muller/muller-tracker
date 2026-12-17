@@ -29,6 +29,8 @@ import {
   TASK_LIST_DEFAULT_LIMIT,
   TASK_LIST_MAX_LIMIT,
   TASK_STATUSES,
+  type AgentAvatar,
+  type AgentClient,
   type EventActorType,
   type EventKind,
   type Priority,
@@ -194,6 +196,7 @@ type ListRow = {
   pr_url: string | null
   working: boolean
   claimed_by_name: string | null
+  claimed_by_avatar: AgentAvatar | string | null
   updated_at: string
 }
 
@@ -247,20 +250,28 @@ export async function listTasks(
   )
   if (branches.length === 0) return { items: [], nextCursor: null }
 
+  // The page's ids are picked first (index-only where it can), then each is
+  // fetched by primary key through a lateral join: it keeps the planner from
+  // reading the whole table to hash-join 200 rows.
   const rows = await executor.execute<ListRow>(sql`
-    select
-      t.id, t.project_id, t.number, t.title, t.status, t.priority, t.pr_url,
-      t.claimed_by_name,
-      (t.status = 'doing' and t.lease_expires_at > now()) as working,
-      (select count(*)::int from task_images i where i.task_id = t.id) as image_count,
-      ${iso(sql`t.updated_at`)} as updated_at
+    select r.*
     from (
       select u.id, u.rank
       from (${sql.join(branches, sql` union all `)}) u
       order by u.rank, u.id desc
       limit ${limit + 1}
     ) k
-    join tasks t on t.id = k.id
+    cross join lateral (
+      select
+        t.id, t.project_id, t.number, t.title, t.status, t.priority, t.pr_url,
+        t.claimed_by_name, t.claimed_by_avatar,
+        (t.status = 'doing' and t.lease_expires_at > now()) as working,
+        (select count(*)::int from task_images i where i.task_id = t.id) as image_count,
+        ${iso(sql`t.updated_at`)} as updated_at
+      from tasks t
+      where t.id = k.id
+      limit 1
+    ) r
     order by k.rank, k.id desc
   `)
 
@@ -289,7 +300,20 @@ function toRow(row: ListRow): TaskRow {
     prUrl: row.pr_url,
     working: row.working,
     claimedByName: row.claimed_by_name,
+    claimedByAvatar: jsonOf<AgentAvatar>(row.claimed_by_avatar),
     updatedAt: row.updated_at,
+  }
+}
+
+/** A jsonb value as an object: raw `execute` may hand it back as text. */
+function jsonOf<T>(value: T | string | null | undefined): T | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== "string") return value
+  try {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- written by us as this very shape
+    return JSON.parse(value) as T
+  } catch {
+    return null
   }
 }
 
@@ -465,6 +489,8 @@ type EventRow = {
   kind: EventKind
   actorType: EventActorType
   actorName: string
+  actorAvatar: AgentAvatar | null
+  actorClient: AgentClient | null
   body: string | null
   data: TaskEventData | null
   createdAt: string
@@ -475,13 +501,20 @@ const eventColumns = {
   kind: taskEvents.kind,
   actorType: taskEvents.actorType,
   actorName: taskEvents.actorName,
+  actorAvatar: taskEvents.actorAvatar,
+  actorClient: taskEvents.actorClient,
   body: taskEvents.body,
   data: taskEvents.data,
   createdAt: iso(taskEvents.createdAt),
 }
 
 function toWireEvent(row: EventRow): WireTaskEvent {
-  return { ...row, data: row.data ?? null }
+  return {
+    ...row,
+    actorAvatar: row.actorAvatar ?? null,
+    actorClient: row.actorClient ?? null,
+    data: row.data ?? null,
+  }
 }
 
 /** The signed GET URLs of a task's prints, signed together (no network, no N+1). */
@@ -516,10 +549,13 @@ export async function loadTaskDetail(
         prUrl: tasks.prUrl,
         working: sql<boolean>`(${tasks.status} = 'doing' and ${tasks.leaseExpiresAt} > now())`,
         claimedByName: tasks.claimedByName,
+        claimedByAvatar: tasks.claimedByAvatar,
+        claimedByClient: tasks.claimedByClient,
         leaseExpiresAt: iso(tasks.leaseExpiresAt),
         lastSignalAt: iso(tasks.lastSignalAt),
         createdByName: tasks.createdByName,
         createdByKeyId: tasks.createdByKeyId,
+        createdByAvatar: tasks.createdByAvatar,
         createdAt: iso(tasks.createdAt),
         statusChangedAt: iso(tasks.statusChangedAt),
         updatedAt: iso(tasks.updatedAt),
@@ -564,16 +600,23 @@ export async function loadTaskDetail(
     prUrl: row.prUrl,
     working: row.working,
     claimedByName: row.claimedByName,
+    claimedByAvatar: row.claimedByAvatar ?? null,
     updatedAt: row.updatedAt,
     images: await signTaskImages(images),
     claim: row.claimedByName
       ? {
           name: row.claimedByName,
+          avatar: row.claimedByAvatar ?? null,
+          client: row.claimedByClient ?? null,
           leaseExpiresAt: row.leaseExpiresAt,
           lastSignalAt: row.lastSignalAt,
         }
       : null,
-    createdBy: { name: row.createdByName, agent: row.createdByKeyId !== null },
+    createdBy: {
+      name: row.createdByName,
+      agent: row.createdByKeyId !== null,
+      avatar: row.createdByAvatar ?? null,
+    },
     createdAt: row.createdAt,
     statusChangedAt: row.statusChangedAt,
     eventCount: row.eventCount,

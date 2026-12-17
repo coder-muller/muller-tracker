@@ -4,7 +4,12 @@
  * and their history. The server enforces these rules and the client mirrors
  * them, so this file must never import anything server-only.
  */
-import type { WorkspaceMark } from "../workspaces/shared"
+import {
+  defaultMarkFor,
+  isMarkPalette,
+  type MarkPalette,
+  type WorkspaceMark,
+} from "../workspaces/shared"
 
 // ---------------------------------------------------------------------------
 // Status
@@ -322,6 +327,113 @@ export type TaskEventData = {
 }
 
 // ---------------------------------------------------------------------------
+// Agents: keys, appearance, client
+// ---------------------------------------------------------------------------
+
+/** Every key starts with this, so a leaked one is easy to recognise and revoke. */
+export const AGENT_KEY_PREFIX = "mtk_"
+export const AGENT_KEY_NAME_MIN = 2
+export const AGENT_KEY_NAME_MAX = 60
+/** Keys per person per workspace: far past honest use. */
+export const AGENT_KEYS_MAX = 20
+/** Calls one key may make per window. */
+export const AGENT_KEY_RATE_MAX = 120
+export const AGENT_KEY_RATE_WINDOW_MS = 60_000
+
+/** The pictures an agent can wear; "initials" draws the name's first letters. */
+export const AGENT_ICONS = [
+  "initials",
+  "robot",
+  "sparkles",
+  "terminal",
+  "code",
+  "cpu",
+  "bolt",
+  "brain",
+] as const
+export type AgentIcon = (typeof AGENT_ICONS)[number]
+
+/** How an agent looks wherever it acts: a palette (the workspace marks') and an icon. */
+export type AgentAvatar = { palette: MarkPalette; icon: AgentIcon }
+
+export function isAgentIcon(value: unknown): value is AgentIcon {
+  return AGENT_ICONS.some((icon) => icon === value)
+}
+
+export function isAgentAvatar(value: unknown): value is AgentAvatar {
+  if (!value || typeof value !== "object") return false
+  return (
+    isMarkPalette(Reflect.get(value, "palette")) &&
+    isAgentIcon(Reflect.get(value, "icon"))
+  )
+}
+
+/** What a key wears until its person picks something: a palette from its name. */
+export function defaultAgentAvatar(name: string): AgentAvatar {
+  return { palette: defaultMarkFor(name).palette, icon: "initials" }
+}
+
+/**
+ * The program an agent connects with, as it introduced itself on `initialize`
+ * (`claude-code 2.1.0`, `codex-cli 0.4`, `cursor`). The model is not part of
+ * the protocol, so it is never guessed.
+ */
+export type AgentClient = { name: string; version: string | null }
+
+export const CLIENT_NAME_MAX = 80
+
+/**
+ * The `clientInfo` an MCP client sends on `initialize`, cleaned up: control
+ * characters dropped, lengths capped. Null when it names nothing.
+ */
+/** A client's text without control characters, trimmed and capped. */
+function cleanClientText(input: unknown) {
+  if (typeof input !== "string") return ""
+  let kept = ""
+  for (const char of input) {
+    const code = char.codePointAt(0) ?? 0
+    if (code >= 32 && code !== 127) kept += char
+  }
+  return kept.trim().slice(0, CLIENT_NAME_MAX)
+}
+
+export function parseClientInfo(value: unknown): AgentClient | null {
+  if (!value || typeof value !== "object") return null
+  const name = cleanClientText(Reflect.get(value, "name"))
+  if (name.length === 0) return null
+  const version = cleanClientText(Reflect.get(value, "version"))
+  return { name, version: version.length > 0 ? version : null }
+}
+
+/** "claude-code 2.1.0": how a client reads in a line. */
+export function clientLabel(client: AgentClient) {
+  return client.version ? `${client.name} ${client.version}` : client.name
+}
+
+export type WireAgentKey = {
+  id: string
+  /** The agent's display name ("Claude Code no Mac"). */
+  name: string
+  avatar: AgentAvatar
+  /** The first characters, to recognise the key in a list. */
+  start: string | null
+  createdAt: string
+  /** The last call made with the key; null if it was never used. */
+  lastUsedAt: string | null
+  /** The program that last introduced itself with this key; null until one does. */
+  lastClient: (AgentClient & { seenAt: string }) | null
+  /** Whether the person looking made it (only theirs can be changed by them). */
+  mine: boolean
+  /** Who made it. */
+  ownerName: string
+}
+
+export type CreatedAgentKey = WireAgentKey & {
+  /** The whole key: shown once, never stored in the clear. */
+  key: string
+}
+
+// ---------------------------------------------------------------------------
 // Wire shapes
 // ---------------------------------------------------------------------------
 
@@ -353,6 +465,8 @@ export type TaskRow = {
   /** An agent holds the claim and its lease has not expired. */
   working: boolean
   claimedByName: string | null
+  /** How the agent holding the claim looks; null when nobody does. */
+  claimedByAvatar: AgentAvatar | null
   updatedAt: string
 }
 
@@ -368,6 +482,9 @@ export type WireTaskEvent = {
   kind: EventKind
   actorType: EventActorType
   actorName: string
+  /** An agent's look and program as they were then; null for people and the system. */
+  actorAvatar: AgentAvatar | null
+  actorClient: AgentClient | null
   body: string | null
   data: TaskEventData | null
   createdAt: string
@@ -388,6 +505,8 @@ export type TaskImage = {
 
 export type TaskClaim = {
   name: string
+  avatar: AgentAvatar | null
+  client: AgentClient | null
   leaseExpiresAt: string | null
   lastSignalAt: string | null
 }
@@ -399,7 +518,7 @@ export type TaskDetail = TaskRow & {
   description: string
   images: TaskImage[]
   claim: TaskClaim | null
-  createdBy: { name: string; agent: boolean }
+  createdBy: { name: string; agent: boolean; avatar: AgentAvatar | null }
   createdAt: string
   statusChangedAt: string
   eventCount: number

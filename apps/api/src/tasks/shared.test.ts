@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
+import { MARK_PALETTES } from "../workspaces/shared"
 import {
+  AGENT_ICONS,
   canApprove,
+  clientLabel,
+  defaultAgentAvatar,
+  isAgentAvatar,
+  parseClientInfo,
   canComplete,
   canReturn,
   compareStatus,
@@ -143,5 +149,75 @@ describe("status flow", () => {
     expect(TASK_STATUSES.filter(canApprove)).toEqual(["review"])
     expect(TASK_STATUSES.filter(canReturn)).toEqual(["review", "approved"])
     expect(TASK_STATUSES.filter(canComplete)).toEqual(["approved"])
+  })
+})
+
+describe("agent appearance", () => {
+  test("a key without a pick wears initials in a palette taken from its name", () => {
+    const avatar = defaultAgentAvatar("Claude Code no Mac")
+    expect(avatar.icon).toBe("initials")
+    expect(MARK_PALETTES).toContain(avatar.palette)
+    expect(defaultAgentAvatar("Claude Code no Mac")).toEqual(avatar)
+  })
+
+  test("a look is a known palette with a known icon", () => {
+    expect(isAgentAvatar({ palette: "oceano", icon: "robot" })).toBe(true)
+    for (const icon of AGENT_ICONS) {
+      expect(isAgentAvatar({ palette: "brasa", icon })).toBe(true)
+    }
+    expect(isAgentAvatar({ palette: "neon", icon: "robot" })).toBe(false)
+    expect(isAgentAvatar({ palette: "oceano", icon: "dragon" })).toBe(false)
+    expect(isAgentAvatar({ palette: "oceano" })).toBe(false)
+    expect(isAgentAvatar(null)).toBe(false)
+    expect(isAgentAvatar("oceano")).toBe(false)
+  })
+
+  test("the eight icons of the contract", () => {
+    expect([...AGENT_ICONS]).toEqual([
+      "initials",
+      "robot",
+      "sparkles",
+      "terminal",
+      "code",
+      "cpu",
+      "bolt",
+      "brain",
+    ])
+  })
+})
+
+describe("the program an agent connects with", () => {
+  test("reads the name and version a client introduced itself with", () => {
+    expect(parseClientInfo({ name: "claude-code", version: "2.1.0" })).toEqual({
+      name: "claude-code",
+      version: "2.1.0",
+    })
+    expect(parseClientInfo({ name: "cursor" })).toEqual({
+      name: "cursor",
+      version: null,
+    })
+  })
+
+  test("drops control characters, trims and caps the lengths", () => {
+    expect(
+      parseClientInfo({ name: "  codex-cli\u0000\n", version: " 0.4 \u0007" })
+    ).toEqual({ name: "codex-cli", version: "0.4" })
+    const long = parseClientInfo({ name: "x".repeat(500), version: "1" })
+    expect(long?.name).toHaveLength(80)
+  })
+
+  test("is nothing when it names nothing", () => {
+    expect(parseClientInfo(undefined)).toBeNull()
+    expect(parseClientInfo("claude")).toBeNull()
+    expect(parseClientInfo({ version: "1" })).toBeNull()
+    expect(parseClientInfo({ name: "   " })).toBeNull()
+    expect(parseClientInfo({ name: 12 })).toBeNull()
+  })
+
+  test("reads in a line", () => {
+    expect(clientLabel({ name: "claude-code", version: "2.1.0" })).toBe(
+      "claude-code 2.1.0"
+    )
+    expect(clientLabel({ name: "cursor", version: null })).toBe("cursor")
   })
 })
