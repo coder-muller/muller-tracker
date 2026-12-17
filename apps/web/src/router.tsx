@@ -12,8 +12,10 @@ export const router = createRouter({
   defaultPreload: "intent",
 })
 
-// The server bakes each page's title into its HTML; this keeps the tab title
-// right on client-side navigation.
+// The server bakes each page's title into its HTML, but a task's code is not
+// in it: name the tab now, before the session check resolves the first route,
+// and keep it right on client-side navigation.
+document.title = titleFor(window.location.pathname)
 router.subscribe("onResolved", ({ toLocation }) => {
   document.title = titleFor(toLocation.pathname)
 })

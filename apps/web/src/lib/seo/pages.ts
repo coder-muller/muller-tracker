@@ -114,7 +114,8 @@ export function titleFor(pathname: string): string {
   const page = matchPage(pathname)
   if (page?.path === TASK_PATH) {
     const [, key = "", number = ""] = segmentsOf(pathname)
-    if (/^[A-Za-z][A-Za-z0-9]*$/.test(key) && /^[1-9][0-9]*$/.test(number)) {
+    // The API's rules: 2–5 letters, 1–9 digits (tasks/shared.ts).
+    if (/^[A-Za-z]{2,5}$/.test(key) && /^[1-9][0-9]{0,8}$/.test(number)) {
       return titled(`${key.toUpperCase()}-${number}`)
     }
   }

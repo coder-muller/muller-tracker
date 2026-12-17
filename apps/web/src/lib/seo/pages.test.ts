@@ -68,6 +68,8 @@ describe("seo pages", () => {
     expect(titleFor("/projects/tra/14/")).toBe("TRA-14 · Müller Tracker")
     // Not a code: the generic title, never "X-y".
     expect(titleFor("/projects/TRA/abc")).toBe("Tarefa · Müller Tracker")
+    expect(titleFor("/projects/AB1/3")).toBe("Tarefa · Müller Tracker")
+    expect(titleFor("/projects/TRA/1234567890")).toBe("Tarefa · Müller Tracker")
     expect(titleFor("/projects/TRA/0")).toBe("Tarefa · Müller Tracker")
     expect(titleFor("/projects/TRA")).toBe("Tarefas · Müller Tracker")
     expect(titleFor("/nope")).toBe("Página não encontrada · Müller Tracker")
