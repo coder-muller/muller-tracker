@@ -19,6 +19,7 @@ const SIZES = {
   lg: { tile: "size-10 rounded-lg after:rounded-lg", pad: "p-1" },
   xl: { tile: "size-14 rounded-xl after:rounded-xl", pad: "p-1.5" },
   "2xl": { tile: "size-16 rounded-2xl after:rounded-2xl", pad: "p-2" },
+  "3xl": { tile: "size-20 rounded-2xl after:rounded-2xl", pad: "p-2.5" },
 } as const
 
 export type WorkspaceLogoSize = keyof typeof SIZES

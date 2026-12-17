@@ -151,7 +151,7 @@ const Swatch = memo(function Swatch({
     <label
       title={PALETTES[palette].label}
       data-hint={PALETTES[palette].label}
-      className="grid size-11 cursor-pointer place-items-center transition-[scale] duration-150 ease-(--ease-out-strong) active:scale-[0.94]"
+      className="grid h-11 w-full cursor-pointer place-items-center transition-[scale] duration-150 ease-(--ease-out-strong) active:scale-[0.94]"
     >
       <input
         type="radio"
@@ -374,11 +374,13 @@ export function LookPreview({
   name,
   logo,
   mark,
+  size = "2xl",
   className,
 }: {
   name: string
   logo: string | null
   mark: Mark
+  size?: "2xl" | "3xl"
   className?: string
 }) {
   // A new key on every change replays the short pop: the preview answers a tap.
@@ -386,7 +388,7 @@ export function LookPreview({
 
   return (
     <span key={key} className={cn("block animate-pop-in", className)}>
-      <WorkspaceLogo name={name} logo={logo} mark={mark} size="2xl" />
+      <WorkspaceLogo name={name} logo={logo} mark={mark} size={size} />
     </span>
   )
 }
@@ -424,7 +426,7 @@ export function MarkPicker({
       {...drop.dropProps}
       data-over={drop.over}
       aria-busy={busy}
-      className="group/picker flex max-w-[24rem] flex-col gap-6"
+      className="group/picker flex w-full flex-col gap-6"
     >
       <input {...picker.inputProps} />
       <output className="sr-only">
@@ -458,7 +460,7 @@ export function MarkPicker({
             aria-label="Sortear outra marca"
             title="Sortear outra marca"
             onClick={() => onLookChange({ mark: randomMark(), useLogo: false })}
-            className="-my-1.5 -mr-1.5 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground transition-[color,background-color,scale] duration-150 ease-(--ease-out-strong) outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.94] max-sm:size-11"
+            className="-my-1.5 -mr-2 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground transition-[color,background-color,scale] duration-150 ease-(--ease-out-strong) outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.94] max-sm:-mr-3.5 max-sm:size-11"
           >
             <IconDice5 aria-hidden className="size-4" />
           </button>
@@ -503,7 +505,7 @@ export function MarkPicker({
           value={PALETTES[look.mark.palette].label}
           hover={paletteHover}
         />
-        <div className="grid grid-cols-5 justify-items-center gap-x-2 gap-y-0.5">
+        <div className="grid grid-cols-5 gap-2">
           {PALETTE_KEYS.map((palette) => (
             <Swatch
               key={palette}

@@ -17,9 +17,17 @@ function free(url: string | undefined) {
  * picture kept in memory and uploaded once the workspace exists. `ops` plugs
  * into a quiet `useLogoEditor`.
  */
-export function useLocalLook() {
+export function useLocalLook({
+  initial,
+  stored = null,
+}: {
+  /** Start from this look (editing a workspace) instead of a random mark. */
+  initial?: WorkspaceLook
+  /** The picture already stored, shown until another one is picked. */
+  stored?: string | null
+} = {}) {
   // Lazy: a plain call would draw a new random mark on every render.
-  const [look, setLook] = useState<WorkspaceLook>(randomLook)
+  const [look, setLook] = useState<WorkspaceLook>(() => initial ?? randomLook())
   const [picked, setPicked] = useState<{ blob: Blob; url: string } | null>(null)
   const pickedRef = useRef(picked)
 
@@ -49,8 +57,8 @@ export function useLocalLook() {
   return {
     look,
     setLook,
-    /** The picture in memory, whether or not it is the chosen one. */
-    value: picked?.url ?? null,
+    /** The picture in memory (or the stored one), chosen or not. */
+    value: picked?.url ?? stored,
     /** The cropped picture to upload after creation, only if it is chosen. */
     blob: look.useLogo ? (picked?.blob ?? null) : null,
     ops,

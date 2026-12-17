@@ -3,7 +3,6 @@ import { OWNER_LABEL_MAX } from "api/workspaces-shared"
 import { InlineTextField } from "@/components/settings/inline-text-field"
 import { LookRow } from "@/components/settings/workspace/look-row"
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows"
-import { WorkspaceLogo } from "@/components/workspaces/workspace-logo"
 import { apiErrorMessage } from "@/lib/api"
 import { ownerLabelSchema, workspaceNameSchema } from "@/lib/workspaces/schemas"
 import {
@@ -22,8 +21,8 @@ function asSaveError(failure: unknown) {
 
 /**
  * The workspace's logo and name. The logo is a drawn mark (a shape and a
- * palette) or a picture to send, edited with the same picker as onboarding
- * and saved as one change; the name saves on Enter, on the check, or when the
+ * palette) or a picture to send, edited in a dialog with the same picker as
+ * onboarding and saved as one change; the name saves on Enter, on the check, or when the
  * field is left. Without permission to edit, both are only shown.
  */
 export function GeneralSection({
@@ -40,22 +39,7 @@ export function GeneralSection({
 
   return (
     <SettingsGroup heading="Workspace">
-      {canEdit ? (
-        <LookRow workspace={workspace} />
-      ) : (
-        <SettingsRow
-          inline
-          label="Logo"
-          description="Aparece no seletor de workspaces e nos convites."
-        >
-          <WorkspaceLogo
-            name={workspace.name}
-            logo={workspace.logo}
-            mark={workspace.mark}
-            size="lg"
-          />
-        </SettingsRow>
-      )}
+      <LookRow workspace={workspace} canEdit={canEdit} />
       <SettingsRow
         label="Nome"
         description={
