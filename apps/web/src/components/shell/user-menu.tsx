@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router"
+import { ADMIN_ROLE } from "api/admin-shared"
 import {
   IconBrightness,
   IconDeviceDesktop,
@@ -6,6 +7,7 @@ import {
   IconMail,
   IconMoon,
   IconSettings,
+  IconShieldLock,
   IconSun,
   IconUser,
 } from "@tabler/icons-react"
@@ -82,7 +84,8 @@ function ThemeRow() {
 
 /**
  * You, in the header's corner: the avatar opens who you are, your three
- * places (account, invitations, settings), the theme and signing out. A dot
+ * places (account, invitations, settings), the admin area for platform admins,
+ * the theme and signing out. A dot
  * on the avatar says an invitation is waiting.
  */
 export function UserMenu() {
@@ -157,6 +160,13 @@ export function UserMenu() {
             <IconSettings aria-hidden />
             Configurações
           </DropdownMenuItem>
+          {/* Only admins (set by hand in the database) ever see this. */}
+          {user.role === ADMIN_ROLE ? (
+            <DropdownMenuItem className={ITEM} render={<Link to="/admin" />}>
+              <IconShieldLock aria-hidden />
+              Administração
+            </DropdownMenuItem>
+          ) : null}
         </DropdownMenuGroup>
         <DropdownMenuSeparator className="-mx-1.5" />
         <ThemeRow />

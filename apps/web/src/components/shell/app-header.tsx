@@ -11,7 +11,7 @@ import { siteName } from "@/lib/site"
  * same stroke weight and round caps as the cut in the logo, leaning like
  * the slash between a day and a month.
  */
-function HeaderSlash() {
+export function HeaderSlash() {
   return (
     <svg
       viewBox="0 0 16 30"

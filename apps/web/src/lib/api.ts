@@ -208,6 +208,11 @@ const API_MESSAGES: Record<string, string> = {
   LOGO_UPLOAD_ONLY: "Envie a imagem pelo botão de envio.",
   INVALID_IMAGE: "Não foi possível usar esta imagem. Tente outra.",
   INVALID_LOGO: "Não foi possível usar este logo. Tente outro.",
+  CANNOT_ACT_ON_ADMIN:
+    "Contas de administradores não podem ser alteradas aqui.",
+  USER_NOT_FOUND: "Esta conta não existe mais. Atualize a página.",
+  OWNS_SHARED_WORKSPACE:
+    "Esta conta é dona de um workspace com outros membros. Suspenda a conta em vez de removê-la.",
   NETWORK: NETWORK_ERROR,
   TIMEOUT: "O servidor demorou demais para responder. Tente de novo.",
   [WORKSPACE_CHANGED]: WORKSPACE_CHANGED_MESSAGE,

@@ -34,4 +34,14 @@ export const queryKeys = {
   sessions: ["account", "sessions"] as const,
   /** My registered passkeys (better-auth `passkey.listUserPasskeys`). */
   passkeys: ["account", "passkeys"] as const,
+
+  /** Prefix of every cached page of the platform's accounts (/admin). */
+  adminUsers: ["admin", "users"] as const,
+  /** The accounts under one search (an infinite list of pages). */
+  adminUserSearch: (q: string) => ["admin", "users", q] as const,
+  /** Prefix of every cached activity report of the platform (/admin). */
+  adminActivity: ["admin", "activity"] as const,
+  /** One period and metric's report, in the admin's time zone. */
+  adminActivityReport: (range: string, metric: string, tz: string) =>
+    ["admin", "activity", range, metric, tz] as const,
 } as const
