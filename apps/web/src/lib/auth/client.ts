@@ -22,6 +22,15 @@ export const authClient = createAuthClient({
     organizationClient({
       ac,
       roles: { owner, member: memberRole },
+      // The drawn mark, sent on create and update (see `useCreateWorkspace`).
+      schema: {
+        organization: {
+          additionalFields: {
+            markShape: { type: "string", required: false },
+            markPalette: { type: "string", required: false },
+          },
+        },
+      },
     }),
     /**
      * Types only: the admin plugin's `role` on the user, read to open /admin.

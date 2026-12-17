@@ -1,4 +1,3 @@
-import { randomLogoSeed } from "api/workspaces-shared"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { api, unwrap, unwrapAuth } from "@/lib/api"
@@ -7,7 +6,6 @@ import { queryKeys } from "@/lib/query-keys"
 import type { ImageOps } from "@/lib/images/image-ops"
 import type { ImageChange } from "@/lib/images/upload-image"
 import {
-  drawLogo,
   removeLogo,
   restoreLogo,
   uploadFirstLogo,
@@ -16,6 +14,13 @@ import {
 import { useRefreshWorkspaces } from "@/lib/workspaces/refresh"
 import { getBelievedWorkspaceId } from "@/lib/workspaces/workspace-header"
 import type { ConfirmationProof } from "@/lib/workspaces/types"
+import type { Mark } from "@/components/workspaces/workspace-mark"
+
+/** Eight random base-36 characters, to keep two workspaces' slugs apart. */
+function randomSuffix() {
+  const bytes = crypto.getRandomValues(new Uint8Array(8))
+  return Array.from(bytes, (byte) => (byte % 36).toString(36)).join("")
+}
 
 /**
  * better-auth requires a slug; the server only fills it in when absent, so we
@@ -31,7 +36,7 @@ export function makeSlug(name: string) {
     .slice(0, 40)
 
   // Not `crypto.randomUUID()`: it is undefined on plain http (insecure contexts).
-  return `${base || "workspace"}-${randomLogoSeed()}`
+  return `${base || "workspace"}-${randomSuffix()}`
 }
 
 /**
@@ -46,8 +51,8 @@ async function activate(nextWorkspaceId: string | null) {
 
 /**
  * Creates a workspace; it becomes the active one at once. The workspace is born with
- * the drawn `logo`; a picture the person picked (`logoBlob`) is sent right
- * after, and if that fails the workspace simply keeps the drawn one (`logoSent`
+ * its drawn `mark`; a picture the person picked (`logoBlob`) is sent right
+ * after, and if that fails the workspace simply keeps the mark (`logoSent`
  * says so, the caller tells the person).
  */
 export function useCreateWorkspace() {
@@ -56,14 +61,15 @@ export function useCreateWorkspace() {
   return useMutation({
     mutationFn: async (input: {
       name: string
-      logo?: string | null
+      mark: Mark
       logoBlob?: Blob | null
     }) => {
       const workspace = await unwrapAuth(
         authClient.organization.create({
           name: input.name,
           slug: makeSlug(input.name),
-          ...(input.logo ? { logo: input.logo } : {}),
+          markShape: input.mark.shape,
+          markPalette: input.mark.palette,
         })
       )
       if (!input.logoBlob) return { workspace, logoSent: true }
@@ -73,7 +79,7 @@ export function useCreateWorkspace() {
         await activate(workspace.id)
         logoSent = await uploadFirstLogo(input.logoBlob, workspace.id)
       } catch {
-        // The workspace exists; it keeps its drawn logo.
+        // The workspace exists; it keeps its mark.
       }
       return { workspace, logoSent }
     },
@@ -81,13 +87,20 @@ export function useCreateWorkspace() {
   })
 }
 
-/** Name of the active workspace (needs `organization.update`). */
+/** Name and mark of the active workspace (needs `organization.update`). */
 export function useUpdateWorkspace() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: { name: string }) =>
-      unwrapAuth(authClient.organization.update({ data: input })),
+    mutationFn: (input: { name: string } | { mark: Mark }) =>
+      unwrapAuth(
+        authClient.organization.update({
+          data:
+            "mark" in input
+              ? { markShape: input.mark.shape, markPalette: input.mark.palette }
+              : input,
+        })
+      ),
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.workspaceScope }),
@@ -140,7 +153,6 @@ export function useLogoOps(): ImageOps {
     upload: (blob, options) =>
       settled(uploadLogo(blob, { ...options, workspaceId: workspaceOf() })),
     remove: () => settled(removeLogo(workspaceOf())),
-    draw: (seed) => settled(drawLogo(seed, workspaceOf())),
     restore: (target) => settled(restoreLogo(target, workspaceOf())),
   }
 }
