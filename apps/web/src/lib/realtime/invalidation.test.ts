@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import {
   allKeys,
   keysForUserTopics,
+  fetchedBefore,
   keysForWorkspaceTopics,
   needsSessionRefresh,
   parseChange,
@@ -129,5 +130,15 @@ describe("reconnectDelay", () => {
     expect(reconnectDelay(0, 1)).toBe(10_000)
     expect(reconnectDelay(30, 1)).toBe(120_000)
     expect(reconnectDelay(30, 0)).toBe(24_000)
+  })
+})
+
+describe("fetchedBefore", () => {
+  test("skips queries fetched at or after the stream started opening", () => {
+    expect(fetchedBefore(999, 1000)).toBe(true)
+    expect(fetchedBefore(1000, 1000)).toBe(false)
+    expect(fetchedBefore(1500, 1000)).toBe(false)
+    // Never fetched.
+    expect(fetchedBefore(0, 1000)).toBe(true)
   })
 })

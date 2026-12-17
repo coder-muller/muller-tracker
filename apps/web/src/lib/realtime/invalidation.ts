@@ -138,9 +138,16 @@ export function reconnectDelay(failures: number, random = Math.random()) {
   return Math.round(ceiling / 5 + (random * ceiling * 4) / 5)
 }
 
-type Batch = Map<string, QueryKey>
+/** A key to invalidate; with `staleBefore`, only queries fetched before it. */
+type Pending = { key: QueryKey; staleBefore: number | null }
+type Batch = Map<string, Pending>
 
 const batches = new WeakMap<QueryClient, Batch>()
+
+/** Whether a query last fetched at `dataUpdatedAt` predates `staleBefore`. */
+export function fetchedBefore(dataUpdatedAt: number, staleBefore: number) {
+  return dataUpdatedAt < staleBefore
+}
 
 function flush(queryClient: QueryClient) {
   const batch = batches.get(queryClient)
@@ -150,19 +157,31 @@ function flush(queryClient: QueryClient) {
   // A hidden tab only marks queries stale; they refetch when it is shown
   // again, so nothing is fetched for pixels nobody sees.
   const refetchType = document.hidden ? "none" : "active"
-  for (const queryKey of batch.values()) {
-    void queryClient.invalidateQueries({ queryKey, refetchType })
+  for (const { key, staleBefore } of batch.values()) {
+    void queryClient.invalidateQueries({
+      queryKey: key,
+      refetchType,
+      ...(staleBefore === null
+        ? {}
+        : {
+            predicate: (query) =>
+              fetchedBefore(query.state.dataUpdatedAt, staleBefore),
+          }),
+    })
   }
 }
 
 /**
  * Collects signals for COALESCE_MS and invalidates each distinct prefix once.
  * Every write behind a signal has already committed when it arrives, so the
- * round that follows reads it.
+ * round that follows reads it. `staleBefore` (a resync after connecting) skips
+ * queries fetched since then: they already read what a signal would announce.
+ * A signal for the same key without it wins.
  */
 export function scheduleInvalidation(
   queryClient: QueryClient,
-  queryKeysToInvalidate: readonly QueryKey[]
+  queryKeysToInvalidate: readonly QueryKey[],
+  staleBefore: number | null = null
 ) {
   let batch = batches.get(queryClient)
   if (!batch) {
@@ -171,6 +190,16 @@ export function scheduleInvalidation(
     setTimeout(() => flush(queryClient), COALESCE_MS)
   }
   for (const key of queryKeysToInvalidate) {
-    batch.set(JSON.stringify(key), key)
+    const id = JSON.stringify(key)
+    const known = batch.get(id)
+    batch.set(id, {
+      key,
+      staleBefore:
+        known === undefined
+          ? staleBefore
+          : known.staleBefore === null || staleBefore === null
+            ? null
+            : Math.max(known.staleBefore, staleBefore),
+    })
   }
 }

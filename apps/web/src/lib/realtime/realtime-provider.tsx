@@ -263,6 +263,8 @@ export function RealtimeProvider({
       expectedClose = false
       lastEventAt = Date.now()
       let wasReady = false
+      // Anything fetched after this point already read the server's state.
+      const openedAt = Date.now()
 
       for (const frame of FRAMES) {
         stream.addEventListener(frame, () => {
@@ -278,7 +280,7 @@ export function RealtimeProvider({
         if (needsFullResync) {
           needsFullResync = false
           needsLightResync = false
-          scheduleInvalidation(queryClient, allKeys(workspace))
+          scheduleInvalidation(queryClient, allKeys(workspace), openedAt)
         } else if (needsLightResync) {
           needsLightResync = false
           scheduleInvalidation(queryClient, listKeys())
