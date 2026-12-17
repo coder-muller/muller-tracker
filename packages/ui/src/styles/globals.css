@@ -40,6 +40,8 @@
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --color-risk-medium: var(--risk-medium);
+  --color-risk-high: var(--risk-high);
   /* Funnel: one family in two cuts. Sans carries the interface; Display, drawn
      tighter for large sizes, sets page titles and big figures only. */
   --font-sans: "Funnel Sans Variable", sans-serif;
@@ -201,6 +203,9 @@
   --accent: oklch(0.961 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
+  /* The audit log's only colour: a soft amber and a soft coral. */
+  --risk-medium: oklch(0.74 0.08 80);
+  --risk-high: oklch(0.66 0.12 25);
   --border: oklch(0.94 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -229,6 +234,8 @@
   --accent: oklch(0.25 0 0);
   --accent-foreground: oklch(0.946 0 0);
   --destructive: oklch(0.704 0.191 22.216);
+  --risk-medium: oklch(0.76 0.075 80);
+  --risk-high: oklch(0.74 0.11 25);
   --border: oklch(0.27 0 0);
   --input: oklch(0.33 0 0);
   --ring: oklch(0.556 0 0);
