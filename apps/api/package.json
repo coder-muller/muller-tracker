@@ -8,7 +8,9 @@
     "./auth-constants": "./src/auth/constants.ts",
     "./images-shared": "./src/images/shared.ts",
     "./workspaces-shared": "./src/workspaces/shared.ts",
-    "./audit-shared": "./src/audit/shared.ts"
+    "./audit-shared": "./src/audit/shared.ts",
+    "./admin-shared": "./src/admin/shared.ts",
+    "./admin-activity": "./src/admin/activity-range.ts"
   },
   "scripts": {
     "dev": "NODE_ENV=development bun --env-file=../../.env --hot src/index.ts",
@@ -16,6 +18,7 @@
     "start": "NODE_ENV=production WEB_DIST=../web/dist bun --env-file=../../.env dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "test:realtime": "bun --env-file=../../.env test ./src/realtime/realtime.integration.ts",
     "test:integration": "bun --env-file=../../.env test $(find src -name '*.integration.ts' | sed 's|^|./|')",
     "db:generate": "bun run --env-file=../../.env drizzle-kit generate",
     "db:migrate": "bun run --env-file=../../.env drizzle-kit migrate",

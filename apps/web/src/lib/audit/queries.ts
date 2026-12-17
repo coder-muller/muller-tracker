@@ -3,9 +3,13 @@ import {
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
+  useQueryClient,
 } from "@tanstack/react-query"
+import { useEffect } from "react"
 
 import { api, unwrap } from "@/lib/api"
+import { fetchAuditPage } from "@/lib/audit/fetch"
+import { catchUpAuditHead } from "@/lib/audit/head"
 import type { AuditSearch } from "@/lib/audit/search"
 import { workspaceRequest } from "@/lib/workspaces/request"
 import { queryKeys } from "@/lib/query-keys"
@@ -16,34 +20,36 @@ import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
  * Changing a filter keeps the old list on screen (`isPlaceholderData`) until
  * the new one lands, so the screen dims instead of flashing a skeleton.
  *
- * Always stale: the tab that makes a change does not hear its own realtime
- * signal, so a visit has to ask again to see what that tab just did.
+ * Never refetched as a whole: every page refetched would shift every cursor,
+ * and an arrival only ever changes the top. Instead the first page is read
+ * again (`catchUpAuditHead`: on every visit, because the tab that makes a
+ * change does not hear its own realtime signal, and on every signal) and its
+ * new rows are put above the pages already loaded.
  */
 export function useAuditLog(filters: AuditSearch) {
   const workspaceId = useActiveWorkspaceId()
+  const queryClient = useQueryClient()
 
-  return useInfiniteQuery({
+  const query = useInfiniteQuery({
     queryKey: queryKeys.auditLog(workspaceId, filters),
     queryFn: ({ pageParam, signal }): Promise<AuditPage> =>
-      unwrap(
-        api.api.workspaces.audit.$get(
-          {
-            query: {
-              ...(filters.risk ? { risk: filters.risk } : {}),
-              ...(filters.domain ? { domain: filters.domain } : {}),
-              ...(filters.actor ? { actorId: filters.actor } : {}),
-              ...(pageParam ? { cursor: pageParam } : {}),
-            },
-          },
-          workspaceRequest(workspaceId, signal)
-        )
-      ),
+      fetchAuditPage(workspaceId ?? "", filters, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     placeholderData: keepPreviousData,
-    staleTime: 0,
+    staleTime: Infinity,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     enabled: workspaceId !== null,
   })
+
+  // A list kept from an earlier visit may have missed rows: read the top again.
+  useEffect(() => {
+    if (workspaceId) void catchUpAuditHead(queryClient, workspaceId, filters)
+  }, [workspaceId, filters, queryClient])
+
+  return query
 }
 
 /**

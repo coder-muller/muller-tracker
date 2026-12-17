@@ -3,6 +3,8 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
 import { AppProviders } from "@/components/providers/app-providers"
 import { safeNext } from "@/lib/auth/safe-next"
 import { getActiveWorkspaceId } from "@/lib/auth/session"
+import { RealtimeProvider } from "@/lib/realtime/realtime-provider"
+import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
 import { resolveWorkspaceGate } from "@/lib/workspaces/gate"
 import { useWorkspaceChangedRefresh } from "@/lib/workspaces/refresh"
 import { setBelievedWorkspaceId } from "@/lib/workspaces/workspace-header"
@@ -58,12 +60,19 @@ export const Route = createFileRoute("/_authed")({
   component: AuthedLayout,
 })
 
-/** The query cache and toaster, only for the signed-in screens. */
+/**
+ * The query cache and toaster, only for the signed-in screens, and the live
+ * stream: one per tab, for my own lists and the workspace on screen (none on
+ * onboarding or the admin, where only my lists are).
+ */
 function AuthedLayout() {
+  const workspaceId = useActiveWorkspaceId()
   return (
     <AppProviders>
-      <WorkspaceChangedRefresh />
-      <Outlet />
+      <RealtimeProvider workspaceId={workspaceId}>
+        <WorkspaceChangedRefresh />
+        <Outlet />
+      </RealtimeProvider>
     </AppProviders>
   )
 }

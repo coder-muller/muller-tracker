@@ -4,6 +4,8 @@ import type { AppType } from "api/client"
 
 import { NETWORK_ERROR, RATE_LIMIT_MESSAGE } from "@/lib/auth/error-messages"
 import { isRecord } from "@/lib/is-record"
+import { REALTIME_ORIGIN_HEADER } from "@/lib/realtime/constants"
+import { realtimeOrigin } from "@/lib/realtime/origin"
 import {
   getBelievedWorkspaceId,
   notifyWorkspaceChanged,
@@ -25,8 +27,8 @@ function pathOf(input: Parameters<typeof fetch>[0]): string {
 }
 
 /**
- * Adds `x-workspace-id` to every `/api/workspaces/*`
- * call.
+ * Adds `x-workspace-id` (and this tab's realtime origin) to every
+ * `/api/workspaces/*` call.
  */
 const fetchWithWorkspace: typeof fetch = (input, init) => {
   const workspaceId = getBelievedWorkspaceId()
@@ -38,6 +40,7 @@ const fetchWithWorkspace: typeof fetch = (input, init) => {
   // A call that names its workspace (query/mutation of that workspace) keeps it.
   if (workspaceId && !headers.has(WORKSPACE_HEADER))
     headers.set(WORKSPACE_HEADER, workspaceId)
+  headers.set(REALTIME_ORIGIN_HEADER, realtimeOrigin)
   return fetch(input, { ...init, headers })
 }
 
@@ -205,6 +208,11 @@ const API_MESSAGES: Record<string, string> = {
   LOGO_UPLOAD_ONLY: "Envie a imagem pelo botão de envio.",
   INVALID_IMAGE: "Não foi possível usar esta imagem. Tente outra.",
   INVALID_LOGO: "Não foi possível usar este logo. Tente outro.",
+  CANNOT_ACT_ON_ADMIN:
+    "Contas de administradores não podem ser alteradas aqui.",
+  USER_NOT_FOUND: "Esta conta não existe mais. Atualize a página.",
+  OWNS_SHARED_WORKSPACE:
+    "Esta conta é dona de um workspace com outros membros. Suspenda a conta em vez de removê-la.",
   NETWORK: NETWORK_ERROR,
   TIMEOUT: "O servidor demorou demais para responder. Tente de novo.",
   [WORKSPACE_CHANGED]: WORKSPACE_CHANGED_MESSAGE,

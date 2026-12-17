@@ -12,6 +12,11 @@ import {
   workspaces,
 } from "../db/schema"
 import { jsonBody } from "../http/validate"
+import {
+  publishFromRequest,
+  publishRevoke,
+  publishUsersFromRequest,
+} from "../realtime/publish"
 import { requirePermission, type WorkspaceEnv } from "./context"
 import { ownerLabelOf } from "./db"
 import { accessFromRow, BASIC_ACCESS } from "./member-access"
@@ -191,6 +196,20 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
       })
     )
 
+    // The members list is the workspace's; what the change gives or takes
+    // is only the target's own view of their rights (`current`).
+    if (saved.changed) {
+      void publishFromRequest(
+        c,
+        workspace.organizationId,
+        ["members", "audit"],
+        "workspace",
+        [memberId]
+      )
+      void publishFromRequest(c, workspace.organizationId, ["workspace"], {
+        userId: saved.targetUserId,
+      })
+    }
     return c.json({ access: saved.access })
   })
 
@@ -198,9 +217,23 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
     const workspace = c.var.workspace
     requirePermission(workspace, { member: ["delete"] })
 
-    await getDb().transaction((tx) =>
+    const removed = await getDb().transaction((tx) =>
       removeMember(tx, workspace, actorOf(c), c.req.param("memberId"))
     )
 
+    // The removed person's streams end (their tabs reconnect, find the
+    // workspace gone and recover), and their own lists lose the workspace.
+    void publishRevoke({
+      workspaceId: workspace.organizationId,
+      userId: removed.userId,
+    })
+    void publishFromRequest(
+      c,
+      workspace.organizationId,
+      ["members", "audit"],
+      "workspace",
+      [c.req.param("memberId")]
+    )
+    void publishUsersFromRequest(c, [removed.userId], ["workspaces", "session"])
     return c.json({ ok: true })
   })

@@ -9,7 +9,7 @@ const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
-function formatFull(iso: string): string {
+export function formatFull(iso: string): string {
   return FULL.format(new Date(iso))
 }
 

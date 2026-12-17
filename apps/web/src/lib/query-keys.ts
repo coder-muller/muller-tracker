@@ -13,12 +13,15 @@ export const queryKeys = {
     ["workspace", workspaceId, "current"] as const,
   members: (workspaceId: string | null) =>
     ["workspace", workspaceId, "members"] as const,
-  /** Prefix of every cached page of the workspace's audit log. */
-  audit: (workspaceId: string | null) =>
-    ["workspace", workspaceId, "audit"] as const,
+  /**
+   * The audit log, one query per set of filters under one prefix, so a signal
+   * can read the first page of every view on screen.
+   */
+  auditLogs: (workspaceId: string | null) =>
+    ["workspace", workspaceId, "audit", "log"] as const,
   /** The audit log under one set of filters (an infinite list of pages). */
   auditLog: (workspaceId: string | null, filters: AuditSearch) =>
-    ["workspace", workspaceId, "audit", filters] as const,
+    ["workspace", workspaceId, "audit", "log", filters] as const,
   /** The data snapshot of one audit entry (immutable once written). */
   auditSnapshot: (workspaceId: string | null, entryId: string) =>
     ["workspace", workspaceId, "audit", "snapshot", entryId] as const,
@@ -34,4 +37,14 @@ export const queryKeys = {
   sessions: ["account", "sessions"] as const,
   /** My registered passkeys (better-auth `passkey.listUserPasskeys`). */
   passkeys: ["account", "passkeys"] as const,
+
+  /** Prefix of every cached page of the platform's accounts (/admin). */
+  adminUsers: ["admin", "users"] as const,
+  /** The accounts under one search (an infinite list of pages). */
+  adminUserSearch: (q: string) => ["admin", "users", q] as const,
+  /** Prefix of every cached activity report of the platform (/admin). */
+  adminActivity: ["admin", "activity"] as const,
+  /** One period and metric's report, in the admin's time zone. */
+  adminActivityReport: (range: string, metric: string, tz: string) =>
+    ["admin", "activity", range, metric, tz] as const,
 } as const

@@ -12,6 +12,12 @@ import { ApiError } from "../http/errors"
 import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession } from "../http/session"
 import { jsonBody } from "../http/validate"
+import { memberUserIds, pendingInviteeIds } from "../realtime/audience"
+import {
+  publishFromRequest,
+  publishRevoke,
+  publishUsersFromRequest,
+} from "../realtime/publish"
 import { requireOwner, requireWorkspace, type WorkspaceEnv } from "./context"
 import { findOldestWorkspaceId, ownerLabelOf } from "./db"
 import { logoRoutes } from "./logo-routes"
@@ -114,6 +120,14 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
       }
     })
 
+    // The label shows in the workspace's data and in the members list.
+    void publishFromRequest(
+      c,
+      workspace.organizationId,
+      label === before
+        ? ["workspace", "members"]
+        : ["workspace", "members", "audit"]
+    )
     return c.json({ ownerLabel: label })
   })
 
@@ -134,6 +148,13 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
       proof: proofOf(proofFields),
     })
 
+    // Who loses it, read before it is gone: its members, and the people with
+    // an invitation to it in their inbox.
+    const [people, invitees] = await Promise.all([
+      memberUserIds(workspace.organizationId),
+      pendingInviteeIds({ workspaceId: workspace.organizationId }),
+    ])
+
     const db = getDb()
     await db.transaction((tx) =>
       deleteWorkspaceAsOwner(tx, workspace.organizationId, c.var.user.id)
@@ -141,6 +162,10 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
 
     await deleteOwnedImages({ workspaceIds: [workspace.organizationId] })
 
+    // Everyone in the workspace, the owner included, loses it.
+    void publishRevoke({ workspaceId: workspace.organizationId })
+    void publishUsersFromRequest(c, people, ["workspaces", "session"])
+    void publishUsersFromRequest(c, invitees, ["invitations"])
     return c.json({
       nextWorkspaceId: await findOldestWorkspaceId(db, c.var.user.id),
     })
@@ -153,6 +178,14 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
     const nextWorkspaceId = await getDb().transaction((tx) =>
       leaveWorkspace(tx, workspace.organizationId, actorOf(c))
     )
+    void publishRevoke({
+      workspaceId: workspace.organizationId,
+      userId: c.var.user.id,
+    })
+    // The member list changed for those who stay, and my other tabs and
+    // devices lose the workspace from their lists.
+    void publishFromRequest(c, workspace.organizationId, ["members", "audit"])
+    void publishUsersFromRequest(c, [c.var.user.id], ["workspaces", "session"])
     return c.json({ nextWorkspaceId })
   })
 
@@ -191,6 +224,33 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
     )
 
     const left = after.type === "leave"
+    if (left) {
+      void publishRevoke({
+        workspaceId: workspace.organizationId,
+        userId: c.var.user.id,
+      })
+    }
+    // Both roles moved: the list changes for everyone, and the rights
+    // (`current`) of the new owner and of me. The two of them also see the
+    // workspaces they own change (the delete-account plan).
+    void publishFromRequest(c, workspace.organizationId, ["members", "audit"])
+    void publishFromRequest(c, workspace.organizationId, ["workspace"], {
+      userId: target.userId,
+    })
+    if (!left) {
+      void publishFromRequest(
+        c,
+        workspace.organizationId,
+        ["workspace"],
+        "actor"
+      )
+    }
+    void publishUsersFromRequest(c, [target.userId], ["workspaces"])
+    void publishUsersFromRequest(
+      c,
+      [c.var.user.id],
+      left ? ["workspaces", "session"] : ["workspaces"]
+    )
     return c.json({
       left,
       nextWorkspaceId: left
