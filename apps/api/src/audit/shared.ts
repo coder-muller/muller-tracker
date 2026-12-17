@@ -45,7 +45,7 @@ export const AUDIT_ACTIONS = {
   "task.expire": { risk: "low" },
   "task.submit": { risk: "low" },
   "task.approve": { risk: "medium" },
-  "task.return": { risk: "low" },
+  "task.return": { risk: "medium" },
   "task.complete": { risk: "low" },
   "task.pr": { risk: "low" },
   "task.image_add": { risk: "low" },
@@ -124,6 +124,8 @@ export type AuditDetails = {
   email?: string
   count?: number
   note?: string
+  /** The agent whose claim an "expire" entry ended. */
+  holder?: string
 }
 
 /** Who did it: a person (`id`), an agent through its key (`agent`), or the system (neither). */

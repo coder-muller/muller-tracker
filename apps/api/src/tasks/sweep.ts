@@ -97,7 +97,8 @@ export async function sweepExpiredLeases(): Promise<SweepResult> {
           actor: SYSTEM_ACTOR,
         },
         "task.expire",
-        [statusChange("doing", "todo")]
+        [statusChange("doing", "todo")],
+        row.holder ? { holder: row.holder } : {}
       )
       released.set(row.organizationId, [
         ...(released.get(row.organizationId) ?? []),
