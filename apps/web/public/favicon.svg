@@ -1,3 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <rect width="100" height="100" rx="22.37" fill="#111111" />
+  <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+    <rect width="100" height="100" fill="#fff" />
+    <g transform="rotate(-45 50 50)">
+      <rect x="0" y="51.25" width="60" height="5.5" rx="2.75" fill="#000" />
+    </g>
+  </mask>
+  <rect x="24" y="24" width="52" height="52" rx="15" fill="#ffffff" mask="url(#cut)" />
 </svg>

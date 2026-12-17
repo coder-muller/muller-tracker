@@ -219,20 +219,29 @@ const NOINDEX = { "X-Robots-Tag": "noindex" }
  * compression work, and the same tag is valid for every Content-Encoding.
  *
  * Caching reasoning:
- * - A route's own Cache-Control always wins. A `no-store` response is never
+ * - A route's own Cache-Control always wins. A `no-store` response (every
+ *   /api/workspaces, /api/account and /api/me one) is never
  *   downgraded: it still gets an ETag and answers 304 to a client that
  *   explicitly sends If-None-Match (an in-memory cache in the app can do
  *   that), but browsers will not store it, so they never revalidate it.
  * - Without a Cache-Control we set `private, no-cache`: stored only in the
  *   user's own browser cache and revalidated on every use.
- * - Content varies by Accept-Encoding, so it is listed in Vary. The session
- *   cookie is not: the cache is per browser profile, and after a sign-out and
- *   sign-in as someone else a 304 can only happen when the new user's body
- *   hashes to the exact same tag, i.e. identical content, which leaks nothing.
- * - Event streams are untouched.
+ * - Content varies by Accept-Encoding and, for the workspace-scoped routes, by
+ *   the x-workspace-id header, so both are listed in Vary. The session cookie
+ *   is not: the cache is per browser profile, and after a sign-out/sign-in as
+ *   someone else a 304 can only happen when the new user's body hashes to the
+ *   exact same tag, i.e. identical content, which leaks nothing.
+ * - /api/auth/* is untouched.
  */
+const WORKSPACE_HEADER = "x-workspace-id"
+const NO_ETAG_PREFIX = "/api/auth/"
 
-async function finalizeJson(method: string, request: Headers, res: Response) {
+async function finalizeJson(
+  method: string,
+  path: string,
+  request: Headers,
+  res: Response
+) {
   const type = res.headers.get("Content-Type") ?? ""
   if (
     method === "HEAD" ||
@@ -247,7 +256,10 @@ async function finalizeJson(method: string, request: Headers, res: Response) {
   const encoding = negotiate(acceptEncoding, JSON_ENCODINGS)
   const declared = Number(res.headers.get("Content-Length"))
   const conditional =
-    method === "GET" && res.status === 200 && !res.headers.has("ETag")
+    method === "GET" &&
+    res.status === 200 &&
+    !path.startsWith(NO_ETAG_PREFIX) &&
+    !res.headers.has("ETag")
   if (
     !conditional &&
     (!encoding || (declared > 0 && declared < JSON_MIN_SIZE))
@@ -258,6 +270,9 @@ async function finalizeJson(method: string, request: Headers, res: Response) {
   const raw = await res.bytes()
   const headers = new Headers(res.headers)
   headers.append("Vary", "Accept-Encoding")
+  if (path.startsWith("/api/workspaces/")) {
+    headers.append("Vary", WORKSPACE_HEADER)
+  }
 
   if (conditional) {
     const etag = weakEtagOf(raw)
@@ -287,10 +302,16 @@ async function finalizeJson(method: string, request: Headers, res: Response) {
 
 export const compressJsonResponses: MiddlewareHandler = async (c, next) => {
   await next()
-  c.res = await finalizeJson(c.req.method, c.req.raw.headers, c.res)
+  c.res = await finalizeJson(c.req.method, c.req.path, c.req.raw.headers, c.res)
 }
 
-export function createServer(options: { webDist?: string } = {}) {
+export function createServer(
+  options: {
+    webDist?: string
+    /** Where the browser PUTs uploads (R2); passed in so tests need no env. */
+    uploadOrigin?: string
+  } = {}
+) {
   const server = new Hono()
     .use(
       secureHeaders({
@@ -299,9 +320,15 @@ export function createServer(options: { webDist?: string } = {}) {
           scriptSrc: ["'self'"],
           // The theme provider injects a <style> element at runtime.
           styleSrc: ["'self'", "'unsafe-inline'"],
+          // https: covers legacy photo URLs, DiceBear and the R2 redirects;
+          // blob: is the local preview of a photo being cropped.
           imgSrc: ["'self'", "data:", "blob:", "https:"],
           fontSrc: ["'self'"],
-          connectSrc: ["'self'"],
+          // Uploads go straight from the browser to R2.
+          connectSrc: [
+            "'self'",
+            ...(options.uploadOrigin ? [options.uploadOrigin] : []),
+          ],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
           frameAncestors: ["'none'"],

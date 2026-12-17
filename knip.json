@@ -4,17 +4,23 @@
     ".": {},
     "apps/*": {
       "drizzle": false,
-      "entry": ["drizzle.config.ts"],
+      "entry": [
+        "drizzle.config.ts",
+        "scripts/brand/*.ts",
+        "src/**/*.integration.ts"
+      ],
       "ignoreIssues": {
         "src/db/index.ts": ["exports"],
         "src/lib/api.ts": ["exports"],
         "src/lib/motion-features-max.ts": ["files"],
-        "src/lib/site.ts": ["exports"]
+        "src/lib/site.ts": ["exports"],
+        "src/db/schema/auth.ts": ["exports"]
       }
     },
     "packages/*": {
       "includeEntryExports": true
     }
   },
-  "ignoreBinaries": ["hk"]
+  "ignoreBinaries": ["hk"],
+  "ignore": [".claude/**", ".prototypes/**"]
 }

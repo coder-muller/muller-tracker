@@ -4,6 +4,7 @@ import { useEffect } from "react"
 
 import { Button } from "@workspace/ui/components/button"
 
+import { LogoMark } from "@/components/logo"
 import { reloadOnChunkError } from "@/lib/chunk-reload"
 
 /**
@@ -21,6 +22,7 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-8 px-6 text-center">
+      <LogoMark className="size-9 text-foreground" />
       <div className="flex flex-col gap-1.5">
         <h1 className="text-2xl font-semibold text-balance sm:text-[1.75rem]">
           Não foi possível carregar

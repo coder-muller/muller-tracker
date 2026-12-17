@@ -150,11 +150,21 @@ describe("server with web build", () => {
 })
 
 describe("content security policy", () => {
-  test("connect-src is same-origin and img-src allows blob:", async () => {
+  const origin = "https://acc.r2.cloudflarestorage.com"
+
+  test("connect-src allows the R2 origin when given, img-src allows blob:", async () => {
+    const res = await createServer({ uploadOrigin: origin }).request(
+      "/api/health"
+    )
+    const csp = res.headers.get("content-security-policy") ?? ""
+    expect(csp).toContain(`connect-src 'self' ${origin}`)
+    expect(csp).toContain("img-src 'self' data: blob: https:")
+  })
+
+  test("connect-src stays same-origin without it", async () => {
     const res = await createServer().request("/api/health")
     const csp = res.headers.get("content-security-policy") ?? ""
     expect(csp).toContain("connect-src 'self';")
-    expect(csp).toContain("img-src 'self' data: blob: https:")
   })
 })
 
@@ -359,6 +369,8 @@ describe("conditional GET for API JSON", () => {
   const wrapped = new Hono()
     .use("/api/*", compressJsonResponses)
     .get("/api/big", (c) => c.json(big))
+    .get("/api/workspaces/big", (c) => c.json(big))
+    .get("/api/auth/big", (c) => c.json(big))
     .get("/api/secret", (c) => {
       c.header("Cache-Control", "no-store")
       return c.json(big)
@@ -372,6 +384,8 @@ describe("conditional GET for API JSON", () => {
     expect(res.headers.get("etag")).toMatch(/^W\/"[0-9a-z]+-[0-9a-z]+"$/)
     expect(res.headers.get("cache-control")).toBe("private, no-cache")
     expect(res.headers.get("vary")).toContain("Accept-Encoding")
+    const scoped = await wrapped.request("/api/workspaces/big")
+    expect(scoped.headers.get("vary")).toContain("x-workspace-id")
   })
 
   test("the tag does not depend on the encoding", async () => {
@@ -423,7 +437,10 @@ describe("conditional GET for API JSON", () => {
     expect(hit.headers.get("cache-control")).toBe("no-store")
   })
 
-  test("non-GET requests get no ETag", async () => {
+  test("auth routes and non-GET requests get no ETag", async () => {
+    const auth = await wrapped.request("/api/auth/big")
+    expect(auth.headers.get("etag")).toBeNull()
+    expect(auth.headers.get("cache-control")).toBeNull()
     const post = await wrapped.request("/api/big", { method: "POST" })
     expect(post.headers.get("etag")).toBeNull()
   })

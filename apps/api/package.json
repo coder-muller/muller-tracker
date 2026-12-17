@@ -4,7 +4,11 @@
   "type": "module",
   "private": true,
   "exports": {
-    "./client": "./src/app.ts"
+    "./client": "./src/app.ts",
+    "./auth-constants": "./src/auth/constants.ts",
+    "./images-shared": "./src/images/shared.ts",
+    "./workspaces-shared": "./src/workspaces/shared.ts",
+    "./audit-shared": "./src/audit/shared.ts"
   },
   "scripts": {
     "dev": "NODE_ENV=development bun --env-file=../../.env --hot src/index.ts",
@@ -15,12 +19,19 @@
     "test:integration": "bun --env-file=../../.env test $(find src -name '*.integration.ts' | sed 's|^|./|')",
     "db:generate": "bun run --env-file=../../.env drizzle-kit generate",
     "db:migrate": "bun run --env-file=../../.env drizzle-kit migrate",
-    "db:studio": "bun run --env-file=../../.env drizzle-kit studio"
+    "db:studio": "bun run --env-file=../../.env drizzle-kit studio",
+    "auth:generate": "NODE_ENV=development bun run --env-file=../../.env bunx --bun @better-auth/cli@1.4.21 generate --config=./src/auth/server.ts --output=./src/db/schema/auth.ts --yes"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/s3-request-presigner": "^3.1185.0",
+    "@better-auth/passkey": "1.7.29",
+    "@simplewebauthn/server": "^13.3.2",
+    "better-auth": "1.7.29",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.16",
     "postgres": "^3.4.9",
+    "resend": "^6.41.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
