@@ -81,14 +81,20 @@ export const realtimeRoutes = new Hono<SessionEnv>()
 
     // Membership is checked before anything opens: only members of the
     // workspace hear its room.
-    const workspaceId = claimed
-      ? (await loadWorkspaceContext(userId, claimed)).organizationId
+    const workspace = claimed
+      ? await loadWorkspaceContext(userId, claimed)
       : null
+    const workspaceId = workspace?.organizationId ?? null
 
     return sseResponse(c, ({ send, close }) =>
-      subscribe(userId, workspaceId, (event) => {
-        send(frameOf(event))
-        if (event.type === "revoked") close()
-      })
+      subscribe(
+        userId,
+        workspaceId,
+        (event) => {
+          send(frameOf(event))
+          if (event.type === "revoked") close()
+        },
+        workspace?.projectScope ?? null
+      )
     )
   })
