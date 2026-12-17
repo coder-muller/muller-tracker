@@ -37,7 +37,20 @@ export const AUDIT_ACTIONS = {
   "project.create": { risk: "low" },
   "project.update": { risk: "medium" },
   "project.archive": { risk: "medium" },
-  "task.delete": { risk: "medium" },
+  "task.create": { risk: "low" },
+  "task.update": { risk: "low" },
+  "task.move": { risk: "low" },
+  "task.claim": { risk: "low" },
+  "task.release": { risk: "low" },
+  "task.expire": { risk: "low" },
+  "task.submit": { risk: "low" },
+  "task.approve": { risk: "medium" },
+  "task.return": { risk: "low" },
+  "task.complete": { risk: "low" },
+  "task.pr": { risk: "low" },
+  "task.image_add": { risk: "low" },
+  "task.image_remove": { risk: "low" },
+  "task.delete": { risk: "high" },
   "agent.create": { risk: "medium" },
   "agent.update": { risk: "low" },
   "agent.revoke": { risk: "medium" },
@@ -93,6 +106,14 @@ export type AuditChange =
   | { field: "avatar"; from: AgentAvatar | null; to: AgentAvatar }
   /** Entries like "member.update". */
   | { field: "permissions"; added: string[]; removed: string[] }
+  /** A task's title, priority, status or pull request (status and priority as their codes). */
+  | {
+      field: "title" | "priority" | "status" | "pr"
+      from: string | null
+      to: string | null
+    }
+  /** A task's description: its text is too long for a line, so only that it changed. */
+  | { field: "description" }
 
 export type AuditMark = { shape: MarkShape; palette: MarkPalette }
 
@@ -105,13 +126,28 @@ export type AuditDetails = {
   note?: string
 }
 
+/** Who did it: a person (`id`), an agent through its key (`agent`), or the system (neither). */
+export type WireAuditActor = {
+  id: string | null
+  name: string
+  image: string | null
+  agent?: { keyId: string; avatar: AgentAvatar | null }
+}
+
+/** An agent that acted in the workspace, for the "who" filter. */
+export type AuditAgent = {
+  keyId: string
+  name: string
+  avatar: AgentAvatar | null
+}
+
 export type WireAuditEntry = {
   id: string
   action: string
   domain: AuditDomain | null
   risk: AuditRisk
   at: string
-  actor: { id: string | null; name: string; image: string | null } | null
+  actor: WireAuditActor | null
   target: { id: string; label: string } | null
   details: AuditDetails
   /** Whether a data snapshot (`AuditSnapshot`) exists for the entry. */

@@ -12,7 +12,7 @@ const MAX_ACTOR_LENGTH = 100
 export type AuditSearch = {
   risk?: "medium" | "high"
   domain?: AuditDomain
-  /** A user id. */
+  /** A user id, or `agent:` and an agent key's id. */
   actor?: string
 }
 

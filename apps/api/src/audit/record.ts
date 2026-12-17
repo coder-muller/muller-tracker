@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm"
 
 import { auditLog } from "../db/schema"
 import type { SessionEnv } from "../http/session"
+import type { Actor } from "../tasks/actor"
+import type { AgentAvatar } from "../tasks/shared"
 import type { Executor } from "../workspaces/db"
 import type { MarkPalette, MarkShape } from "../workspaces/shared"
 import type { AuditAction, AuditChange, AuditDetails } from "./shared"
@@ -13,8 +15,15 @@ export type AuditSnapshotInput = {
 
 export type AuditInput = {
   organizationId: string
-  /** Null for system actions with no person behind them. */
-  actor: { id: string; name: string } | null
+  /**
+   * Null for system actions with no person behind them. An agent has no user
+   * id of its own: it carries its key and look instead (see `auditActorOf`).
+   */
+  actor: {
+    id: string | null
+    name: string
+    agent?: { keyId: string; avatar: AgentAvatar }
+  } | null
   action: AuditAction
   target?: { id: string; label: string } | null
   details?: AuditDetails
@@ -25,6 +34,19 @@ export type AuditInput = {
 /** The signed-in person behind a request. */
 export function actorOf(c: { var: SessionEnv["Variables"] }) {
   return { id: c.var.user.id, name: c.var.user.name }
+}
+
+/** A task actor as the log keeps it: a person by id, an agent by key, the system by name. */
+export function auditActorOf(actor: Actor): NonNullable<AuditInput["actor"]> {
+  if (actor.type === "user") return { id: actor.userId, name: actor.name }
+  if (actor.type === "agent") {
+    return {
+      id: null,
+      name: actor.name,
+      agent: { keyId: actor.keyId, avatar: actor.avatar },
+    }
+  }
+  return { id: null, name: actor.name }
 }
 
 const json = (value: unknown) =>
@@ -41,6 +63,8 @@ export async function recordAudit(executor: Executor, input: AuditInput) {
     organizationId: input.organizationId,
     actorId: input.actor?.id ?? null,
     actorName: input.actor?.name ?? null,
+    actorKeyId: input.actor?.agent?.keyId ?? null,
+    actorAvatar: input.actor?.agent?.avatar ?? null,
     action: input.action,
     targetId: input.target?.id ?? null,
     targetLabel: input.target?.label ?? null,
@@ -62,10 +86,12 @@ export async function recordAudit(executor: Executor, input: AuditInput) {
   await executor.execute(sql`
     with e as (
       insert into audit_log (
-        id, organization_id, actor_id, actor_name, action, target_id,
-        target_label, details, created_at
+        id, organization_id, actor_id, actor_name, actor_key_id, actor_avatar,
+        action, target_id, target_label, details, created_at
       ) values (
         ${row.id}, ${row.organizationId}, ${row.actorId}, ${row.actorName},
+        ${row.actorKeyId},
+        ${row.actorAvatar ? JSON.stringify(row.actorAvatar) : null}::jsonb,
         ${row.action}, ${row.targetId}, ${row.targetLabel},
         ${JSON.stringify(row.details)}::jsonb,
         ${row.createdAt.toISOString()}::timestamptz

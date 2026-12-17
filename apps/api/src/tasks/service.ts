@@ -4,7 +4,9 @@ import { getDb } from "../db"
 import { projects, taskEvents, tasks } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { Executor } from "../workspaces/db"
+import type { AuditChange } from "../audit/shared"
 import { eventRow, type Actor, type NewEvent } from "./actor"
+import { recordTaskAudit, statusChange } from "./audit"
 import { newId } from "./ids"
 import { iso, notFound } from "./queries"
 import {
@@ -150,6 +152,11 @@ export async function createTask(input: {
       { organizationId: input.organizationId, taskId: id, actor },
       [{ kind: "created" }]
     )
+    await recordTaskAudit(
+      tx,
+      { organizationId: input.organizationId, taskId: id, actor },
+      "task.create"
+    )
     return {
       id,
       projectId: input.projectId,
@@ -185,10 +192,13 @@ export async function updateTask(input: {
     const set: Partial<typeof tasks.$inferInsert> = {}
     const events: NewEvent[] = []
     const fields: string[] = []
+    const changes: AuditChange[] = []
+    let moved: AuditChange | null = null
 
     if (patch.title !== undefined && patch.title !== current.title) {
       set.title = patch.title
       fields.push("title")
+      changes.push({ field: "title", from: current.title, to: patch.title })
     }
     if (
       patch.description !== undefined &&
@@ -196,15 +206,30 @@ export async function updateTask(input: {
     ) {
       set.description = patch.description
       fields.push("description")
+      changes.push({ field: "description" })
     }
     if (patch.priority !== undefined && patch.priority !== current.priority) {
       set.priority = patch.priority
       fields.push("priority")
+      changes.push({
+        field: "priority",
+        from: current.priority,
+        to: patch.priority,
+      })
     }
     if (fields.length > 0) events.push({ kind: "edited", data: { fields } })
 
+    // A link is its own entry; clearing one is an edit.
+    let linked: AuditChange | null = null
     if (patch.prUrl !== undefined && patch.prUrl !== current.prUrl) {
       set.prUrl = patch.prUrl
+      const change: AuditChange = {
+        field: "pr",
+        from: current.prUrl,
+        to: patch.prUrl,
+      }
+      if (patch.prUrl) linked = change
+      else changes.push(change)
       events.push(
         patch.prUrl
           ? { kind: "pr_linked", data: { url: patch.prUrl } }
@@ -232,6 +257,7 @@ export async function updateTask(input: {
         kind: "status",
         data: { from: current.status, to: patch.status },
       })
+      moved = statusChange(current.status, patch.status)
     }
 
     if (events.length === 0) return { taskId: input.taskId, changed: false }
@@ -239,6 +265,12 @@ export async function updateTask(input: {
     set.updatedAt = new Date()
     await tx.update(tasks).set(set).where(eq(tasks.id, input.taskId))
     await insertEvents(tx, { ...scope, actor: input.actor }, events)
+    const audited = { ...scope, actor: input.actor }
+    if (changes.length > 0) {
+      await recordTaskAudit(tx, audited, "task.update", changes)
+    }
+    if (linked) await recordTaskAudit(tx, audited, "task.pr", [linked])
+    if (moved) await recordTaskAudit(tx, audited, "task.move", [moved])
     return { taskId: input.taskId, changed: true }
   })
 }
@@ -286,6 +318,16 @@ export async function reviewTask(input: {
         },
       },
     ])
+    await recordTaskAudit(
+      tx,
+      { ...scope, actor: input.actor },
+      input.action === "approve"
+        ? "task.approve"
+        : input.action === "return"
+          ? "task.return"
+          : "task.complete",
+      [statusChange(current.status, to)]
+    )
     return { taskId: input.taskId, from: current.status, to }
   })
 }
@@ -414,6 +456,11 @@ export async function claimTask(input: {
       })
     }
     await insertEvents(tx, { ...scope, actor }, events)
+    if (!renewed) {
+      await recordTaskAudit(tx, { ...scope, actor }, "task.claim", [
+        statusChange(claimed.prev_status, "doing"),
+      ])
+    }
     return {
       taskId: input.taskId,
       leaseExpiresAt: claimed.lease_expires_at,
@@ -566,6 +613,9 @@ export async function linkPr(input: {
       await insertEvents(tx, { ...scope, actor: input.actor }, [
         { kind: "pr_linked", data: { url } },
       ])
+      await recordTaskAudit(tx, { ...scope, actor: input.actor }, "task.pr", [
+        { field: "pr", from: current.prUrl, to: url },
+      ])
     }
     await tx
       .update(tasks)
@@ -627,6 +677,15 @@ export async function submitForReview(input: {
       data: { from: "doing", to: "review" },
     })
     await insertEvents(tx, { ...scope, actor: input.actor }, events)
+    const audited = { ...scope, actor: input.actor }
+    if (current.prUrl !== url) {
+      await recordTaskAudit(tx, audited, "task.pr", [
+        { field: "pr", from: current.prUrl, to: url },
+      ])
+    }
+    await recordTaskAudit(tx, audited, "task.submit", [
+      statusChange("doing", "review"),
+    ])
     return { taskId: input.taskId, prUrl: url }
   })
 }
@@ -657,6 +716,12 @@ export async function releaseTask(input: {
         data: { from: current.status, to: "todo" },
       },
     ])
+    await recordTaskAudit(
+      tx,
+      { ...scope, actor: input.actor },
+      "task.release",
+      [statusChange(current.status, "todo")]
+    )
     return { taskId: input.taskId }
   })
 }
@@ -693,6 +758,12 @@ export async function completeAsAgent(input: {
     await insertEvents(tx, { ...scope, actor: input.actor }, [
       { kind: "status", data: { from: "approved", to: "done" } },
     ])
+    await recordTaskAudit(
+      tx,
+      { ...scope, actor: input.actor },
+      "task.complete",
+      [statusChange("approved", "done")]
+    )
     return { taskId: input.taskId }
   })
 }

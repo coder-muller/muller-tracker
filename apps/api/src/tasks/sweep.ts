@@ -5,6 +5,7 @@ import { taskEvents, tasks } from "../db/schema"
 import { anyOf } from "../workspaces/db"
 import { eventRow, SYSTEM_ACTOR } from "./actor"
 import { announceTasksFromAgent } from "./announce"
+import { recordTaskAudit, statusChange } from "./audit"
 
 /** Any number all the processes of this app agree on: "the lease sweep". */
 export const SWEEP_LOCK_KEY = 7_246_001
@@ -86,6 +87,18 @@ export async function sweepExpiredLeases(): Promise<SweepResult> {
       )
     )
     for (const row of due) {
+      // Rare and one a minute at most: a statement each keeps the code plain.
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await recordTaskAudit(
+        tx,
+        {
+          organizationId: row.organizationId,
+          taskId: row.id,
+          actor: SYSTEM_ACTOR,
+        },
+        "task.expire",
+        [statusChange("doing", "todo")]
+      )
       released.set(row.organizationId, [
         ...(released.get(row.organizationId) ?? []),
         row.id,
@@ -95,7 +108,7 @@ export async function sweepExpiredLeases(): Promise<SweepResult> {
   })
 
   for (const [organizationId, ids] of released) {
-    announceTasksFromAgent(organizationId, ids, { counts: true })
+    announceTasksFromAgent(organizationId, ids, { counts: true, audit: true })
   }
   return { skipped, released }
 }

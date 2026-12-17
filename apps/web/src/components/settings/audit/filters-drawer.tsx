@@ -1,6 +1,6 @@
 import { useId, useState } from "react"
 import { IconAdjustmentsHorizontal, IconCheck } from "@tabler/icons-react"
-import { AUDIT_DOMAINS } from "api/audit-shared"
+import { AUDIT_DOMAINS, type AuditAgent } from "api/audit-shared"
 
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -98,6 +98,7 @@ function Group({
 export function FiltersDrawer({
   search,
   members,
+  agents,
   count,
   personFallback,
   onChange,
@@ -105,6 +106,7 @@ export function FiltersDrawer({
 }: {
   search: AuditSearch
   members: readonly WorkspaceMember[] | undefined
+  agents: readonly AuditAgent[] | undefined
   /** How many filters are set. */
   count: number
   personFallback: string
@@ -113,7 +115,7 @@ export function FiltersDrawer({
 }) {
   const [open, setOpen] = useState(false)
 
-  const people = personOptions(members ?? [])
+  const people = personOptions(members ?? [], agents ?? [])
   // A person who left is still in the log (and in a shared link): keep the
   // choice visible and checked.
   if (

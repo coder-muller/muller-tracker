@@ -13,17 +13,19 @@ export function announceTasks(
   c: Request,
   organizationId: string,
   taskIds: readonly string[],
-  options: { counts?: boolean } = {}
+  options: { counts?: boolean; audit?: boolean } = {}
 ) {
   void publishFromRequest(c, organizationId, ["tasks"], "workspace", taskIds)
   if (options.counts) void publishFromRequest(c, organizationId, ["projects"])
+  // Only writes that left an audit entry: a comment or a heartbeat did not.
+  if (options.audit) void publishFromRequest(c, organizationId, ["audit"])
 }
 
 /** The same, for writes with no browser request behind them (MCP, the sweep). */
 export function announceTasksFromAgent(
   organizationId: string,
   taskIds: readonly string[],
-  options: { counts?: boolean } = {}
+  options: { counts?: boolean; audit?: boolean } = {}
 ) {
   void publishChange({
     workspaceId: organizationId,
@@ -32,5 +34,8 @@ export function announceTasksFromAgent(
   })
   if (options.counts) {
     void publishChange({ workspaceId: organizationId, topics: ["projects"] })
+  }
+  if (options.audit) {
+    void publishChange({ workspaceId: organizationId, topics: ["audit"] })
   }
 }

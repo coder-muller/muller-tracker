@@ -1,5 +1,5 @@
 import { Fragment, type Ref } from "react"
-import { AUDIT_DOMAINS } from "api/audit-shared"
+import { AUDIT_DOMAINS, type AuditAgent } from "api/audit-shared"
 
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -112,18 +112,20 @@ function FilterSelect({
 export function AuditFilters({
   search,
   members,
+  agents,
   headingRef,
   onChange,
   onClear,
 }: {
   search: AuditSearch
   members: readonly WorkspaceMember[] | undefined
+  agents: readonly AuditAgent[] | undefined
   headingRef: Ref<HTMLHeadingElement>
   onChange: (patch: AuditSearch) => void
   onClear: () => void
 }) {
   const count = countFilters(search)
-  const person = personOptions(members ?? [])
+  const person = personOptions(members ?? [], agents ?? [])
   const personFallback = members === undefined ? "Pessoa" : "Outra pessoa"
   const risk = riskOptions()
 
@@ -181,7 +183,8 @@ export function AuditFilters({
           className="w-48"
           onChange={(next) =>
             onChange({
-              actor: members?.find((item) => item.userId === next)?.userId,
+              actor: person.find((item) => item.value === next && next !== ANY)
+                ?.value,
             })
           }
         />
@@ -190,6 +193,7 @@ export function AuditFilters({
       <FiltersDrawer
         search={search}
         members={members}
+        agents={agents}
         count={count}
         personFallback={personFallback}
         onChange={onChange}

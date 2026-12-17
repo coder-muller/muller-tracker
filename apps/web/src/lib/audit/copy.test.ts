@@ -74,6 +74,63 @@ describe("describeAudit", () => {
     }
   })
 
+  test("a task action reads for a person and for an agent", () => {
+    const target = { id: "t1", label: "TRA-3 Corrigir o login" }
+    expect(
+      sentenceText(
+        describeAudit(entry({ action: "task.create", target }), "u1")
+      )
+    ).toBe("Você criou a tarefa TRA-3 Corrigir o login")
+    const claude = {
+      id: null,
+      name: "Claude",
+      image: null,
+      agent: { keyId: "k1", avatar: null },
+    }
+    expect(
+      sentenceText(
+        describeAudit(
+          entry({ action: "task.submit", actor: claude, target }),
+          "u1"
+        )
+      )
+    ).toBe("Claude enviou para revisão a tarefa TRA-3 Corrigir o login")
+  })
+
+  test("a task's changes read in pt-BR, with the code as a fact", () => {
+    const details = {
+      note: "TRA-3",
+      changes: [
+        { field: "status", from: "review", to: "approved" },
+        { field: "priority", from: "none", to: "high" },
+        {
+          field: "pr",
+          from: null,
+          to: "https://github.com/a/b/pull/12",
+        },
+        { field: "description" },
+      ],
+    } as const
+    expect(describeChanges({ changes: [...details.changes] })).toEqual([
+      { kind: "swap", label: "Status", from: "Para revisar", to: "Aprovado" },
+      {
+        kind: "swap",
+        label: "Prioridade",
+        from: "Sem prioridade",
+        to: "Alta",
+      },
+      { kind: "swap", label: "PR", from: "Nenhum", to: "#12" },
+      { kind: "note", label: "Descrição", text: "Alterada" },
+    ])
+    expect(
+      describeFacts({
+        action: "task.update",
+        target: null,
+        details: { note: "TRA-3" },
+      })
+    ).toEqual([{ label: "Código", value: "TRA-3" }])
+  })
+
   test("an unknown action still reads", () => {
     const sentence = describeAudit(entry({ action: "robot.explode" }), null)
     expect(sentenceText(sentence)).toBe(

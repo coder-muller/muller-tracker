@@ -8,6 +8,7 @@ import { releaseImage, type ImageStore } from "../images/service"
 import { IMAGE_PATH_PREFIX } from "../images/shared"
 import { eventRow, type Actor } from "./actor"
 import type { Executor } from "../workspaces/db"
+import { recordTaskAudit } from "./audit"
 import { newId } from "./ids"
 import { notFound, signTaskImages } from "./queries"
 import { TASK_IMAGES_MAX, type TaskImage } from "./shared"
@@ -127,6 +128,10 @@ export function taskImageStore(
             })
           )
         }
+        // The creation's own prints are already in "criou a tarefa".
+        if (!folded) {
+          await recordTaskAudit(tx, scope, "task.image_add", [])
+        }
         const [signed] = await signTaskImages([
           { id, key, width: meta.width, height: meta.height },
         ])
@@ -168,6 +173,7 @@ export async function removeTaskImage(scope: Scope & { imageId: string }) {
     await tx
       .insert(taskEvents)
       .values(eventRow(scope, { kind: "image_removed" }))
+    await recordTaskAudit(tx, scope, "task.image_remove", [])
     return row.key
   })
   await releaseImage(
