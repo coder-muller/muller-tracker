@@ -135,9 +135,9 @@ export function UserMenu() {
         </DropdownMenuGroup>
         <DropdownMenuSeparator className="-mx-1.5" />
         <DropdownMenuGroup>
-          <DropdownMenuItem className={ITEM} render={<Link to="/settings/account" />}>
+          <DropdownMenuItem className={ITEM} render={<Link to="/account" />}>
             <IconUser aria-hidden />
-            Conta
+            Sua conta
           </DropdownMenuItem>
           <DropdownMenuItem
             className={ITEM}
