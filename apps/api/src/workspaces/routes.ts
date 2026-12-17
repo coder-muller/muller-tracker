@@ -1,0 +1,205 @@
+import { eq } from "drizzle-orm"
+import { Hono } from "hono"
+import { z } from "zod"
+
+import { proofOf, withProof } from "../account/passkey-confirmation"
+import { consumeConfirmation } from "../account/passkey-store"
+import { actorOf, recordAudit, snapshotDelta } from "../audit/record"
+import { auditRoutes } from "../audit/routes"
+import { getDb } from "../db"
+import { workspaces } from "../db/schema"
+import { ApiError } from "../http/errors"
+import { deleteOwnedImages } from "../images/cleanup"
+import { requireSession } from "../http/session"
+import { jsonBody } from "../http/validate"
+import { requireOwner, requireWorkspace, type WorkspaceEnv } from "./context"
+import { findOldestWorkspaceId, ownerLabelOf } from "./db"
+import { logoRoutes } from "./logo-routes"
+import { invitationsRoutes } from "./invitations-routes"
+import { membersRoutes } from "./members-routes"
+import {
+  deleteWorkspaceAsOwner,
+  leaveWorkspace,
+  transferOwnership,
+} from "./ownership"
+import { findWorkspaceMember } from "./queries"
+import { OWNER_LABEL_MAX, OWNER_LABEL_MIN, OWNER_ROLE_LABEL } from "./shared"
+import { requireSameWorkspace } from "./workspace-header"
+
+const ownerLabelBody = z.object({
+  label: z.string().trim().min(OWNER_LABEL_MIN).max(OWNER_LABEL_MAX),
+})
+
+const deleteBody = withProof({
+  confirmName: z.string().max(200),
+})
+
+const transferBody = withProof({
+  memberId: z.string().min(1).max(100),
+  after: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("full") }),
+    z.object({ type: z.literal("leave") }),
+  ]),
+})
+
+async function loadWorkspace(organizationId: string) {
+  const [workspace] = await getDb()
+    .select({
+      id: workspaces.id,
+      name: workspaces.name,
+      slug: workspaces.slug,
+      logo: workspaces.logo,
+      ownerRoleLabel: workspaces.ownerRoleLabel,
+      createdAt: workspaces.createdAt,
+    })
+    .from(workspaces)
+    .where(eq(workspaces.id, organizationId))
+    .limit(1)
+  if (!workspace)
+    throw new ApiError(400, "NO_ACTIVE_WORKSPACE", "No active workspace")
+  return workspace
+}
+
+/** Everything under /api/workspaces: a session and an active workspace are required. */
+export const workspacesRoutes = new Hono<WorkspaceEnv>()
+  .use(requireSession)
+  .use(requireSameWorkspace)
+  .use(requireWorkspace)
+
+  .get("/current", async (c) => {
+    const workspace = c.var.workspace
+    const { ownerRoleLabel, ...current } = await loadWorkspace(
+      workspace.organizationId
+    )
+
+    return c.json({
+      // What the workspace calls its owner ("Dono" until it renames it).
+      workspace: { ...current, ownerLabel: ownerLabelOf(ownerRoleLabel) },
+      me: {
+        memberId: workspace.memberId,
+        isOwner: workspace.isOwner,
+        permissions: workspace.permissions,
+      },
+    })
+  })
+
+  // Only the owner names the owner's position; nobody else holds it.
+  .patch("/owner-label", jsonBody(ownerLabelBody), async (c) => {
+    const workspace = c.var.workspace
+    requireOwner(workspace)
+
+    const { label } = c.req.valid("json")
+    const db = getDb()
+    const current = await loadWorkspace(workspace.organizationId)
+    const before = ownerLabelOf(current.ownerRoleLabel)
+    // The default name is stored as null, so it keeps following the default.
+    const stored = label === OWNER_ROLE_LABEL ? null : label
+    await db.transaction(async (tx) => {
+      await tx
+        .update(workspaces)
+        .set({ ownerRoleLabel: stored })
+        .where(eq(workspaces.id, workspace.organizationId))
+      if (label !== before) {
+        await recordAudit(tx, {
+          organizationId: workspace.organizationId,
+          actor: actorOf(c),
+          action: "workspace.update",
+          target: { id: current.id, label: current.name },
+          details: { changes: [{ field: "label", from: before, to: label }] },
+          snapshot: snapshotDelta(
+            { ownerLabel: before },
+            { ownerLabel: label }
+          ),
+        })
+      }
+    })
+
+    return c.json({ ownerLabel: label })
+  })
+
+  .delete("/current", jsonBody(deleteBody), async (c) => {
+    const workspace = c.var.workspace
+    requireOwner(workspace)
+
+    const { confirmName, ...proofFields } = c.req.valid("json")
+    const current = await loadWorkspace(workspace.organizationId)
+    // Typing the name is checked before the code is spent.
+    if (confirmName.trim() !== current.name) {
+      throw new ApiError(400, "NAME_MISMATCH", "The name does not match")
+    }
+
+    await consumeConfirmation({
+      userId: c.var.user.id,
+      action: "delete-workspace",
+      proof: proofOf(proofFields),
+    })
+
+    const db = getDb()
+    await db.transaction((tx) =>
+      deleteWorkspaceAsOwner(tx, workspace.organizationId, c.var.user.id)
+    )
+
+    await deleteOwnedImages({ workspaceIds: [workspace.organizationId] })
+
+    return c.json({
+      nextWorkspaceId: await findOldestWorkspaceId(db, c.var.user.id),
+    })
+  })
+
+  // Replaces better-auth's /organization/leave (disabled), which would leave
+  // the session pointing at a workspace the person no longer belongs to.
+  .post("/leave", async (c) => {
+    const workspace = c.var.workspace
+    const nextWorkspaceId = await getDb().transaction((tx) =>
+      leaveWorkspace(tx, workspace.organizationId, actorOf(c))
+    )
+    return c.json({ nextWorkspaceId })
+  })
+
+  .post("/transfer-ownership", jsonBody(transferBody), async (c) => {
+    const workspace = c.var.workspace
+    requireOwner(workspace)
+
+    const { memberId, after, ...proofFields } = c.req.valid("json")
+
+    // Cheap checks first, so a typo does not burn the code.
+    const target = await findWorkspaceMember(workspace.organizationId, memberId)
+    if (!target) throw new ApiError(404, "NOT_FOUND", "Member not found")
+    if (target.id === workspace.memberId) {
+      throw new ApiError(
+        400,
+        "CANNOT_TRANSFER_TO_SELF",
+        "Pick another member to receive the workspace"
+      )
+    }
+
+    await consumeConfirmation({
+      userId: c.var.user.id,
+      action: "transfer-ownership",
+      proof: proofOf(proofFields),
+    })
+
+    const db = getDb()
+    await db.transaction((tx) =>
+      transferOwnership(tx, {
+        organizationId: workspace.organizationId,
+        currentUserId: c.var.user.id,
+        actor: actorOf(c),
+        targetMemberId: target.id,
+        after,
+      })
+    )
+
+    const left = after.type === "leave"
+    return c.json({
+      left,
+      nextWorkspaceId: left
+        ? await findOldestWorkspaceId(db, c.var.user.id)
+        : null,
+    })
+  })
+
+  .route("/members", membersRoutes)
+  .route("/invitations", invitationsRoutes)
+  .route("/logo", logoRoutes)
+  .route("/audit", auditRoutes)
