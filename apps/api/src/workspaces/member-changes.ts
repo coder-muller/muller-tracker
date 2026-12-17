@@ -7,7 +7,7 @@ import {
   snapshotOf,
 } from "../audit/record"
 import type { AuditChange } from "../audit/shared"
-import { members, users } from "../db/schema"
+import { memberProjects, members, projects, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import {
   requirePermission,
@@ -23,7 +23,13 @@ import {
 } from "./member-access"
 import { accessSnapshot } from "./member-audit"
 import { hasOwnerRole } from "./permissions"
-import { diffPermissions, presetOf, type MemberAccess } from "./shared"
+import {
+  ALL_PERMISSIONS,
+  canGrant,
+  diffPermissions,
+  presetOf,
+  type MemberAccess,
+} from "./shared"
 
 export type AuditActor = ReturnType<typeof actorOf>
 
@@ -141,6 +147,130 @@ export async function changeMemberAccess(
     action: "member.access",
     target: { id: target.userId, label: targetName },
     details: { changes, accessPreset: presetOf(planned) },
+    snapshot: delta,
+  })
+  return { access: planned, changed: true, targetUserId: target.userId }
+}
+
+/** What a member sees: every project, or only these (by id). */
+export type ProjectAccess = { allProjects: boolean; projectIds: string[] }
+
+/** The stored project access of a member (no row: every project). */
+export async function loadProjectAccess(
+  executor: Executor,
+  memberId: string
+): Promise<ProjectAccess> {
+  const [row] = await executor
+    .select({ projectIds: memberProjects.projectIds })
+    .from(memberProjects)
+    .where(eq(memberProjects.memberId, memberId))
+    .limit(1)
+  return row
+    ? { allProjects: false, projectIds: row.projectIds }
+    : { allProjects: true, projectIds: [] }
+}
+
+/**
+ * Changes which projects a member sees. Same locks and checks as
+ * `changeMemberAccess`. Owners and members with every permission always see
+ * every project, so there is nothing to choose for them. Only someone who
+ * sees every project may do it, so nobody grants (or silently drops) projects
+ * they cannot see themselves.
+ */
+export async function changeMemberProjects(
+  tx: Executor,
+  workspace: WorkspaceContext,
+  actor: AuditActor,
+  targetMemberId: string,
+  next: ProjectAccess
+) {
+  const { caller, target, targetName } = await lockCallerAndTarget(
+    tx,
+    workspace,
+    targetMemberId
+  )
+  const [fresh, targetAccess, before, workspaceProjects] = await Promise.all([
+    resolveMemberContext(tx, workspace.organizationId, caller),
+    loadOneMemberAccess(tx, workspace.organizationId, targetMemberId),
+    loadProjectAccess(tx, targetMemberId),
+    tx
+      .select({ id: projects.id, key: projects.key })
+      .from(projects)
+      .where(eq(projects.organizationId, workspace.organizationId)),
+  ])
+  requirePermission(fresh, { member: ["update"] })
+  if (fresh.projectScope !== null) {
+    throw new ApiError(
+      403,
+      "FORBIDDEN",
+      "Only someone who sees every project can change project access"
+    )
+  }
+  if (target.id === workspace.memberId) {
+    throw new ApiError(
+      400,
+      "CANNOT_EDIT_SELF",
+      "You cannot change your own access"
+    )
+  }
+  if (
+    hasOwnerRole(target.role) ||
+    canGrant(targetAccess.permissions, ALL_PERMISSIONS)
+  ) {
+    throw new ApiError(
+      400,
+      "MEMBER_SEES_ALL_PROJECTS",
+      "Owners and members with full access always see every project"
+    )
+  }
+
+  const keyOf = new Map(workspaceProjects.map((row) => [row.id, row.key]))
+  const wanted = [...new Set(next.projectIds)]
+  if (!next.allProjects && wanted.some((id) => !keyOf.has(id))) {
+    throw new ApiError(404, "NOT_FOUND", "Project not found")
+  }
+  const planned: ProjectAccess = next.allProjects
+    ? { allProjects: true, projectIds: [] }
+    : { allProjects: false, projectIds: wanted }
+
+  const view = (access: ProjectAccess) => ({
+    allProjects: access.allProjects,
+    projects: access.projectIds
+      .map((id) => keyOf.get(id) ?? id)
+      .toSorted((a, b) => a.localeCompare(b)),
+  })
+  const delta = snapshotDelta(view(before), view(planned))
+  if (!delta) {
+    return { access: planned, changed: false, targetUserId: target.userId }
+  }
+
+  if (planned.allProjects) {
+    await tx
+      .delete(memberProjects)
+      .where(eq(memberProjects.memberId, target.id))
+  } else {
+    await tx
+      .insert(memberProjects)
+      .values({
+        memberId: target.id,
+        organizationId: workspace.organizationId,
+        projectIds: planned.projectIds,
+      })
+      .onConflictDoUpdate({
+        target: memberProjects.memberId,
+        set: { projectIds: planned.projectIds, updatedAt: new Date() },
+      })
+  }
+  await recordAudit(tx, {
+    organizationId: workspace.organizationId,
+    actor,
+    action: "member.projects",
+    target: { id: target.userId, label: targetName },
+    details: {
+      note: planned.allProjects
+        ? "Todos os projetos"
+        : `${planned.projectIds.length} de ${keyOf.size} projetos`,
+    },
     snapshot: delta,
   })
   return { access: planned, changed: true, targetUserId: target.userId }

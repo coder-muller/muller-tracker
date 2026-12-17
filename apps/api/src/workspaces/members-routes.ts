@@ -7,6 +7,7 @@ import { getDb } from "../db"
 import {
   invitations,
   memberAccess,
+  memberProjects,
   members,
   users,
   workspaces,
@@ -20,7 +21,11 @@ import {
 import { requirePermission, type WorkspaceEnv } from "./context"
 import { ownerLabelOf } from "./db"
 import { accessFromRow, BASIC_ACCESS } from "./member-access"
-import { changeMemberAccess, removeMember } from "./member-changes"
+import {
+  changeMemberAccess,
+  changeMemberProjects,
+  removeMember,
+} from "./member-changes"
 import { canSeeMemberEmails, visibleEmail } from "./member-emails"
 import { hasOwnerRole } from "./permissions"
 import {
@@ -44,6 +49,11 @@ const accessBody = z.object({
   permissions: permissionsField,
 })
 
+const projectsBody = z.strictObject({
+  allProjects: z.boolean(),
+  projectIds: z.array(z.string().min(1).max(64)).max(500),
+})
+
 /** One row of the member list, with the stored access when it was asked for. */
 type MemberListRow = {
   id: string
@@ -55,6 +65,8 @@ type MemberListRow = {
   image: string | null
   ownerLabel: string
   stored: MemberAccess | undefined
+  /** The projects they are limited to; null when they see every project. */
+  projectIds: string[] | null
 }
 
 /**
@@ -87,9 +99,11 @@ async function loadMemberList(
     .select({
       ...columns,
       permissions: memberAccess.permissions,
+      projectIds: memberProjects.projectIds,
     })
     .from(members)
     .innerJoin(users, eq(users.id, members.userId))
+    .leftJoin(memberProjects, eq(memberProjects.memberId, members.id))
     .leftJoin(
       memberAccess,
       and(
@@ -113,6 +127,7 @@ async function loadMemberList(
       row.permissions !== null
         ? accessFromRow({ permissions: row.permissions })
         : undefined,
+    projectIds: row.projectIds,
   }))
 }
 
@@ -171,6 +186,14 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
         isMe: member.id === memberId,
         createdAt: member.createdAt,
         access: accessOf(member),
+        // Only whoever reads everyone's access reads which projects they see.
+        projects:
+          readsAll && !hasOwnerRole(member.role)
+            ? {
+                allProjects: member.projectIds === null,
+                projectIds: member.projectIds ?? [],
+              }
+            : null,
       })),
       invitations: invitationRows.map((invitation) => ({
         id: invitation.id,
@@ -209,8 +232,48 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
       void publishFromRequest(c, workspace.organizationId, ["workspace"], {
         userId: saved.targetUserId,
       })
+      // Full access lifts the project limit and losing it brings it back:
+      // their streams reconnect and read the projects they now see.
+      void publishRevoke({
+        workspaceId: workspace.organizationId,
+        userId: saved.targetUserId,
+      })
     }
     return c.json({ access: saved.access })
+  })
+
+  // Which projects a member sees: every one, or only the ones listed.
+  .put("/:memberId/projects", jsonBody(projectsBody), async (c) => {
+    const workspace = c.var.workspace
+    requirePermission(workspace, { member: ["update"] })
+
+    const memberId = c.req.param("memberId")
+    const saved = await getDb().transaction((tx) =>
+      changeMemberProjects(
+        tx,
+        workspace,
+        actorOf(c),
+        memberId,
+        c.req.valid("json")
+      )
+    )
+
+    if (saved.changed) {
+      void publishFromRequest(
+        c,
+        workspace.organizationId,
+        ["members", "audit"],
+        "workspace",
+        [memberId]
+      )
+      // Their open streams end and reconnect with the new limit: the rail and
+      // the page they are on refetch and lose what they no longer see.
+      void publishRevoke({
+        workspaceId: workspace.organizationId,
+        userId: saved.targetUserId,
+      })
+    }
+    return c.json({ projects: saved.access })
   })
 
   .delete("/:memberId", async (c) => {
