@@ -14,6 +14,7 @@ import { getDb } from "../db"
 import { invitations, members, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
+import { publishToAddresses } from "../realtime/announce"
 import { publishFromRequest } from "../realtime/publish"
 import { lockBucket, recordSends, refundSends, sendTimes } from "../send-events"
 import { withInvitationPreset } from "../auth/invitation-preset"
@@ -295,8 +296,16 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
       }
     }
 
-    if (results.some((result) => result.status === "invited")) {
+    // The pending list for the workspace, and the inbox of each invitee who
+    // already has an account.
+    const invited = results.filter((result) => result.status === "invited")
+    if (invited.length > 0) {
       void publishFromRequest(c, workspace.organizationId, ["invitations"])
+      void publishToAddresses(
+        c,
+        invited.map((result) => result.email),
+        ["invitations"]
+      )
     }
     return c.json({ results })
   })
@@ -376,7 +385,9 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
         { expiresAt: renewed.expiresAt }
       ),
     })
+    // The new deadline, in the workspace's list and in the invitee's inbox.
     void publishFromRequest(c, workspace.organizationId, ["invitations"])
+    void publishToAddresses(c, [invitation.email], ["invitations"])
     return c.json({ invitationId: renewed.id, expiresAt: renewed.expiresAt })
   })
 
@@ -410,6 +421,7 @@ export const invitationsRoutes = new Hono<WorkspaceEnv>()
     })
 
     void publishFromRequest(c, workspace.organizationId, ["invitations"])
+    void publishToAddresses(c, [invitation.email], ["invitations"])
     return c.json({ ok: true })
   })
 

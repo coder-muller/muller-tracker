@@ -10,7 +10,6 @@ import {
 } from "@/components/shell/lazy-passkey-nudge"
 import { preloadAuthClient } from "@/lib/auth/lazy-client"
 import { whenIdle } from "@/lib/idle"
-import { RealtimeProvider } from "@/lib/realtime/realtime-provider"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
 import { useWorkspaceRecovery } from "@/lib/workspaces/use-workspace-recovery"
 
@@ -30,21 +29,19 @@ export function AppShell() {
   useEffect(() => whenIdle(preloadPasskeyNudge, 1000), [])
 
   return (
-    <RealtimeProvider workspaceId={workspaceId}>
-      <TooltipProvider delay={500}>
-        <div className="flex min-h-svh flex-col bg-background">
-          <AppHeader />
-          <main
-            key={workspaceId ?? "none"}
-            className="flex min-w-0 flex-1 animate-quiet-fade flex-col"
-          >
-            <Outlet />
-          </main>
-          <Suspense fallback={null}>
-            <LazyPasskeyNudge />
-          </Suspense>
-        </div>
-      </TooltipProvider>
-    </RealtimeProvider>
+    <TooltipProvider delay={500}>
+      <div className="flex min-h-svh flex-col bg-background">
+        <AppHeader />
+        <main
+          key={workspaceId ?? "none"}
+          className="flex min-w-0 flex-1 animate-quiet-fade flex-col"
+        >
+          <Outlet />
+        </main>
+        <Suspense fallback={null}>
+          <LazyPasskeyNudge />
+        </Suspense>
+      </div>
+    </TooltipProvider>
   )
 }

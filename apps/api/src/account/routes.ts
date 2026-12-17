@@ -10,7 +10,17 @@ import { ApiError } from "../http/errors"
 import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody } from "../http/validate"
-import { publishChange, publishRevoke } from "../realtime/publish"
+import {
+  memberUserIds,
+  pendingInviteeIds,
+  workspaceIdsOf,
+} from "../realtime/audience"
+import {
+  publishChange,
+  publishRevoke,
+  publishRevokeUser,
+  publishUserChange,
+} from "../realtime/publish"
 import { loadMembershipsAccess } from "../workspaces/member-access"
 import { deleteWorkspace, transferOwnership } from "../workspaces/ownership"
 import { ACCESS_PRESETS, presetOf } from "../workspaces/shared"
@@ -229,13 +239,21 @@ export const accountRoutes = new Hono<SessionEnv>()
       proof: proofOf(proofFields),
     })
 
-    // Read before the rows go: whose streams and lists this account touches.
-    const belonged = (
-      await db
-        .select({ organizationId: members.organizationId })
-        .from(members)
-        .where(eq(members.userId, userId))
-    ).map((row) => row.organizationId)
+    // Who hears of it, read before the rows are gone: the workspaces I was
+    // in, the people of the ones that are deleted, and every inbox that had
+    // one of their invitations (or one of mine, which go with the account).
+    const deleted = plan.flatMap((item) =>
+      item.action === "delete" ? [item.workspaceId] : []
+    )
+    const [joined, deletedPeople, deletedInvitees, sentInvitees] =
+      await Promise.all([
+        workspaceIdsOf(userId),
+        Promise.all(deleted.map((id) => memberUserIds(id))),
+        Promise.all(
+          deleted.map((id) => pendingInviteeIds({ workspaceId: id }))
+        ),
+        pendingInviteeIds({ inviterId: userId }),
+      ])
 
     await db.transaction(async (tx) => {
       // Re-read under lock: a transfer to this user while the request ran
@@ -307,32 +325,31 @@ export const accountRoutes = new Hono<SessionEnv>()
       ),
     })
 
-    // The deleted workspaces vanish for everyone in them; the others lose a
-    // member (and a transferred one gains its new owner). The account's own
-    // open streams end with it.
-    const deleted = new Set(
-      plan.flatMap((item) =>
-        item.action === "delete" ? [item.workspaceId] : []
-      )
-    )
-    const newOwners = new Map(
-      plan.flatMap((item) => {
-        if (item.action !== "transfer") return []
-        const target = targets.find((row) => row.id === item.memberId)
-        return target ? [[item.workspaceId, target.userId] as const] : []
+    // The deleted workspaces end for everyone in them. The ones that stay
+    // lose a member (and the invitations this person sent); whoever received
+    // a workspace sees it among the ones they own.
+    for (const workspaceId of deleted) void publishRevoke({ workspaceId })
+    for (const workspaceId of joined) {
+      if (deleted.includes(workspaceId)) continue
+      void publishChange({
+        workspaceId,
+        topics: ["members", "invitations"],
       })
-    )
-    for (const workspaceId of belonged) {
-      void publishRevoke({ workspaceId, userId })
-      if (deleted.has(workspaceId)) {
-        void publishRevoke({ workspaceId })
-        continue
-      }
-      void publishChange({ workspaceId, topics: ["members"] })
-      const heir = newOwners.get(workspaceId)
-      if (heir)
-        void publishChange({ workspaceId, topics: ["me"], userId: heir })
     }
+    void publishUserChange({
+      userIds: deletedPeople.flat(),
+      topics: ["workspaces", "session"],
+    })
+    void publishUserChange({
+      userIds: targets.map((row) => row.userId),
+      topics: ["workspaces"],
+    })
+    void publishUserChange({
+      userIds: [...deletedInvitees.flat(), ...sentInvitees],
+      topics: ["invitations"],
+    })
+    // This person's own tabs and devices: the account is gone.
+    void publishRevokeUser({ userId })
 
     // The session row is gone; this only clears the cookie in the browser.
     const signedOut = await auth.api

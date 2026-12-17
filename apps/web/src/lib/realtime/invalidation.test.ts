@@ -2,60 +2,122 @@ import { describe, expect, test } from "bun:test"
 
 import {
   allKeys,
-  keysForTopics,
+  keysForUserTopics,
+  keysForWorkspaceTopics,
+  needsSessionRefresh,
   parseChange,
   reconnectDelay,
 } from "@/lib/realtime/invalidation"
 
-describe("keysForTopics", () => {
+describe("keysForWorkspaceTopics", () => {
   test("maps each topic to its query prefixes, the audit log always among them", () => {
-    expect(keysForTopics("w1", ["workspace"])).toEqual([
+    expect(keysForWorkspaceTopics("w1", ["workspace"])).toEqual([
       ["workspace", "w1", "current"],
       ["workspace", "w1", "audit"],
-      ["workspaces", "mine"],
     ])
-    expect(keysForTopics("w1", ["members"])).toEqual([
+    expect(keysForWorkspaceTopics("w1", ["members"])).toEqual([
       ["workspace", "w1", "members"],
+      ["workspace", "w1", "current"],
       ["workspace", "w1", "audit"],
     ])
     // The pending invitations are part of the members query.
-    expect(keysForTopics("w1", ["invitations"])).toEqual(
-      keysForTopics("w1", ["members"])
-    )
-    expect(keysForTopics("w1", ["me"])).toEqual([
-      ["workspace", "w1", "current"],
+    expect(keysForWorkspaceTopics("w1", ["invitations"])).toEqual([
       ["workspace", "w1", "members"],
       ["workspace", "w1", "audit"],
-      ["workspaces", "mine"],
     ])
   })
 
   test("several topics add their keys in order", () => {
-    expect(keysForTopics("w1", ["members", "invitations"])).toHaveLength(4)
+    expect(
+      keysForWorkspaceTopics("w1", ["members", "invitations"])
+    ).toHaveLength(5)
+  })
+})
+
+describe("keysForUserTopics", () => {
+  test("names exact queries, never a whole scope", () => {
+    expect(keysForUserTopics(["workspaces"])).toEqual([
+      ["workspaces", "mine"],
+      ["account", "owned-workspaces"],
+    ])
+    expect(keysForUserTopics(["invitations"])).toEqual([
+      ["invitations", "mine"],
+    ])
+    expect(keysForUserTopics(["security"])).toEqual([
+      ["account", "sessions"],
+      ["account", "passkeys"],
+    ])
+    // `session` only re-reads the router context: no query of its own.
+    expect(keysForUserTopics(["session"])).toEqual([])
   })
 
-  test("a full resync covers the whole workspace scope", () => {
+  test("a new name or address refreshes the members of the workspace on screen", () => {
+    expect(keysForUserTopics(["account"], "w1")).toEqual([
+      ["workspace", "w1", "members"],
+      ["account", "owned-workspaces"],
+    ])
+    expect(keysForUserTopics(["account"])).toEqual([
+      ["account", "owned-workspaces"],
+    ])
+  })
+
+  test("session and account re-read the session", () => {
+    expect(needsSessionRefresh(["session"])).toBe(true)
+    expect(needsSessionRefresh(["account"])).toBe(true)
+    expect(needsSessionRefresh(["workspaces", "invitations"])).toBe(false)
+  })
+})
+
+describe("allKeys", () => {
+  test("a full resync covers the workspace on screen and my lists", () => {
     expect(allKeys("w1")).toEqual([
-      ["workspace", "w1"],
+      ["workspace", "w1", "current"],
+      ["workspace", "w1", "members"],
+      ["workspace", "w1", "audit"],
       ["workspaces", "mine"],
+      ["invitations", "mine"],
+      ["account", "owned-workspaces"],
+      ["account", "sessions"],
+      ["account", "passkeys"],
+    ])
+  })
+
+  test("without a workspace only my lists", () => {
+    expect(allKeys(null)).toEqual([
+      ["workspaces", "mine"],
+      ["invitations", "mine"],
+      ["account", "owned-workspaces"],
+      ["account", "sessions"],
+      ["account", "passkeys"],
     ])
   })
 })
 
 describe("parseChange", () => {
-  test("keeps known topics and the origin", () => {
+  test("keeps the room, the known topics and the origin", () => {
     expect(
-      parseChange('{"topics":["members","nope"],"at":1,"origin":"abc"}')
-    ).toEqual({ topics: ["members"], origin: "abc" })
-    expect(parseChange('{"topics":["workspace"],"origin":null}')).toEqual({
-      topics: ["workspace"],
-      origin: null,
-    })
+      parseChange(
+        '{"room":"workspace","topics":["members","nope"],"at":1,"origin":"abc"}'
+      )
+    ).toEqual({ room: "workspace", topics: ["members"], origin: "abc" })
+    expect(
+      parseChange('{"room":"user","topics":["workspaces"],"origin":null}')
+    ).toEqual({ room: "user", topics: ["workspaces"], origin: null })
+  })
+
+  test("a topic of the other room is dropped", () => {
+    expect(
+      parseChange('{"room":"user","topics":["members","account"]}')
+    ).toEqual({ room: "user", topics: ["account"], origin: null })
+    expect(
+      parseChange('{"room":"workspace","topics":["account"]}').topics
+    ).toEqual([])
   })
 
   test("survives garbage", () => {
-    expect(parseChange("nope")).toEqual({ topics: [], origin: null })
-    expect(parseChange("null")).toEqual({ topics: [], origin: null })
+    expect(parseChange("nope").topics).toEqual([])
+    expect(parseChange("null").topics).toEqual([])
+    expect(parseChange('{"topics":["members"]}').topics).toEqual([])
   })
 })
 

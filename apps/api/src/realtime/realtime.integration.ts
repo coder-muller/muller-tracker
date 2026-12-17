@@ -14,7 +14,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { z } from "zod"
 
-import { publishRevoke } from "./publish"
+import { publishRevoke, publishRevokeUser } from "./publish"
 import {
   call,
   cleanupFixtures,
@@ -58,14 +58,16 @@ afterAll(async () => {
   expect(leftovers).toBe(0)
 }, 30_000)
 
-const streamUrl = (api: ApiProcess, workspaceId: string) =>
-  `${api.base}/api/workspaces/realtime?workspace=${encodeURIComponent(workspaceId)}`
+const streamUrl = (api: ApiProcess, workspaceId?: string) =>
+  workspaceId
+    ? `${api.base}/api/realtime?workspace=${encodeURIComponent(workspaceId)}`
+    : `${api.base}/api/realtime`
 
-/** Opens a stream on `api` for `workspaceId` as `actor`. */
+/** Opens a stream on `api` for `workspaceId` (only the user room without). */
 async function stream(
   api: ApiProcess,
   actor: { cookie: string },
-  workspaceId: string
+  workspaceId?: string
 ) {
   const connection = await connectSse(streamUrl(api, workspaceId), actor.cookie)
   connections.push(connection)
@@ -75,7 +77,22 @@ async function stream(
 }
 
 const changeData = z.strictObject({
-  topics: z.array(z.enum(["workspace", "members", "invitations", "me"])).min(1),
+  room: z.enum(["workspace", "user"]),
+  topics: z
+    .array(
+      z.enum([
+        // The workspace room
+        "workspace",
+        "members",
+        "invitations",
+        // The user room
+        "workspaces",
+        "session",
+        "account",
+        "security",
+      ])
+    )
+    .min(1),
   at: z.number(),
   origin: z.string().nullable(),
 })
@@ -89,14 +106,27 @@ function change(frame: SseFrame) {
 const changeFrom = (origin: string, topic: string) => (frame: SseFrame) =>
   frame.event === "change" &&
   changeData.safeParse(frame.data).data?.origin === origin &&
-  changeData.safeParse(frame.data).data?.topics.some((t) => t === topic) ===
-    true
+  changeOn(topic)(frame)
 
-/** Any change frame announcing `topic`, whoever made it. */
-const changeOn = (topic: string) => (frame: SseFrame) =>
-  frame.event === "change" &&
-  changeData.safeParse(frame.data).data?.topics.some((t) => t === topic) ===
-    true
+/** Any workspace-room frame announcing `topic`, whoever made it. */
+const changeOn = (topic: string) => (frame: SseFrame) => {
+  const data = frame.event === "change" && changeData.safeParse(frame.data).data
+  return (
+    data !== false &&
+    data?.room === "workspace" &&
+    data.topics.some((t) => t === topic)
+  )
+}
+
+/** Any user-room frame announcing `topic`. */
+const userOn = (topic: string) => (frame: SseFrame) => {
+  const data = frame.event === "change" && changeData.safeParse(frame.data).data
+  return (
+    data !== false &&
+    data?.room === "user" &&
+    data.topics.some((t) => t === topic)
+  )
+}
 
 /** Renames what the owner calls their position: a workspace change. */
 async function renameOwnerLabel(
@@ -127,18 +157,19 @@ const authOrigin = () => ({
 const NO_PERMISSIONS = { permissions: {} }
 
 // 1 ----------------------------------------------------------------------
-test("auth: 401 without cookie, 409 on a workspace mismatch, 400 without one, 200 event-stream with ready", async () => {
+test("auth: 401 without cookie, 409 on a workspace mismatch, 200 event-stream with ready (the user room alone without a workspace)", async () => {
   const anonymous = await connectSse(streamUrl(a, fx.w1))
   expect(anonymous.status).toBe(401)
 
   const mismatch = await connectSse(streamUrl(a, fx.w2), fx.owner.cookie)
   expect(mismatch.status).toBe(409)
 
-  const missing = await connectSse(
-    `${a.base}/api/workspaces/realtime`,
-    fx.owner.cookie
-  )
-  expect(missing.status).toBe(400)
+  // Without a workspace it is the person's own user room alone.
+  const bare = await connectSse(streamUrl(a), fx.owner.cookie)
+  connections.push(bare)
+  expect(bare.status).toBe(200)
+  await bare.waitFor((frame) => frame.event === "ready", 5_000)
+  bare.close()
 
   const ok = await connectSse(streamUrl(a, fx.w1), fx.owner.cookie)
   connections.push(ok)
@@ -174,8 +205,10 @@ test("fan-out: a workspace change made through A is announced on B, with the ori
 }, 20_000)
 
 // 3 ----------------------------------------------------------------------
-test("better-auth routes announce themselves: renaming the workspace reaches other members", async () => {
+test("better-auth routes announce themselves: renaming the workspace reaches other members and their switchers", async () => {
   const watcher = await stream(b, fx.member, fx.w1)
+  // The member's other tab looks at another place: only its user room.
+  const switcher = await stream(a, fx.member)
   const mark = watcher.frames.length
 
   const rename = await call(
@@ -194,7 +227,9 @@ test("better-auth routes announce themselves: renaming the workspace reaches oth
   expect(rename.status).toBe(200)
   const frame = await watcher.waitFor(changeOn("workspace"), FANOUT_MS, mark)
   expect(change(frame).origin).toBeNull()
+  await switcher.waitFor(userOn("workspaces"), FANOUT_MS)
   watcher.close()
+  switcher.close()
 }, 20_000)
 
 // 4 ----------------------------------------------------------------------
@@ -228,6 +263,8 @@ test("invitations: inviting, resending and cancelling announce `invitations`, an
   const joiner = await fx.addMember(fx.w2)
   const watcher = await stream(b, fx.member, fx.w1)
   const inviterTab = await stream(b, fx.owner, fx.w1)
+  // The invitee's inbox: the user room, whichever workspace they look at.
+  const inbox = await stream(b, joiner)
 
   const inviteOrigin = fx.origin()
   const sent = await call(a, fx.owner, "POST", "/api/workspaces/invitations", {
@@ -240,6 +277,8 @@ test("invitations: inviting, resending and cancelling announce `invitations`, an
   const frame = await watcher.waitFor(changeOn("invitations"), FANOUT_MS)
   expect(change(frame).origin).toBeNull()
   await inviterTab.waitFor(changeFrom(inviteOrigin, "invitations"), FANOUT_MS)
+  const arrived = await inbox.waitFor(userOn("invitations"), FANOUT_MS)
+  expect(change(arrived).origin).toBeNull()
 
   // The same invitation, cancelled and sent again.
   let mark = watcher.frames.length
@@ -252,6 +291,7 @@ test("invitations: inviting, resending and cancelling announce `invitations`, an
   )
   expect(cancelled.status).toBe(200)
   await watcher.waitFor(changeOn("invitations"), FANOUT_MS, mark)
+  await inbox.waitFor(userOn("invitations"), FANOUT_MS, 1)
 
   const again = await call(a, fx.owner, "POST", "/api/workspaces/invitations", {
     workspace: fx.w1,
@@ -263,6 +303,7 @@ test("invitations: inviting, resending and cancelling announce `invitations`, an
 
   // Accepting goes through better-auth's own route: members and invitations.
   mark = watcher.frames.length
+  const inboxMark = inbox.frames.length
   const accepted = await call(
     a,
     joiner,
@@ -273,13 +314,17 @@ test("invitations: inviting, resending and cancelling announce `invitations`, an
   expect(accepted.status).toBe(200)
   const joined = await watcher.waitFor(changeOn("members"), FANOUT_MS, mark)
   expect(change(joined).topics).toContain("invitations")
+  // The person who accepted sees their lists and session change.
+  await inbox.waitFor(userOn("workspaces"), FANOUT_MS, inboxMark)
+  await inbox.waitFor(userOn("session"), FANOUT_MS, inboxMark)
 
   watcher.close()
   inviterTab.close()
+  inbox.close()
 }, 30_000)
 
 // 6 ----------------------------------------------------------------------
-test("access: a saved access reaches the whole workspace as `members` and only the member as `me`", async () => {
+test("access: a saved access reaches the whole workspace as `members` and only the member as `workspace`", async () => {
   const target = await fx.addMember(fx.w1)
   const bystander = await fx.addMember(fx.w1)
   const targetStream = await stream(b, target, fx.w1)
@@ -303,12 +348,17 @@ test("access: a saved access reaches the whole workspace as `members` and only t
 
   for (const watcher of [targetStream, targetOther]) {
     await watcher.waitFor(changeOn("members"), FANOUT_MS)
-    await watcher.waitFor(changeOn("me"), FANOUT_MS)
+    await watcher.waitFor(changeOn("workspace"), FANOUT_MS)
   }
   await bystanderStream.waitFor(changeOn("members"), FANOUT_MS)
-  // `me` is the target's own view: nobody else hears it.
-  await control(a, bystanderStream)
-  expect(bystanderStream.frames.some(changeOn("me"))).toBe(false)
+  // The workspace's data carries the target's own rights: nobody else hears it.
+  expect(
+    await bystanderStream.stays(
+      changeOn("workspace"),
+      1_000,
+      bystanderStream.frames.length
+    )
+  ).toBe(true)
 
   // A save that changes nothing announces nothing.
   const mark = targetStream.frames.length
@@ -323,7 +373,10 @@ test("access: a saved access reaches the whole workspace as `members` and only t
     }
   )
   expect(same.status).toBe(200)
-  expect(await targetStream.stays(changeOn("me"), 1_000, mark)).toBe(true)
+  expect(await targetStream.stays(changeOn("workspace"), 1_000, mark)).toBe(
+    true
+  )
+  await control(a, bystanderStream)
 
   // Nobody without member.update changes anyone's access.
   const denied = await call(
@@ -344,6 +397,8 @@ test("access: a saved access reaches the whole workspace as `members` and only t
 test("revoke: removing a member sends `revoked` and closes their stream; the others' stay open", async () => {
   const removed = await fx.addMember(fx.w1)
   const removedStream = await stream(b, removed, fx.w1)
+  // The same person's other tab, with no workspace open: only the user room.
+  const removedInbox = await stream(a, removed)
   const ownerStream = await stream(b, fx.owner, fx.w1)
   const memberStream = await stream(a, fx.member, fx.w1)
 
@@ -359,6 +414,11 @@ test("revoke: removing a member sends `revoked` and closes their stream; the oth
 
   await removedStream.waitFor((frame) => frame.event === "revoked", FANOUT_MS)
   expect(await removedStream.waitClosed(2_000)).toBe(true)
+  // Their lists lose the workspace; a stream with no workspace stays open.
+  await removedInbox.waitFor(userOn("workspaces"), FANOUT_MS)
+  await removedInbox.waitFor(userOn("session"), FANOUT_MS)
+  expect(removedInbox.isClosed()).toBe(false)
+  removedInbox.close()
 
   // The owner is told the member list changed and keeps the stream.
   await ownerStream.waitFor(changeFrom(origin, "members"), FANOUT_MS)
@@ -382,6 +442,7 @@ test("revoke: removing a member sends `revoked` and closes their stream; the oth
 test("leave: leaving closes only the leaver's streams and tells the rest", async () => {
   const leaver = await fx.addMember(fx.w1)
   const leaverStream = await stream(b, leaver, fx.w1)
+  const leaverInbox = await stream(a, leaver)
   const ownerStream = await stream(b, fx.owner, fx.w1)
 
   const res = await call(a, leaver, "POST", "/api/workspaces/leave", {
@@ -391,6 +452,9 @@ test("leave: leaving closes only the leaver's streams and tells the rest", async
 
   await leaverStream.waitFor((frame) => frame.event === "revoked", FANOUT_MS)
   expect(await leaverStream.waitClosed(2_000)).toBe(true)
+  await leaverInbox.waitFor(userOn("workspaces"), FANOUT_MS)
+  await leaverInbox.waitFor(userOn("session"), FANOUT_MS)
+  leaverInbox.close()
   await ownerStream.waitFor(changeOn("members"), FANOUT_MS)
   expect(ownerStream.isClosed()).toBe(false)
   ownerStream.close()
@@ -456,9 +520,9 @@ test("capacity: a person's 11th stream in one process gets 503 REALTIME_FULL", a
 }, 30_000)
 
 // 11 ---------------------------------------------------------------------
-// Deleting a workspace needs an e-mailed code or a passkey, so the route is
-// not driven here: the test publishes what it publishes after the commit
-// (a revoke with no person), through the same NOTIFY the routes use.
+// Deleting a workspace or an account needs an e-mailed code or a passkey, so
+// those routes are not driven here: the test publishes what they publish after
+// the commit, through the same NOTIFY the routes use.
 test("delete: a revoke for the whole workspace reaches everyone in it, on both processes", async () => {
   const doomed = await fx.addMember(fx.w2)
   const ownerStream = await stream(b, fx.other, fx.w2)
@@ -472,8 +536,25 @@ test("delete: a revoke for the whole workspace reaches everyone in it, on both p
   }
 }, 20_000)
 
+test("account removed: revoke-user closes every stream of the person, whatever it looks at", async () => {
+  const gone = await fx.addMember(fx.w1)
+  const withWorkspace = await stream(b, gone, fx.w1)
+  const inbox = await stream(a, gone)
+  const bystander = await stream(b, fx.member, fx.w1)
+
+  await publishRevokeUser({ userId: gone.userId })
+
+  for (const watcher of [withWorkspace, inbox]) {
+    await watcher.waitFor((frame) => frame.event === "revoked", FANOUT_MS)
+    expect(await watcher.waitClosed(2_000)).toBe(true)
+  }
+  await control(a, bystander)
+  expect(bystander.isClosed()).toBe(false)
+  bystander.close()
+}, 20_000)
+
 // 12 ---------------------------------------------------------------------
-test("every change frame seen during the run is exactly topics, at and origin", () => {
+test("every change frame seen during the run is exactly room, topics, at and origin", () => {
   let seen = 0
   for (const connection of connections) {
     for (const frame of connection.frames) {

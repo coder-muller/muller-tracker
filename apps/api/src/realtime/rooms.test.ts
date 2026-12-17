@@ -15,9 +15,9 @@ import {
 
 const releases: (() => void)[] = []
 
-function join(workspaceId: string, userId: string) {
+function join(userId: string, workspaceId: string | null) {
   const events: RoomEvent[] = []
-  const release = subscribe(workspaceId, userId, (event) => events.push(event))
+  const release = subscribe(userId, workspaceId, (event) => events.push(event))
   if (!release) throw new Error("full")
   releases.push(release)
   return { events, release }
@@ -27,14 +27,15 @@ afterEach(() => {
   for (const release of releases.splice(0)) release()
 })
 
-describe("rooms", () => {
+describe("workspace room", () => {
   test("a change reaches only the streams of its workspace", () => {
-    const a = join("workspace-a", "u1")
-    const b = join("workspace-b", "u1")
+    const a = join("u1", "w-a")
+    const b = join("u1", "w-b")
+    const none = join("u1", null)
     dispatch(
       {
         kind: "change",
-        workspaceId: "workspace-a",
+        workspaceId: "w-a",
         topics: ["members"],
         origin: "tab",
         actorId: "u1",
@@ -42,22 +43,24 @@ describe("rooms", () => {
       42
     )
     expect(a.events).toEqual([
-      { type: "change", topics: ["members"], at: 42, origin: "tab" },
+      {
+        type: "change",
+        room: "workspace",
+        topics: ["members"],
+        at: 42,
+        origin: "tab",
+      },
     ])
     expect(b.events).toEqual([])
+    expect(none.events).toEqual([])
   })
 
   test("a targeted change reaches only that person's streams", () => {
-    const mine = join("workspace-a", "u1")
-    const mineToo = join("workspace-a", "u1")
-    const other = join("workspace-a", "u2")
+    const mine = join("u1", "w-a")
+    const mineToo = join("u1", "w-a")
+    const other = join("u2", "w-a")
     dispatch(
-      {
-        kind: "change",
-        workspaceId: "workspace-a",
-        topics: ["members"],
-        userId: "u1",
-      },
+      { kind: "change", workspaceId: "w-a", topics: ["members"], userId: "u1" },
       7
     )
     expect(mine.events).toHaveLength(1)
@@ -66,34 +69,38 @@ describe("rooms", () => {
   })
 
   test("the origin is echoed to the actor's streams only", () => {
-    const actor = join("workspace-a", "u1")
-    const actorTab = join("workspace-a", "u1")
-    const other = join("workspace-a", "u2")
+    const actor = join("u1", "w-a")
+    const actorTab = join("u1", "w-a")
+    const other = join("u2", "w-a")
     dispatch(
       {
         kind: "change",
-        workspaceId: "workspace-a",
+        workspaceId: "w-a",
         topics: ["members"],
         origin: "forged-tab-id",
         actorId: "u1",
       },
       1
     )
-    expect(actor.events).toEqual([
-      { type: "change", topics: ["members"], at: 1, origin: "forged-tab-id" },
-    ])
+    expect(actor.events[0]).toMatchObject({ origin: "forged-tab-id" })
     expect(actorTab.events[0]).toMatchObject({ origin: "forged-tab-id" })
     expect(other.events).toEqual([
-      { type: "change", topics: ["members"], at: 1, origin: undefined },
+      {
+        type: "change",
+        room: "workspace",
+        topics: ["members"],
+        at: 1,
+        origin: undefined,
+      },
     ])
   })
 
   test("a change without an actor never carries an origin", () => {
-    const a = join("workspace-a", "u1")
+    const a = join("u1", "w-a")
     dispatch(
       {
         kind: "change",
-        workspaceId: "workspace-a",
+        workspaceId: "w-a",
         topics: ["workspace"],
         origin: "tab-12345",
       },
@@ -103,20 +110,85 @@ describe("rooms", () => {
   })
 
   test("revoke closes one person, or everyone without a user", () => {
-    const one = join("workspace-a", "u1")
-    const two = join("workspace-a", "u2")
-    dispatch({ kind: "revoke", workspaceId: "workspace-a", userId: "u1" })
+    const one = join("u1", "w-a")
+    const two = join("u2", "w-a")
+    dispatch({ kind: "revoke", workspaceId: "w-a", userId: "u1" })
     expect(one.events).toEqual([{ type: "revoked" }])
     expect(two.events).toEqual([])
-    dispatch({ kind: "revoke", workspaceId: "workspace-a" })
+    dispatch({ kind: "revoke", workspaceId: "w-a" })
     expect(two.events).toEqual([{ type: "revoked" }])
   })
+})
 
-  test("pings and unknown workspaces are ignored; resync reaches everyone", () => {
-    const a = join("workspace-a", "u1")
-    const b = join("workspace-b", "u2")
+describe("user room", () => {
+  test("a user change reaches only that person's streams, in any workspace", () => {
+    const here = join("u1", "w-a")
+    const there = join("u1", "w-b")
+    const bare = join("u1", null)
+    const other = join("u2", "w-a")
+    dispatch(
+      { kind: "user", userId: "u1", topics: ["invitations"], actorId: "u9" },
+      5
+    )
+    for (const stream of [here, there, bare]) {
+      expect(stream.events).toEqual([
+        {
+          type: "change",
+          room: "user",
+          topics: ["invitations"],
+          at: 5,
+          origin: undefined,
+        },
+      ])
+    }
+    expect(other.events).toEqual([])
+  })
+
+  test("the origin is echoed only when the person made the change", () => {
+    const mine = join("u1", null)
+    dispatch({
+      kind: "user",
+      userId: "u1",
+      topics: ["account"],
+      origin: "tab-12345",
+      actorId: "u2",
+    })
+    dispatch({
+      kind: "user",
+      userId: "u1",
+      topics: ["account"],
+      origin: "tab-12345",
+      actorId: "u1",
+    })
+    expect(mine.events[0]).toMatchObject({ origin: undefined })
+    expect(mine.events[1]).toMatchObject({ origin: "tab-12345" })
+  })
+
+  test("a workspace change never reaches a stream that only has the user room", () => {
+    const bare = join("u1", null)
+    dispatch({ kind: "change", workspaceId: "w-a", topics: ["members"] })
+    dispatch({ kind: "revoke", workspaceId: "w-a" })
+    expect(bare.events).toEqual([])
+  })
+
+  test("revoke-user closes every stream of the person and no one else's", () => {
+    const one = join("u1", "w-a")
+    const two = join("u1", null)
+    const other = join("u2", "w-a")
+    dispatch({ kind: "revoke-user", userId: "u1" })
+    expect(one.events).toEqual([{ type: "revoked" }])
+    expect(two.events).toEqual([{ type: "revoked" }])
+    expect(other.events).toEqual([])
+  })
+})
+
+describe("rooms", () => {
+  test("pings and unknown rooms are ignored; resync reaches each stream once", () => {
+    const a = join("u1", "w-a")
+    const b = join("u2", "w-b")
     dispatch({ kind: "ping" })
     dispatch({ kind: "change", workspaceId: "nowhere", topics: ["workspace"] })
+    dispatch({ kind: "user", userId: "nobody", topics: ["account"] })
     expect(a.events).toEqual([])
     resyncAll()
     expect(a.events).toEqual([{ type: "resync" }])
@@ -124,36 +196,29 @@ describe("rooms", () => {
   })
 
   test("a released stream hears nothing, and releasing twice is safe", () => {
-    const a = join("workspace-a", "u1")
+    const a = join("u1", "w-a")
     a.release()
     a.release()
-    dispatch({
-      kind: "change",
-      workspaceId: "workspace-a",
-      topics: ["workspace"],
-    })
+    dispatch({ kind: "change", workspaceId: "w-a", topics: ["workspace"] })
+    dispatch({ kind: "user", userId: "u1", topics: ["account"] })
     expect(a.events).toEqual([])
   })
 
   test("a throwing subscriber does not block the others", () => {
     releases.push(
-      subscribe("workspace-a", "u1", () => {
+      subscribe("u1", "w-a", () => {
         throw new Error("dead")
       }) ?? (() => {})
     )
-    const ok = join("workspace-a", "u2")
-    dispatch({
-      kind: "change",
-      workspaceId: "workspace-a",
-      topics: ["workspace"],
-    })
+    const ok = join("u2", "w-a")
+    dispatch({ kind: "change", workspaceId: "w-a", topics: ["workspace"] })
     expect(ok.events).toHaveLength(1)
   })
 
   test("refuses streams past the cap and frees the slot on release", () => {
-    for (let i = 0; i < MAX_STREAMS; i += 1) join("workspace-cap", `u${i}`)
+    for (let i = 0; i < MAX_STREAMS; i += 1) join(`u${i}`, "w-cap")
     expect(isAtCapacity()).toBe(true)
-    expect(subscribe("workspace-cap", "late", () => {})).toBeNull()
+    expect(subscribe("late", "w-cap", () => {})).toBeNull()
     releases.pop()?.()
     expect(isAtCapacity()).toBe(false)
   })
@@ -161,17 +226,17 @@ describe("rooms", () => {
 
 describe("per-user cap", () => {
   test("refuses a person's streams past the cap and frees slots on release", () => {
-    for (let i = 0; i < MAX_STREAMS_PER_USER; i += 1)
-      join("workspace-u", "heavy")
+    for (let i = 0; i < MAX_STREAMS_PER_USER; i += 1) join("heavy", "w-u")
     expect(isUserAtCapacity("heavy")).toBe(true)
     expect(isUserAtCapacity("light")).toBe(false)
-    expect(subscribe("workspace-u", "heavy", () => {})).toBeNull()
-    // Another person, and another workspace for the same person, still count.
-    expect(subscribe("workspace-v", "heavy", () => {})).toBeNull()
-    join("workspace-u", "light")
+    expect(subscribe("heavy", "w-u", () => {})).toBeNull()
+    // Another workspace, or none, counts for the same person.
+    expect(subscribe("heavy", "w-v", () => {})).toBeNull()
+    expect(subscribe("heavy", null, () => {})).toBeNull()
+    join("light", "w-u")
     releases.shift()?.()
     expect(isUserAtCapacity("heavy")).toBe(false)
-    join("workspace-u", "heavy")
+    join("heavy", "w-u")
   })
 })
 
@@ -185,12 +250,17 @@ describe("backoffDelay", () => {
   })
 })
 
+function admin() {
+  const events: AdminEvent[] = []
+  const release = subscribeAdmin("admin", (event) => events.push(event))
+  if (!release) throw new Error("full")
+  releases.push(release)
+  return events
+}
+
 describe("admin activity streams", () => {
   test("hear that any workspace changed, but nothing about which or who", () => {
-    const events: AdminEvent[] = []
-    const release = subscribeAdmin("admin", (event) => events.push(event))
-    if (!release) throw new Error("full")
-    releases.push(release)
+    const events = admin()
 
     dispatch({
       kind: "change",
@@ -200,18 +270,16 @@ describe("admin activity streams", () => {
       origin: "tab-origin-1",
       userId: "u1",
     })
-    dispatch({ kind: "revoke", workspaceId: "workspace-a", userId: "u1" })
+    dispatch({ kind: "revoke", workspaceId: "w-a", userId: "u1" })
+    dispatch({ kind: "user", userId: "u1", topics: ["account"] })
     dispatch({ kind: "ping" })
 
     expect(events).toEqual([{ type: "activity" }])
   })
 
   test("hear a platform activity signal, and no workspace stream does", () => {
-    const events: AdminEvent[] = []
-    const release = subscribeAdmin("admin", (event) => events.push(event))
-    if (!release) throw new Error("full")
-    releases.push(release)
-    const inside = join("workspace-a", "u1")
+    const events = admin()
+    const inside = join("u1", "w-a")
 
     dispatch({ kind: "activity" })
 
@@ -220,22 +288,19 @@ describe("admin activity streams", () => {
   })
 
   test("are told to refetch when the listener reconnects", () => {
-    const events: AdminEvent[] = []
-    const release = subscribeAdmin("admin", (event) => events.push(event))
-    if (!release) throw new Error("full")
-    releases.push(release)
-
+    const events = admin()
     resyncAll()
     expect(events).toEqual([{ type: "resync" }])
   })
 
-  test("count against the per-person limit like any stream", () => {
-    for (let i = 0; i < MAX_STREAMS_PER_USER; i++) {
-      const release = subscribeAdmin("admin", () => {})
-      if (!release) throw new Error("full too early")
+  test("count against the same limits as the other streams", () => {
+    for (let i = 0; i < MAX_STREAMS_PER_USER; i += 1) {
+      const release = subscribeAdmin("busy", () => {})
+      if (!release) throw new Error("full")
       releases.push(release)
     }
-    expect(subscribeAdmin("admin", () => {})).toBeNull()
-    expect(subscribe("workspace-a", "admin", () => {})).toBeNull()
+    expect(isUserAtCapacity("busy")).toBe(true)
+    expect(subscribeAdmin("busy", () => {})).toBeNull()
+    expect(subscribe("busy", "w-a", () => {})).toBeNull()
   })
 })

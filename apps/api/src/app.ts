@@ -9,6 +9,7 @@ import { auth } from "./auth/server"
 import { handleError } from "./http/errors"
 import { writeRateLimit } from "./http/write-rate-limit"
 import { imageRoutes } from "./images/routes"
+import { realtimeRoutes } from "./realtime/routes"
 import { publicInvitationRoutes } from "./workspaces/public-invitation-routes"
 import { workspacesRoutes } from "./workspaces/routes"
 import { retryOnSlugConflict } from "./workspaces/slug"
@@ -72,6 +73,7 @@ export const app = new Hono()
   .use("/account/*", noStore)
   .use("/workspaces/*", noStore)
   .use("/admin/*", noStore)
+  .use("/realtime/*", noStore)
   .get("/me", async (c) => {
     const result = await auth.api.getSession({ headers: c.req.raw.headers })
     if (!result) return c.json({ message: "Unauthorized" }, 401)
@@ -88,6 +90,7 @@ export const app = new Hono()
   .route("/workspaces", workspacesRoutes)
   .route("/account", accountRoutes)
   .route("/admin", adminRoutes)
+  .route("/realtime", realtimeRoutes)
   .route("/images", imageRoutes)
   .route("/invitations", publicInvitationRoutes)
 

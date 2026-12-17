@@ -1,11 +1,19 @@
 import { MAX_STREAMS, MAX_STREAMS_PER_USER } from "./constants"
-import type { Notification, RealtimeTopic } from "./message"
+import type { Notification, UserTopic, WorkspaceTopic } from "./message"
 
 /** What an open stream is told; the route turns each into an SSE frame. */
 export type RoomEvent =
   | {
       type: "change"
-      topics: RealtimeTopic[]
+      room: "workspace"
+      topics: WorkspaceTopic[]
+      at: number
+      origin: string | undefined
+    }
+  | {
+      type: "change"
+      room: "user"
+      topics: UserTopic[]
       at: number
       origin: string | undefined
     }
@@ -15,12 +23,20 @@ export type RoomEvent =
 
 export type RoomSubscriber = (event: RoomEvent) => void
 
-type Entry = { userId: string; send: RoomSubscriber }
+/**
+ * One open stream. It always sits in its person's user room and, when the tab
+ * is looking at a workspace, in that workspace's room too.
+ */
+type Entry = {
+  userId: string
+  workspaceId: string | null
+  send: RoomSubscriber
+}
 
 /**
  * What a platform admin's activity stream hears: only that something
- * happened somewhere (never which workspace, who or what), or that signals may
- * have been missed.
+ * happened somewhere (never which workspace, who or what), or that signals
+ * may have been missed.
  */
 export type AdminEvent = { type: "activity" } | { type: "resync" }
 
@@ -29,10 +45,12 @@ type AdminEntry = { userId: string; send: (event: AdminEvent) => void }
 type Rooms = {
   /** workspaceId -> the open streams of this process for that workspace */
   byWorkspace: Map<string, Set<Entry>>
+  /** userId -> the open streams of this process for that person */
+  byUser: Map<string, Set<Entry>>
   /** The open admin activity streams of this process. */
   admins: Set<AdminEntry>
-  /** userId -> how many streams of this process they hold */
-  byUser: Map<string, number>
+  /** userId -> how many streams of any kind this process holds for them */
+  held: Map<string, number>
   count: number
 }
 
@@ -45,12 +63,11 @@ const globalRef = globalThis as typeof globalThis & {
 function rooms(): Rooms {
   globalRef.trackerRealtimeRooms ??= {
     byWorkspace: new Map(),
-    admins: new Set(),
     byUser: new Map(),
+    admins: new Set(),
+    held: new Map(),
     count: 0,
   }
-  // A process hot-reloaded from before admin streams existed.
-  globalRef.trackerRealtimeRooms.admins ??= new Set()
   return globalRef.trackerRealtimeRooms
 }
 
@@ -60,39 +77,61 @@ export function isAtCapacity() {
 
 /** Whether this person holds as many streams as one person may. */
 export function isUserAtCapacity(userId: string) {
-  return (rooms().byUser.get(userId) ?? 0) >= MAX_STREAMS_PER_USER
+  return (rooms().held.get(userId) ?? 0) >= MAX_STREAMS_PER_USER
+}
+
+function hold(state: Rooms, userId: string) {
+  state.count += 1
+  state.held.set(userId, (state.held.get(userId) ?? 0) + 1)
+}
+
+function drop(state: Rooms, userId: string) {
+  state.count -= 1
+  const left = (state.held.get(userId) ?? 1) - 1
+  if (left <= 0) state.held.delete(userId)
+  else state.held.set(userId, left)
 }
 
 /**
  * Returns the single release function, or null when the process (or this
- * person) already holds as many streams as allowed. Releasing twice is harmless.
+ * person) already holds as many streams as allowed. Releasing twice is
+ * harmless. A stream counts once, however many rooms it sits in.
  */
 export function subscribe(
-  workspaceId: string,
   userId: string,
+  workspaceId: string | null,
   send: RoomSubscriber
 ): (() => void) | null {
   const state = rooms()
   if (state.count >= MAX_STREAMS || isUserAtCapacity(userId)) return null
 
-  const entry: Entry = { userId, send }
-  let room = state.byWorkspace.get(workspaceId)
-  if (!room) {
-    room = new Set()
-    state.byWorkspace.set(workspaceId, room)
+  const entry: Entry = { userId, workspaceId, send }
+  let mine = state.byUser.get(userId)
+  if (!mine) {
+    mine = new Set()
+    state.byUser.set(userId, mine)
   }
-  room.add(entry)
-  state.count += 1
-  state.byUser.set(userId, (state.byUser.get(userId) ?? 0) + 1)
+  mine.add(entry)
+  if (workspaceId !== null) {
+    let room = state.byWorkspace.get(workspaceId)
+    if (!room) {
+      room = new Set()
+      state.byWorkspace.set(workspaceId, room)
+    }
+    room.add(entry)
+  }
+  hold(state, userId)
 
   return () => {
-    const current = state.byWorkspace.get(workspaceId)
-    if (!current?.delete(entry)) return
-    state.count -= 1
-    const held = (state.byUser.get(userId) ?? 1) - 1
-    if (held <= 0) state.byUser.delete(userId)
-    else state.byUser.set(userId, held)
-    if (current.size === 0) state.byWorkspace.delete(workspaceId)
+    const own = state.byUser.get(userId)
+    if (!own?.delete(entry)) return
+    drop(state, userId)
+    if (own.size === 0) state.byUser.delete(userId)
+    if (workspaceId !== null) {
+      const room = state.byWorkspace.get(workspaceId)
+      room?.delete(entry)
+      if (room?.size === 0) state.byWorkspace.delete(workspaceId)
+    }
   }
 }
 
@@ -109,15 +148,11 @@ export function subscribeAdmin(
 
   const entry: AdminEntry = { userId, send }
   state.admins.add(entry)
-  state.count += 1
-  state.byUser.set(userId, (state.byUser.get(userId) ?? 0) + 1)
+  hold(state, userId)
 
   return () => {
     if (!state.admins.delete(entry)) return
-    state.count -= 1
-    const held = (state.byUser.get(userId) ?? 1) - 1
-    if (held <= 0) state.byUser.delete(userId)
-    else state.byUser.set(userId, held)
+    drop(state, userId)
   }
 }
 
@@ -131,14 +166,17 @@ function deliverAdmins(event: AdminEvent) {
   }
 }
 
+/** Hands `eventFor(entry)` to each stream of the room that `wants` it. */
 function deliver(
-  entries: Iterable<Entry>,
-  event: RoomEvent | ((entry: Entry) => RoomEvent)
+  room: Iterable<Entry>,
+  eventFor: (entry: Entry) => RoomEvent,
+  wants?: (entry: Entry) => boolean
 ) {
   // Copied: a subscriber that closes itself leaves the set while we iterate.
-  for (const entry of Array.from(entries)) {
+  for (const entry of Array.from(room)) {
+    if (wants && !wants(entry)) continue
     try {
-      entry.send(typeof event === "function" ? event(entry) : event)
+      entry.send(eventFor(entry))
     } catch {
       // A dead stream cleans itself up; one never blocks the others.
     }
@@ -148,49 +186,71 @@ function deliver(
 /** Routes one notification from Postgres to this process's streams. */
 export function dispatch(notification: Notification, now = Date.now()) {
   if (notification.kind === "ping") return
+
   if (notification.kind === "activity") {
     deliverAdmins({ type: "activity" })
     return
   }
+
+  if (notification.kind === "user") {
+    const room = rooms().byUser.get(notification.userId)
+    if (!room) return
+    const { actorId, origin, topics } = notification
+    deliver(room, (entry) => ({
+      type: "change",
+      room: "user",
+      topics,
+      at: now,
+      // Only the actor's own streams learn (and skip) their origin.
+      origin:
+        actorId !== undefined && entry.userId === actorId ? origin : undefined,
+    }))
+    return
+  }
+
+  if (notification.kind === "revoke-user") {
+    const room = rooms().byUser.get(notification.userId)
+    if (room) deliver(room, () => ({ type: "revoked" }))
+    return
+  }
+
   // Any change in any workspace: the admin hears only that it happened and
   // refetches the counts.
   if (notification.kind === "change") deliverAdmins({ type: "activity" })
+
   const room = rooms().byWorkspace.get(notification.workspaceId)
   if (!room) return
 
+  const only = notification.userId
+  const wants = only === undefined ? undefined : (e: Entry) => e.userId === only
+
   if (notification.kind === "change") {
-    const { userId, actorId, origin } = notification
+    const { actorId, origin, topics } = notification
     deliver(
-      userId === undefined
-        ? room
-        : [...room].filter((entry) => entry.userId === userId),
+      room,
       (entry) => ({
         type: "change",
-        topics: notification.topics,
+        room: "workspace",
+        topics,
         at: now,
-        // Only the actor's own streams may learn (and skip) their origin.
         origin:
           actorId !== undefined && entry.userId === actorId
             ? origin
             : undefined,
-      })
+      }),
+      wants
     )
     return
   }
 
-  deliver(
-    [...room].filter(
-      (entry) =>
-        notification.userId === undefined ||
-        entry.userId === notification.userId
-    ),
-    { type: "revoked" }
-  )
+  deliver(room, () => ({ type: "revoked" }), wants)
 }
 
 /** The LISTEN dropped and came back: whatever was said meanwhile is lost. */
 export function resyncAll() {
-  for (const room of rooms().byWorkspace.values())
-    deliver(room, { type: "resync" })
+  // Every stream is in its person's room, so this reaches each exactly once.
+  for (const room of rooms().byUser.values()) {
+    deliver(room, () => ({ type: "resync" }))
+  }
   deliverAdmins({ type: "resync" })
 }

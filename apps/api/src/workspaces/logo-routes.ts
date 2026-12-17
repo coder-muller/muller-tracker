@@ -14,6 +14,7 @@ import {
   replaceValue,
   type ImageStore,
 } from "../images/service"
+import { publishToMembers } from "../realtime/announce"
 import { publishFromRequest } from "../realtime/publish"
 import { requirePermission, type WorkspaceEnv } from "./context"
 import { WORKSPACE_LOGO_SEED_PATTERN, workspaceLogoUrl } from "./shared"
@@ -29,6 +30,15 @@ const uploadBody = z.strictObject({
 })
 
 const logoBody = z.discriminatedUnion("source", [uploadBody, diceBody])
+
+/** The logo shows in the workspace's data and in everyone's switcher. */
+function announceLogo(
+  c: Parameters<typeof publishFromRequest>[0],
+  organizationId: string
+) {
+  void publishFromRequest(c, organizationId, ["workspace"])
+  void publishToMembers(c, organizationId, ["workspaces"])
+}
 
 /**
  * The logo row is locked, so two changes cannot log the same "from"; the
@@ -97,13 +107,13 @@ export const logoRoutes = new Hono<WorkspaceEnv>()
 
     if (body.source === "upload") {
       const { image, previousKey } = await finalizeUpload(store, body.key)
-      void publishFromRequest(c, organizationId, ["workspace"])
+      announceLogo(c, organizationId)
       return c.json({ logo: image, previousKey })
     }
 
     const logo = workspaceLogoUrl(body.seed)
     const { previousKey } = await replaceValue(store, logo)
-    void publishFromRequest(c, organizationId, ["workspace"])
+    announceLogo(c, organizationId)
     return c.json({ logo, previousKey })
   })
 
@@ -114,6 +124,6 @@ export const logoRoutes = new Hono<WorkspaceEnv>()
       logoStore(organizationId, actorOf(c)),
       null
     )
-    void publishFromRequest(c, organizationId, ["workspace"])
+    announceLogo(c, organizationId)
     return c.json({ logo: null, previousKey })
   })

@@ -1,15 +1,14 @@
 import { sql } from "drizzle-orm"
-import type { Context } from "hono"
 
 import { getDb } from "../db"
-import type { WorkspaceEnv } from "../workspaces/context"
 import { REALTIME_CHANNEL } from "./constants"
 import {
   encodeNotification,
   ORIGIN_HEADER,
   parseOrigin,
   type Notification,
-  type RealtimeTopic,
+  type UserTopic,
+  type WorkspaceTopic,
 } from "./message"
 
 /**
@@ -23,10 +22,14 @@ import {
  * Best-effort: the mutation already succeeded, so a failure is only logged.
  * Never rejects, so callers may `void` it.
  */
-async function notify(notification: Notification) {
+export async function publishAll(notifications: readonly Notification[]) {
+  if (notifications.length === 0) return
   try {
+    // One statement for the whole fan-out: one connection, one round trip.
     await getDb().execute(
-      sql`select pg_notify(${REALTIME_CHANNEL}, ${encodeNotification(notification)})`
+      sql`select pg_notify(${REALTIME_CHANNEL}, payload) from unnest(${sql.param(
+        notifications.map(encodeNotification)
+      )}::text[]) as payload`
     )
   } catch (error) {
     console.error(
@@ -36,23 +39,71 @@ async function notify(notification: Notification) {
   }
 }
 
-export function publishChange(input: {
+function notify(notification: Notification) {
+  return publishAll([notification])
+}
+
+type ChangeInput = {
   workspaceId: string
-  topics: RealtimeTopic[]
+  topics: WorkspaceTopic[]
   origin?: string | undefined
   actorId?: string | undefined
-  /** Deliver to this person's streams only (private or personal changes). */
+  /** Deliver to this person's streams only. */
   userId?: string | undefined
-}) {
+}
+
+/** The notification `publishChange` sends, for callers batching several. */
+export function changeNotification(input: ChangeInput): Notification {
   const { workspaceId, topics, origin, actorId, userId } = input
-  return notify({
+  return {
     kind: "change",
     workspaceId,
     topics,
     ...(origin ? { origin } : {}),
     ...(actorId ? { actorId } : {}),
     ...(userId ? { userId } : {}),
-  })
+  }
+}
+
+export function publishChange(input: ChangeInput) {
+  return publishAll([changeNotification(input)])
+}
+
+/** A change only these people's user rooms hear (their own lists and account). */
+export function publishUserChange(input: {
+  userIds: readonly string[]
+  topics: UserTopic[]
+  origin?: string | undefined
+  actorId?: string | undefined
+}) {
+  return publishAll(userChangeNotifications(input))
+}
+
+/** One `user` notification per distinct person. */
+export function userChangeNotifications(input: {
+  userIds: readonly string[]
+  topics: UserTopic[]
+  origin?: string | undefined
+  actorId?: string | undefined
+}): Notification[] {
+  const { topics, origin, actorId } = input
+  const who = {
+    ...(origin ? { origin } : {}),
+    ...(actorId ? { actorId } : {}),
+  }
+  return [...new Set(input.userIds)].map((userId) =>
+    Object.assign({ kind: "user" as const, userId, topics }, who)
+  )
+}
+
+/** Closes the person's streams in the workspace (everyone's without `userId`). */
+export function publishRevoke(input: { workspaceId: string; userId?: string }) {
+  return notify({ kind: "revoke", ...input })
+}
+
+/** Closes every stream of the person, whatever workspace it looks at. */
+export function publishRevokeUser(input: { userId: string }) {
+  return notify({ kind: "revoke-user", userId: input.userId })
 }
 
 /**
@@ -63,28 +114,36 @@ export function publishActivity() {
   return notify({ kind: "activity" })
 }
 
-/** Closes the person's streams in the workspace (everyone's without `userId`). */
-export function publishRevoke(input: { workspaceId: string; userId?: string }) {
-  return notify({ kind: "revoke", ...input })
+/** What a request exposes here: its header and the signed-in caller. */
+type RequestLike = {
+  req: { header: (name: string) => string | undefined }
+  var: { user: { id: string } }
+}
+
+/** The tab id the caller's request carries, and who the caller is. */
+function originOf(c: RequestLike) {
+  return {
+    origin: parseOrigin(c.req.header(ORIGIN_HEADER)),
+    actorId: c.var.user.id,
+  }
 }
 
 /**
- * `publishChange` for the caller's active workspace, echoing their tab's origin
- * to their own streams. `audience: "actor"` keeps it to the caller's streams;
- * `{ userId }` keeps it to that person's streams (what changed is only their
- * own view); the default is the workspace.
+ * `publishChange` for the caller's workspace, echoing their tab's origin to
+ * their own streams. `audience: "actor"` keeps it to the caller's streams;
+ * `{ userId }` to that person's streams; the default is the workspace.
  */
 export function publishFromRequest(
-  c: Context<WorkspaceEnv>,
+  c: RequestLike,
   workspaceId: string,
-  topics: RealtimeTopic[],
+  topics: WorkspaceTopic[],
   audience: "workspace" | "actor" | { userId: string } = "workspace"
 ) {
-  const actorId = c.var.user.id
+  const { origin, actorId } = originOf(c)
   return publishChange({
     workspaceId,
     topics,
-    origin: parseOrigin(c.req.header(ORIGIN_HEADER)),
+    origin,
     actorId,
     userId:
       audience === "actor"
@@ -93,4 +152,16 @@ export function publishFromRequest(
           ? audience.userId
           : undefined,
   })
+}
+
+/**
+ * `publishUserChange` for a request: the caller's own streams skip the
+ * refetch their tab already did (the origin), everyone else's do not.
+ */
+export function publishUsersFromRequest(
+  c: RequestLike,
+  userIds: readonly string[],
+  topics: UserTopic[]
+) {
+  return publishUserChange({ userIds, topics, ...originOf(c) })
 }

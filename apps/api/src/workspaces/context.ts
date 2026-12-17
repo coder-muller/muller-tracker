@@ -90,7 +90,7 @@ export async function resolveMemberContext(
  * is treated as having none, so a stale session never acts on someone else's
  * workspace.
  */
-async function loadWorkspaceContext(
+export async function loadWorkspaceContext(
   userId: string,
   organizationId: string | null | undefined
 ): Promise<WorkspaceContext> {

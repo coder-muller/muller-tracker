@@ -13,7 +13,13 @@ import { ApiError } from "../http/errors"
 import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody, queryParams } from "../http/validate"
-import { publishChange, publishRevoke } from "../realtime/publish"
+import { pendingInviteeIds } from "../realtime/audience"
+import {
+  changeNotification,
+  publishAll,
+  publishRevokeUser,
+  userChangeNotifications,
+} from "../realtime/publish"
 import {
   isAtCapacity,
   isUserAtCapacity,
@@ -177,24 +183,6 @@ async function endSessions(tx: Executor, userId: string) {
     .returning({ expiresAt: sessions.expiresAt })
   const now = Date.now()
   return ended.filter((row) => row.expiresAt.getTime() > now).length
-}
-
-async function workspacesOf(userId: string) {
-  const rows = await getDb()
-    .select({ organizationId: members.organizationId })
-    .from(members)
-    .where(eq(members.userId, userId))
-  return rows.map((row) => row.organizationId)
-}
-
-/**
- * Closes the person's open realtime streams; their tabs reconnect, find no
- * session and land on sign-in. Best-effort, like every publish.
- */
-async function closeStreams(workspaceIds: string[], userId: string) {
-  await Promise.all(
-    workspaceIds.map((workspaceId) => publishRevoke({ workspaceId, userId }))
-  )
 }
 
 export const adminRoutes = new Hono<SessionEnv>()
@@ -388,7 +376,9 @@ export const adminRoutes = new Hono<SessionEnv>()
       })
     })
 
-    await closeStreams(await workspacesOf(userId), userId)
+    // Their open streams end: their tabs reconnect, find no session and land
+    // on sign-in. Best-effort, like every publish.
+    void publishRevokeUser({ userId })
     return c.json({ ok: true })
   })
 
@@ -441,7 +431,7 @@ export const adminRoutes = new Hono<SessionEnv>()
       return sessionsEnded
     })
 
-    await closeStreams(await workspacesOf(userId), userId)
+    void publishRevokeUser({ userId })
     return c.json({ ended })
   })
 
@@ -467,7 +457,19 @@ export const adminRoutes = new Hono<SessionEnv>()
       proof: proofOf(proofFields),
     })
 
-    const workspaceIds = await workspacesOf(userId)
+    // Who hears of it, read before the rows are gone: every inbox that had
+    // one of their invitations (or one to a workspace that goes with them).
+    const [sentInvitees, aloneIds] = await Promise.all([
+      pendingInviteeIds({ inviterId: userId }),
+      ownedMemberships(db, userId),
+    ])
+    const aloneInvitees = (
+      await Promise.all(
+        aloneIds.map((row) =>
+          pendingInviteeIds({ workspaceId: row.organizationId })
+        )
+      )
+    ).flat()
 
     const { kept: keptWorkspaces, deleted: deletedWorkspaces } =
       await db.transaction(async (tx) => {
@@ -549,12 +551,21 @@ export const adminRoutes = new Hono<SessionEnv>()
     // After commit: their photo and the deleted workspaces' logos.
     await deleteOwnedImages({ userId, workspaceIds: deletedWorkspaces })
 
-    await closeStreams(workspaceIds, userId)
-    await Promise.all(
-      keptWorkspaces.map((workspaceId) =>
-        publishChange({ workspaceId, topics: ["members"] })
-      )
-    )
+    // The workspaces that stay lose a member and the invitations they sent;
+    // the person's own streams end with the account.
+    void publishAll([
+      ...keptWorkspaces.map((workspaceId) =>
+        changeNotification({
+          workspaceId,
+          topics: ["members", "invitations"],
+        })
+      ),
+      ...userChangeNotifications({
+        userIds: [...sentInvitees, ...aloneInvitees],
+        topics: ["invitations"],
+      }),
+    ])
+    void publishRevokeUser({ userId })
     return c.json({ ok: true })
   })
 

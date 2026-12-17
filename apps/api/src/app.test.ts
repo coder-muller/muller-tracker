@@ -64,7 +64,7 @@ describe("session required", () => {
     ["GET", "/api/account/owned-workspaces"],
     ["DELETE", "/api/account"],
     ["GET", "/api/workspaces/members"],
-    ["GET", "/api/workspaces/realtime"],
+    ["GET", "/api/realtime"],
     ["GET", "/api/admin/users"],
   ])("%s %s is never cached, errors included", async (method, path) => {
     const res = await app.request(path, { method })

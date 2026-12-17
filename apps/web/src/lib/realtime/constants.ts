@@ -4,7 +4,7 @@ export const REALTIME_ORIGIN_HEADER = "x-realtime-origin"
 /** Signals arriving within this window share one refetch round. */
 export const COALESCE_MS = 200
 
-/** While the stream is down, the workspace refetches this often. */
+/** While the stream is down, the lists refetch this often. */
 export const POLL_MS = 30_000
 
 /** The poll interval doubles on each poll of an outage, up to this. */
@@ -26,12 +26,20 @@ export const HIDDEN_RECONNECT_MS = 60_000
 export const RECONNECT_BASE_MS = 5_000
 export const RECONNECT_MAX_MS = 120_000
 
-/** What a `change` frame can say changed; see the API's `realtime/message.ts`. */
-export const REALTIME_TOPICS = [
-  "workspace",
-  "members",
+/** Mirrors the server's topics (`apps/api/src/realtime/message.ts`). */
+export const WORKSPACE_TOPICS = ["workspace", "members", "invitations"] as const
+export const USER_TOPICS = [
+  "workspaces",
+  "session",
   "invitations",
-  "me",
+  "account",
+  "security",
 ] as const
 
-export type RealtimeTopic = (typeof REALTIME_TOPICS)[number]
+export type WorkspaceTopic = (typeof WORKSPACE_TOPICS)[number]
+export type UserTopic = (typeof USER_TOPICS)[number]
+
+/** Which room a `change` frame came from. */
+export type RealtimeChange =
+  | { room: "workspace"; topics: WorkspaceTopic[]; origin: string | null }
+  | { room: "user"; topics: UserTopic[]; origin: string | null }

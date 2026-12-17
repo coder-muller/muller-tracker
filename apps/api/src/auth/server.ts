@@ -20,7 +20,7 @@ import * as schema from "../db/schema"
 import { sendInvitationEmail } from "../email/send-invitation-email"
 import { sendOtpEmail } from "../email/send-otp-email"
 import { getEnv } from "../env"
-import { publishActivity, publishChange } from "../realtime/publish"
+import { publishActivity } from "../realtime/publish"
 import { resolveMemberContext } from "../workspaces/context"
 import {
   findOldestWorkspaceId,
@@ -81,6 +81,7 @@ import {
 import { checkUserImage } from "./image-url"
 import { checkUserName } from "./user-name"
 import { OTP_ROUTES } from "./mask-otp-status"
+import { announceAuthChange } from "./realtime-hooks"
 import { sendWithinAddressLimit } from "./send-limits"
 import {
   assertSignInAllowed,
@@ -423,16 +424,23 @@ function createAuth() {
         }
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await restoreActiveWorkspace(ctx)
+          void announceAuthChange(ctx)
           return
         }
         if (ctx.path === CHANGE_EMAIL_PATH) {
           await notifyOldEmail(ctx)
+          void announceAuthChange(ctx)
           return
         }
         if (ctx.path === PASSKEY_VERIFY_REGISTRATION_PATH) {
           await finishPasskeyRegistration(ctx)
+          void announceAuthChange(ctx)
           return
         }
+        // Creating, renaming or switching workspaces, rejecting, the
+        // account's name, password, sessions and passkeys: whatever else a
+        // screen shows.
+        void announceAuthChange(ctx)
         if (!OTP_ROUTES.has(ctx.path)) return
 
         const error = ctx.context.returned
@@ -672,20 +680,6 @@ function createAuth() {
             }
           },
           /**
-           * Renaming or changing the logo goes through better-auth's own
-           * route, and so does accepting or rejecting an invitation: all of
-           * them announce themselves here. There is no tab origin to echo
-           * from a hook.
-           */
-          afterUpdateOrganization: async ({ organization: workspace }) => {
-            if (workspace) {
-              await publishChange({
-                workspaceId: workspace.id,
-                topics: ["workspace"],
-              })
-            }
-          },
-          /**
            * The invitation's access preset is stored by the invitation route
            * (see `withInvitationPreset`), never taken from a request body.
            */
@@ -786,10 +780,6 @@ function createAuth() {
                 }),
               },
             }))
-            await publishChange({
-              workspaceId: workspace.id,
-              topics: ["members", "invitations"],
-            })
           },
           afterRejectInvitation: async ({
             invitation,
@@ -821,10 +811,6 @@ function createAuth() {
                 }),
               },
             }))
-            await publishChange({
-              workspaceId: workspace.id,
-              topics: ["invitations"],
-            })
           },
           /** Leaving or being removed must not leave a dangling active workspace. */
           afterRemoveMember: async ({ organization: workspace, user }) => {

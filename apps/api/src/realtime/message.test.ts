@@ -9,33 +9,47 @@ import {
 
 describe("notifications", () => {
   test("round-trip and stay tiny", () => {
-    const change: Notification = {
-      kind: "change",
-      workspaceId: "sp_123",
-      topics: ["workspace", "members", "me"],
-      origin: "tab_abcdefgh",
-      actorId: "user_1",
-      userId: "user_1",
+    const all: Notification[] = [
+      {
+        kind: "change",
+        workspaceId: "ws_123",
+        topics: ["workspace", "members", "invitations"],
+        origin: "tab_abcdefgh",
+        actorId: "user_1",
+        userId: "user_1",
+      },
+      {
+        kind: "user",
+        userId: "user_1",
+        topics: ["workspaces", "session", "invitations", "account", "security"],
+        origin: "tab_abcdefgh",
+        actorId: "user_1",
+      },
+      { kind: "revoke", workspaceId: "ws_123", userId: "user_1" },
+      { kind: "revoke-user", userId: "user_1" },
+      { kind: "activity" },
+      { kind: "ping" },
+    ]
+    for (const notification of all) {
+      const raw = encodeNotification(notification)
+      expect(raw.length).toBeLessThan(300)
+      expect(parseNotification(raw)).toEqual(notification)
     }
-    const raw = encodeNotification(change)
-    expect(raw.length).toBeLessThan(300)
-    expect(parseNotification(raw)).toEqual(change)
-    expect(parseNotification(encodeNotification({ kind: "ping" }))).toEqual({
-      kind: "ping",
-    })
-    expect(parseNotification(encodeNotification({ kind: "activity" }))).toEqual(
-      { kind: "activity" }
-    )
   })
 
   test("drops anything off-shape", () => {
     for (const raw of [
       "nope",
       "{}",
-      '{"kind":"change","workspaceId":"s","topics":[]}',
-      '{"kind":"change","workspaceId":"s","topics":["secrets"]}',
-      '{"kind":"change","workspaceId":"s","topics":["members"],"origin":"a b"}',
+      '{"kind":"change","workspaceId":"w","topics":[]}',
+      '{"kind":"change","workspaceId":"w","topics":["secrets"]}',
+      // A user topic is not a workspace topic, and the other way around.
+      '{"kind":"change","workspaceId":"w","topics":["account"]}',
+      '{"kind":"user","userId":"u","topics":["members"]}',
+      '{"kind":"user","topics":["account"]}',
+      '{"kind":"change","workspaceId":"w","topics":["members"],"origin":"a b"}',
       '{"kind":"revoke"}',
+      '{"kind":"revoke-user"}',
     ]) {
       expect(parseNotification(raw)).toBeNull()
     }

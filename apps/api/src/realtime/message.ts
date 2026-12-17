@@ -1,18 +1,32 @@
 import { z } from "zod"
 
 /**
- * What changed, never the data:
- * - `workspace`: the workspace itself (name, logo, owner label).
- * - `members`: who is in it and what each holds (joined, removed, access).
- * - `invitations`: the pending invitations.
- * - `me`: the receiver's own rights and workspaces (sent to one person).
- * Each one is also a new line in the audit log, which the client refreshes.
+ * What changed in a workspace, as every member sees it. `workspace` is its
+ * data and the caller's own rights in it, `members` the people and what each
+ * holds, `invitations` the pending invitations (which the members query
+ * carries).
  */
-const REALTIME_TOPICS = ["workspace", "members", "invitations", "me"] as const
+const WORKSPACE_TOPICS = ["workspace", "members", "invitations"] as const
 
-export type RealtimeTopic = (typeof REALTIME_TOPICS)[number]
+/**
+ * What changed for one person, whatever the workspace: `workspaces` the list
+ * of workspaces they belong to, `session` which workspace is active (or
+ * whether the session still is), `invitations` the inbox, `account` their name
+ * and address, `security` their sessions and passkeys.
+ */
+const USER_TOPICS = [
+  "workspaces",
+  "session",
+  "invitations",
+  "account",
+  "security",
+] as const
 
-const topicSchema = z.enum(REALTIME_TOPICS)
+export type WorkspaceTopic = (typeof WORKSPACE_TOPICS)[number]
+export type UserTopic = (typeof USER_TOPICS)[number]
+
+const workspaceTopicSchema = z.enum(WORKSPACE_TOPICS)
+const userTopicSchema = z.enum(USER_TOPICS)
 
 /** A per-tab id: opaque, short, nothing that needs escaping in a frame. */
 const ORIGIN_PATTERN = /^[A-Za-z0-9_-]{8,64}$/
@@ -26,25 +40,31 @@ export function parseOrigin(value: string | null | undefined) {
 
 /**
  * What travels through NOTIFY (limit 8000 bytes; this stays far below it).
- * Never workspace data: a client that hears about a change refetches through
- * the access-checked endpoints, so what it may read stays decided there.
+ * Never data: member emails are only for those who may read them, so a client
+ * that hears about a change refetches through the access-checked endpoints.
  */
 const notificationSchema = z.discriminatedUnion("kind", [
+  // Something changed in a workspace: the workspace room hears it.
   z.object({
     kind: z.literal("change"),
     workspaceId: z.string().min(1).max(100),
-    topics: z.array(topicSchema).min(1).max(REALTIME_TOPICS.length),
+    topics: z.array(workspaceTopicSchema).min(1).max(WORKSPACE_TOPICS.length),
     origin: z.string().regex(ORIGIN_PATTERN).optional(),
     /**
      * Who made the change. The origin is only echoed to this person's own
      * streams, so nobody can silence another member's refresh by forging it.
      */
     actorId: z.string().min(1).max(100).optional(),
-    /**
-     * Only this person's streams hear it: their own access. Without it, the
-     * whole workspace does.
-     */
+    /** Only this person's streams hear it. Without it, the whole workspace does. */
     userId: z.string().min(1).max(100).optional(),
+  }),
+  // Something changed for one person: only their user room hears it.
+  z.object({
+    kind: z.literal("user"),
+    userId: z.string().min(1).max(100),
+    topics: z.array(userTopicSchema).min(1).max(USER_TOPICS.length),
+    origin: z.string().regex(ORIGIN_PATTERN).optional(),
+    actorId: z.string().min(1).max(100).optional(),
   }),
   // Closes a person's streams in a workspace; without `userId`, everyone's
   // (the workspace was deleted).
@@ -53,8 +73,13 @@ const notificationSchema = z.discriminatedUnion("kind", [
     workspaceId: z.string().min(1).max(100),
     userId: z.string().min(1).max(100).optional(),
   }),
+  // Closes all of a person's streams (the account was deleted or suspended).
+  z.object({
+    kind: z.literal("revoke-user"),
+    userId: z.string().min(1).max(100),
+  }),
   // Something the platform admin's activity page counts happened outside any
-  // workspace stream (an account, a sign-in, a workspace created). Only the
+  // workspace room (an account, a sign-in, a workspace created). Only the
   // admins' streams hear it, and it carries nothing.
   z.object({ kind: z.literal("activity") }),
   // The listener's own liveness probe; carries nothing.

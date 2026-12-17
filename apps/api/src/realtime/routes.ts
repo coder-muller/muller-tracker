@@ -1,7 +1,7 @@
-import { Hono } from "hono"
+import { Hono, type Context } from "hono"
 
-import { ApiError } from "../http/errors"
-import type { WorkspaceEnv } from "../workspaces/context"
+import { requireSession, type SessionEnv } from "../http/session"
+import { loadWorkspaceContext } from "../workspaces/context"
 import { assertWorkspaceUnchanged } from "../workspaces/workspace-header"
 import {
   isAtCapacity,
@@ -14,6 +14,7 @@ import { sseFrame, sseResponse } from "./sse"
 function frameOf(event: RoomEvent) {
   if (event.type === "change") {
     return sseFrame("change", {
+      room: event.room,
       topics: event.topics,
       at: event.at,
       origin: event.origin ?? null,
@@ -23,39 +24,53 @@ function frameOf(event: RoomEvent) {
 }
 
 /**
- * `GET /api/workspaces/realtime?workspace=<id>`, mounted under the workspaces
- * chain (session, same workspace, membership). EventSource cannot send
- * `x-workspace-id`, so the workspace rides in the query and must equal the
- * session's active workspace.
- *
- * Frames: `ready`, `change`, `resync`, `revoked`, plus `ping` every 25 s and
- * `max-age` right before the 15-minute close (both with `{}` data), which a
- * client uses to tell a live stream from a dead one.
+ * Refusing before the stream matters: an EventSource retries a stream that
+ * closes but gives up on a non-200, so a full process sends the tab to
+ * polling instead of into a connect-and-drop loop.
  */
-export const realtimeRoutes = new Hono<WorkspaceEnv>().get("/", (c) => {
-  const claimed = c.req.query("workspace")
-  if (!claimed) {
-    throw new ApiError(400, "INVALID_INPUT", "The workspace query is required")
-  }
-  assertWorkspaceUnchanged(claimed, c.var.session.activeOrganizationId)
-
-  // Refusing before the stream matters: an EventSource retries a stream that
-  // closes but gives up on a non-200, so a full process sends the tab to
-  // polling instead of into a connect-and-drop loop.
-  const userId = c.var.user.id
-  if (isAtCapacity() || isUserAtCapacity(userId)) {
-    return c.json(
-      { code: "REALTIME_FULL", message: "Too many open streams" },
-      503,
-      { "Retry-After": "30" }
-    )
-  }
-
-  const { organizationId } = c.var.workspace
-  return sseResponse(c, ({ send, close }) =>
-    subscribe(organizationId, userId, (event) => {
-      send(frameOf(event))
-      if (event.type === "revoked") close()
-    })
+function full(c: Context) {
+  return c.json(
+    { code: "REALTIME_FULL", message: "Too many open streams" },
+    503,
+    { "Retry-After": "30" }
   )
-})
+}
+
+/**
+ * `GET /api/realtime?workspace=<id>`: one stream per tab. It always joins the
+ * caller's own user room (their inbox, workspaces, account) and, when
+ * `workspace` is given, that workspace's room. EventSource cannot send
+ * `x-workspace-id`, so the workspace rides in the query; it must equal the
+ * session's active workspace and the caller must be a member of it (a stale
+ * claim answers 409 WORKSPACE_CHANGED, a non-member 400 NO_ACTIVE_WORKSPACE).
+ * Nobody can name another person's user room: it is always the session's.
+ *
+ * Frames: `ready`, `change` (with `room`: `workspace` or `user`), `resync`,
+ * `revoked`, plus `ping` every 25 s and `max-age` right before the 15-minute
+ * close (both with `{}` data), which a client uses to tell a live stream from
+ * a dead one.
+ */
+export const realtimeRoutes = new Hono<SessionEnv>()
+  .use(requireSession)
+  .get("/", async (c) => {
+    const userId = c.var.user.id
+    if (isAtCapacity() || isUserAtCapacity(userId)) return full(c)
+
+    const claimed = c.req.query("workspace")?.trim() || null
+    if (claimed) {
+      assertWorkspaceUnchanged(claimed, c.var.session.activeOrganizationId)
+    }
+
+    // Membership is checked before anything opens: only members of the
+    // workspace hear its room.
+    const workspaceId = claimed
+      ? (await loadWorkspaceContext(userId, claimed)).organizationId
+      : null
+
+    return sseResponse(c, ({ send, close }) =>
+      subscribe(userId, workspaceId, (event) => {
+        send(frameOf(event))
+        if (event.type === "revoked") close()
+      })
+    )
+  })
