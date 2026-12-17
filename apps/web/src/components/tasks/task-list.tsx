@@ -199,7 +199,14 @@ function Sections({
   return (
     <div className="flex flex-col gap-2 px-2">
       {sections.map(({ header, rows }) => (
-        <section key={header.key} aria-label={header.key}>
+        <section
+          key={header.key}
+          aria-label={
+            header.group.type === "status"
+              ? STATUS_LABEL[header.group.status]
+              : (byId.get(header.group.projectId)?.name ?? "Projeto")
+          }
+        >
           <div
             className={`${SECTION_HEADER} sticky top-0 z-10 bg-background/90 backdrop-blur-sm`}
           >
