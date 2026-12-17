@@ -24,6 +24,13 @@ export const STREAM_BACKLOG_LIMIT = -64
  */
 export const STREAM_MAX_AGE_MS = 15 * 60 * 1000
 
+/**
+ * Each stream's age is spread by this fraction either way (12 to 18 minutes),
+ * so streams opened together (a deploy, a network blip) do not all end, and
+ * reconnect, in the same second.
+ */
+export const STREAM_MAX_AGE_JITTER = 0.2
+
 /** Ceiling on concurrent streams one process holds; the 1001st gets a 503. */
 export const MAX_STREAMS = 1000
 

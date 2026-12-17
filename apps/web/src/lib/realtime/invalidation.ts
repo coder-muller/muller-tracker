@@ -135,7 +135,7 @@ export function parseChange(data: string): RealtimeChange {
 /** Exponential backoff with full jitter for streams that must be reopened by hand. */
 export function reconnectDelay(failures: number, random = Math.random()) {
   const ceiling = Math.min(RECONNECT_BASE_MS * 2 ** failures, RECONNECT_MAX_MS)
-  return Math.round(ceiling / 2 + (random * ceiling) / 2)
+  return Math.round(ceiling / 5 + (random * ceiling * 4) / 5)
 }
 
 type Batch = Map<string, QueryKey>

@@ -4,10 +4,17 @@ import {
   HEARTBEAT_MS,
   RETRY_HINT_MS,
   STREAM_BACKLOG_LIMIT,
+  STREAM_MAX_AGE_JITTER,
   STREAM_MAX_AGE_MS,
 } from "./constants"
 
 const encoder = new TextEncoder()
+
+/** This stream's max age: 15 minutes, give or take 20%. */
+export function streamMaxAge(random = Math.random()) {
+  const spread = STREAM_MAX_AGE_MS * STREAM_MAX_AGE_JITTER
+  return Math.round(STREAM_MAX_AGE_MS - spread + random * 2 * spread)
+}
 
 /** One named SSE frame with a JSON payload. */
 export function sseFrame(event: string, data: unknown) {
@@ -61,7 +68,7 @@ export type SseControls = {
  * A long-lived `text/event-stream` response with the guarantees every
  * stream of this API keeps: a `ping` frame every 25 s (one shared ticker for
  * the whole process), a `max-age` frame
- * and a close at 15 minutes (authorization is resolved once, at connect, so
+ * and a close at about 15 minutes, 12 to 18 (authorization is resolved once, at connect, so
  * the browser reconnects and authenticates again), a reader that stalls is
  * dropped rather than buffered, and one teardown path for abort, max age, a
  * dead controller and the runtime cancelling the body.
@@ -124,7 +131,7 @@ export function sseResponse(
       const maxAge = setTimeout(() => {
         send(sseFrame("max-age", {}))
         close()
-      }, STREAM_MAX_AGE_MS)
+      }, streamMaxAge())
       closeStream = close
 
       const unsubscribe = subscribe({ send, close })

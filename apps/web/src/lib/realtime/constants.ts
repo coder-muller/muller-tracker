@@ -22,8 +22,11 @@ export const WATCHDOG_TICK_MS = 5_000
 /** A tab hidden longer than this reconnects and resyncs when shown again. */
 export const HIDDEN_RECONNECT_MS = 60_000
 
-/** Reconnect delay (exponential, jittered) for a stream that was closed by hand. */
-export const RECONNECT_BASE_MS = 5_000
+/**
+ * Reconnect delay (exponential, jittered over 80% of its ceiling, so the
+ * first window is 2 to 10 s) for a stream that was closed by hand.
+ */
+export const RECONNECT_BASE_MS = 10_000
 export const RECONNECT_MAX_MS = 120_000
 
 /** Mirrors the server's topics (`apps/api/src/realtime/message.ts`). */

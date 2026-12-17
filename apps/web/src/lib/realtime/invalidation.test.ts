@@ -123,8 +123,11 @@ describe("parseChange", () => {
 
 describe("reconnectDelay", () => {
   test("backs off with jitter up to the cap", () => {
-    expect(reconnectDelay(0, 0)).toBe(2500)
-    expect(reconnectDelay(0, 1)).toBe(5000)
+    // The first window is 2 to 10 s: a deploy's streams do not all return
+    // in the same second.
+    expect(reconnectDelay(0, 0)).toBe(2000)
+    expect(reconnectDelay(0, 1)).toBe(10_000)
     expect(reconnectDelay(30, 1)).toBe(120_000)
+    expect(reconnectDelay(30, 0)).toBe(24_000)
   })
 })
