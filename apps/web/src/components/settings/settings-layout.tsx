@@ -3,9 +3,11 @@ import { Link, Outlet, useLocation } from "@tanstack/react-router"
 import {
   IconAdjustmentsHorizontal,
   IconArrowLeft,
+  IconFolders,
   IconHistory,
   IconMail,
   IconMenu2,
+  IconRobot,
   IconUser,
   IconUsers,
 } from "@tabler/icons-react"
@@ -34,6 +36,8 @@ import type { CurrentWorkspace } from "@/lib/workspaces/types"
 type SettingsPath =
   | "/settings/workspace"
   | "/settings/members"
+  | "/settings/projects"
+  | "/settings/agents"
   | "/settings/audit"
   | "/settings/account"
   | "/settings/invitations"
@@ -61,6 +65,8 @@ const GROUPS: readonly { label: string; entries: readonly NavEntry[] }[] = [
         icon: IconAdjustmentsHorizontal,
       },
       { to: "/settings/members", label: "Membros", icon: IconUsers },
+      { to: "/settings/projects", label: "Projetos", icon: IconFolders },
+      { to: "/settings/agents", label: "Agentes", icon: IconRobot },
       {
         to: "/settings/audit",
         label: "Auditoria",
