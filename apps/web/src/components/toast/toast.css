@@ -1,0 +1,67 @@
+/*
+ * The toast's own motion: the success check draws in once the card lands,
+ * the loading ring spins, and the ring around the close button counts the
+ * time down. The countdown stops whenever Sonner stops its timer: the stack
+ * open (hover, focus), a swipe under way, or the page hidden.
+ */
+
+@keyframes toast-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes toast-timer {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes toast-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.toast-draw {
+  animation: toast-draw 260ms var(--ease-out-strong) 140ms both;
+}
+
+.toast-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: toast-spin 0.8s linear infinite;
+}
+
+.toast-timer {
+  animation-name: toast-timer;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+[data-sonner-toast][data-expanded="true"] .toast-timer,
+[data-sonner-toast][data-swiping="true"] .toast-timer,
+html[data-page-hidden] .toast-timer {
+  animation-play-state: paused;
+}
+
+/* Touch: the card follows the finger, so the browser must not scroll or zoom under it. */
+[data-sonner-toast] {
+  touch-action: pan-y;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-draw {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
+  }
+  .toast-spin {
+    animation-duration: 1.6s;
+  }
+}
