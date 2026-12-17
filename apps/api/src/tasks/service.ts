@@ -4,6 +4,7 @@ import { getDb } from "../db"
 import { projects, taskEvents, tasks } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { Executor } from "../workspaces/db"
+import { scopeCondition, type ProjectScope } from "../workspaces/project-scope"
 import { eventRow, type Actor, type NewEvent } from "./actor"
 import { newId } from "./ids"
 import { iso, notFound } from "./queries"
@@ -100,6 +101,8 @@ function invalidStatus(message: string): never {
 export async function createTask(input: {
   organizationId: string
   projectId: string
+  /** What the actor may see: a project outside it is "not found". */
+  scope: ProjectScope
   title: string
   description?: string | undefined
   priority?: Priority | undefined
@@ -116,7 +119,8 @@ export async function createTask(input: {
         and(
           eq(projects.id, input.projectId),
           eq(projects.organizationId, input.organizationId),
-          isNull(projects.archivedAt)
+          isNull(projects.archivedAt),
+          scopeCondition(projects.id, input.scope)
         )
       )
       .returning({

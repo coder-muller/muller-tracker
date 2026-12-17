@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { ZodError } from "zod"
 
+import { ALL_PROJECTS } from "../workspaces/project-scope"
 import { getDb } from "../db"
 import { ApiError } from "../http/errors"
 import type { Actor } from "../tasks/actor"
@@ -90,8 +91,10 @@ export function createMcpServer(context: McpContext) {
   )
 
   /** Tell the web clients: only the task named, and the counts when it changed status. */
-  const announce = (taskId: string, counts = false) =>
-    announceTasksFromAgent(organizationId, [taskId], { counts })
+  const announce = (task: { id: string; projectId: string }, counts = false) =>
+    announceTasksFromAgent(organizationId, [task.projectId], [task.id], {
+      counts,
+    })
 
   server.registerTool(
     "list_projects",
@@ -103,7 +106,11 @@ export function createMcpServer(context: McpContext) {
     },
     () =>
       guarded(async () =>
-        text(formatProjects(await listActiveProjects(db, organizationId)))
+        text(
+          formatProjects(
+            await listActiveProjects(db, organizationId, ALL_PROJECTS)
+          )
+        )
       )
   )
 
@@ -117,9 +124,13 @@ export function createMcpServer(context: McpContext) {
     },
     ({ project, status, limit }) =>
       guarded(async () => {
-        const projects = await listActiveProjects(db, organizationId)
+        const projects = await listActiveProjects(
+          db,
+          organizationId,
+          ALL_PROJECTS
+        )
         const wanted = project
-          ? await resolveProject(db, organizationId, project)
+          ? await resolveProject(db, organizationId, project, ALL_PROJECTS)
           : null
         const keys = new Map(projects.map((row) => [row.id, row.key]))
         const statuses = statusesOf(status)
@@ -151,9 +162,9 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task)
+        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
         const [detail, history, prints] = await Promise.all([
-          loadTaskDetail(organizationId, ref.id),
+          loadTaskDetail(organizationId, ref.id, ALL_PROJECTS),
           listEvents(db, {
             organizationId,
             taskId: ref.id,
@@ -188,13 +199,13 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task)
+        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
         const claim = await claimTask({
           organizationId,
           taskId: ref.id,
           actor,
         })
-        announce(ref.id, !claim.renewed)
+        announce(ref, !claim.renewed)
         return text(
           `${claim.renewed ? "You already held" : "Claimed"} ${ref.code}. Your lease runs until ${when(claim.leaseExpiresAt)} (${LEASE_MINUTES} minutes from now).\n` +
             `Call heartbeat (or comment) at least every ~${HEARTBEAT_EVERY_MINUTES} minutes while you work, or the task goes back to "A fazer" and your next call on it fails.\n` +
@@ -213,14 +224,14 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, note }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task)
+        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
         const result = await heartbeat({
           organizationId,
           taskId: ref.id,
           actor,
           note,
         })
-        announce(ref.id)
+        announce(ref)
         return text(
           `Lease on ${ref.code} renewed until ${when(result.leaseExpiresAt)}. Send the next signal within ~${HEARTBEAT_EVERY_MINUTES} minutes.${note ? " Your note was added to the history." : ""}`
         )
@@ -237,9 +248,9 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, body }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task)
+        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
         await addComment({ organizationId, taskId: ref.id, actor, body })
-        announce(ref.id)
+        announce(ref)
         return text(
           `Comment added to ${ref.code}. If you hold the task, its lease was renewed too.`
         )
@@ -256,14 +267,14 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, url }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task)
+        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
         const result = await linkPr({
           organizationId,
           taskId: ref.id,
           actor,
           url,
         })
-        announce(ref.id)
+        announce(ref)
         return text(
           `Linked ${result.url} to ${ref.code} (the lease was renewed). When the work is ready, call submit_for_review with a summary.`
         )
@@ -280,7 +291,7 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, prUrl, summary }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task)
+        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
         const result = await submitForReview({
           organizationId,
           taskId: ref.id,
@@ -288,7 +299,7 @@ export function createMcpServer(context: McpContext) {
           prUrl,
           summary,
         })
-        announce(ref.id, true)
+        announce(ref, true)
         return text(
           `${ref.code} is now ${statusText("review")} with ${result.prUrl}. Your claim ended: stop working on it.\n` +
             `A person will approve it or return it with a comment. If it comes back, get_task shows the REVIEW FEEDBACK.`
@@ -306,9 +317,9 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, reason }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task)
+        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
         await releaseTask({ organizationId, taskId: ref.id, actor, reason })
-        announce(ref.id, true)
+        announce(ref, true)
         return text(
           `${ref.code} is back in ${statusText("todo")} and free for someone else. Your reason is in its history.`
         )
@@ -325,16 +336,22 @@ export function createMcpServer(context: McpContext) {
     },
     ({ project, title, description, priority }) =>
       guarded(async () => {
-        const found = await resolveProject(db, organizationId, project)
+        const found = await resolveProject(
+          db,
+          organizationId,
+          project,
+          ALL_PROJECTS
+        )
         const created = await createTask({
           organizationId,
           projectId: found.id,
+          scope: ALL_PROJECTS,
           title,
           description,
           priority,
           actor,
         })
-        announce(created.id, true)
+        announce(created, true)
         return text(
           `Created ${taskCode(found.key, created.number)} in ${found.name}, in ${statusText("todo")}, unclaimed. Claim it with claim_task only if you were asked to work on it.`
         )
@@ -351,9 +368,9 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task)
+        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
         await completeAsAgent({ organizationId, taskId: ref.id, actor })
-        announce(ref.id, true)
+        announce(ref, true)
         return text(`${ref.code} is now ${statusText("done")}.`)
       })
   )

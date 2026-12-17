@@ -12,9 +12,9 @@ import { buildImageKey, parseImageKey } from "../images/policy"
 import { finalizeBody, taskUploadUrlBody } from "../images/schema"
 import { createUploadUrl, finalizeUpload } from "../images/service"
 import { requirePermission, type WorkspaceEnv } from "../workspaces/context"
+import type { ProjectScope } from "../workspaces/project-scope"
 import { userActor } from "./actor"
 import { announceTasks } from "./announce"
-import { isId } from "./ids"
 import { removeTaskImage, taskImageStore } from "./images"
 import {
   assertTaskExists,
@@ -114,7 +114,7 @@ function prUrlOf(value: string | null | undefined) {
  */
 export const tasksRoutes = new Hono<WorkspaceEnv>()
   .get("/", queryParams(listQuery), async (c) => {
-    const { organizationId } = c.var.workspace
+    const { organizationId, projectScope } = c.var.workspace
     const query = c.req.valid("query")
     const statuses = parseStatuses(query.status)
     const db = getDb()
@@ -123,13 +123,18 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       query.project === "all"
         ? "all"
         : (
-            await resolveProject(db, organizationId, query.project, {
-              allowArchived: true,
-            })
+            await resolveProject(
+              db,
+              organizationId,
+              query.project,
+              projectScope,
+              { allowArchived: true }
+            )
           ).id
     return c.json(
       await listTasksPage(db, {
         organizationId,
+        scope: projectScope,
         project,
         statuses,
         cursor: query.cursor,
@@ -139,17 +144,20 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
   })
 
   .post("/", jsonBody(createBody), async (c) => {
-    const { organizationId } = c.var.workspace
+    const { organizationId, projectScope } = c.var.workspace
     const body = c.req.valid("json")
     const created = await createTask({
       organizationId,
       projectId: body.projectId,
+      scope: projectScope,
       title: body.title,
       description: body.description,
       priority: body.priority,
       actor: userActor(c),
     })
-    announceTasks(c, organizationId, [created.id], { counts: true })
+    announceTasks(c, organizationId, [created.projectId], [created.id], {
+      counts: true,
+    })
     const task: TaskRow = {
       id: created.id,
       projectId: created.projectId,
@@ -168,14 +176,24 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
   })
 
   .get("/:id", async (c) => {
-    const { organizationId } = c.var.workspace
-    const id = await taskIdOf(organizationId, c.req.param("id"))
-    return c.json({ task: await loadTaskDetail(organizationId, id) })
+    const { organizationId, projectScope } = c.var.workspace
+    const { id } = await taskIdOf(
+      organizationId,
+      projectScope,
+      c.req.param("id")
+    )
+    return c.json({
+      task: await loadTaskDetail(organizationId, id, projectScope),
+    })
   })
 
   .patch("/:id", jsonBody(updateBody), async (c) => {
-    const { organizationId } = c.var.workspace
-    const id = await taskIdOf(organizationId, c.req.param("id"))
+    const { organizationId, projectScope } = c.var.workspace
+    const { id, projectId } = await taskIdOf(
+      organizationId,
+      projectScope,
+      c.req.param("id")
+    )
     const body = c.req.valid("json")
     const result = await updateTask({
       organizationId,
@@ -190,30 +208,42 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       },
     })
     if (result.changed) {
-      announceTasks(c, organizationId, [id], {
+      announceTasks(c, organizationId, [projectId], [id], {
         counts: body.status !== undefined,
       })
     }
-    return c.json({ task: await loadTaskDetail(organizationId, id) })
+    return c.json({
+      task: await loadTaskDetail(organizationId, id, projectScope),
+    })
   })
 
   .post("/:id/approve", async (c) => {
-    const { organizationId } = c.var.workspace
-    const id = await taskIdOf(organizationId, c.req.param("id"))
+    const { organizationId, projectScope } = c.var.workspace
+    const { id, projectId } = await taskIdOf(
+      organizationId,
+      projectScope,
+      c.req.param("id")
+    )
     await reviewTask({
       organizationId,
       taskId: id,
       actor: userActor(c),
       action: "approve",
     })
-    announceTasks(c, organizationId, [id], { counts: true })
-    return c.json({ task: await loadTaskDetail(organizationId, id) })
+    announceTasks(c, organizationId, [projectId], [id], { counts: true })
+    return c.json({
+      task: await loadTaskDetail(organizationId, id, projectScope),
+    })
   })
 
   // Devolver: back to "A fazer" with the reason, which the next agent reads.
   .post("/:id/return", jsonBody(returnBody), async (c) => {
-    const { organizationId } = c.var.workspace
-    const id = await taskIdOf(organizationId, c.req.param("id"))
+    const { organizationId, projectScope } = c.var.workspace
+    const { id, projectId } = await taskIdOf(
+      organizationId,
+      projectScope,
+      c.req.param("id")
+    )
     await reviewTask({
       organizationId,
       taskId: id,
@@ -221,52 +251,72 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       action: "return",
       comment: c.req.valid("json").comment,
     })
-    announceTasks(c, organizationId, [id], { counts: true })
-    return c.json({ task: await loadTaskDetail(organizationId, id) })
+    announceTasks(c, organizationId, [projectId], [id], { counts: true })
+    return c.json({
+      task: await loadTaskDetail(organizationId, id, projectScope),
+    })
   })
 
   .post("/:id/complete", async (c) => {
-    const { organizationId } = c.var.workspace
-    const id = await taskIdOf(organizationId, c.req.param("id"))
+    const { organizationId, projectScope } = c.var.workspace
+    const { id, projectId } = await taskIdOf(
+      organizationId,
+      projectScope,
+      c.req.param("id")
+    )
     await reviewTask({
       organizationId,
       taskId: id,
       actor: userActor(c),
       action: "complete",
     })
-    announceTasks(c, organizationId, [id], { counts: true })
-    return c.json({ task: await loadTaskDetail(organizationId, id) })
+    announceTasks(c, organizationId, [projectId], [id], { counts: true })
+    return c.json({
+      task: await loadTaskDetail(organizationId, id, projectScope),
+    })
   })
 
   .get("/:id/events", queryParams(eventsQuery), async (c) => {
-    const { organizationId } = c.var.workspace
-    const id = await taskIdOf(organizationId, c.req.param("id"))
+    const { organizationId, projectScope } = c.var.workspace
+    const { id } = await taskIdOf(
+      organizationId,
+      projectScope,
+      c.req.param("id")
+    )
     const { cursor, limit } = c.req.valid("query")
     const db = getDb()
     const [page] = await Promise.all([
       listEvents(db, { organizationId, taskId: id, cursor, limit }),
-      assertTaskExists(db, organizationId, id),
+      assertTaskExists(db, organizationId, id, projectScope),
     ])
     return c.json(page)
   })
 
   .post("/:id/comments", jsonBody(commentBody), async (c) => {
-    const { organizationId } = c.var.workspace
-    const id = await taskIdOf(organizationId, c.req.param("id"))
+    const { organizationId, projectScope } = c.var.workspace
+    const { id, projectId } = await taskIdOf(
+      organizationId,
+      projectScope,
+      c.req.param("id")
+    )
     const { event } = await addComment({
       organizationId,
       taskId: id,
       actor: userActor(c),
       body: c.req.valid("json").body,
     })
-    announceTasks(c, organizationId, [id])
+    announceTasks(c, organizationId, [projectId], [id])
     return c.json({ event }, 201)
   })
 
   .post("/:id/images/upload-url", jsonBody(taskUploadUrlBody), async (c) => {
-    const { organizationId } = c.var.workspace
-    const id = await taskIdOf(organizationId, c.req.param("id"))
-    await assertTaskExists(getDb(), organizationId, id)
+    const { organizationId, projectScope } = c.var.workspace
+    const { id } = await taskIdOf(
+      organizationId,
+      projectScope,
+      c.req.param("id")
+    )
+    await assertTaskExists(getDb(), organizationId, id, projectScope)
     const { contentType, size } = c.req.valid("json")
     return c.json(
       await createUploadUrl({
@@ -280,8 +330,12 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
   })
 
   .put("/:id/images", jsonBody(finalizeBody), async (c) => {
-    const { organizationId } = c.var.workspace
-    const id = await taskIdOf(organizationId, c.req.param("id"))
+    const { organizationId, projectScope } = c.var.workspace
+    const { id, projectId } = await taskIdOf(
+      organizationId,
+      projectScope,
+      c.req.param("id")
+    )
     let added: TaskImage | undefined
     await finalizeUpload(
       taskImageStore(
@@ -292,20 +346,24 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       ),
       c.req.valid("json").key
     )
-    announceTasks(c, organizationId, [id])
+    announceTasks(c, organizationId, [projectId], [id])
     return c.json({ image: added ?? null }, 201)
   })
 
   .delete("/:id/images/:imageId", async (c) => {
-    const { organizationId } = c.var.workspace
-    const id = await taskIdOf(organizationId, c.req.param("id"))
+    const { organizationId, projectScope } = c.var.workspace
+    const { id, projectId } = await taskIdOf(
+      organizationId,
+      projectScope,
+      c.req.param("id")
+    )
     await removeTaskImage({
       organizationId,
       taskId: id,
       actor: userActor(c),
       imageId: c.req.param("imageId"),
     })
-    announceTasks(c, organizationId, [id])
+    announceTasks(c, organizationId, [projectId], [id])
     return c.json({ removed: true })
   })
 
@@ -313,8 +371,13 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
   .delete("/:id", async (c) => {
     const workspace = c.var.workspace
     requirePermission(workspace, { task: ["delete"] })
-    const { organizationId } = workspace
-    const ref = await resolveTask(getDb(), organizationId, c.req.param("id"))
+    const { organizationId, projectScope } = workspace
+    const ref = await resolveTask(
+      getDb(),
+      organizationId,
+      c.req.param("id"),
+      projectScope
+    )
     const keys = await getDb().transaction(async (tx) => {
       const images = await tx
         .select({ key: taskImages.key })
@@ -355,12 +418,23 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
         return parsed ? [deleteObject(buildImageKey(parsed))] : []
       })
     )
-    announceTasks(c, organizationId, [ref.id], { counts: true })
+    announceTasks(c, organizationId, [ref.projectId], [ref.id], {
+      counts: true,
+    })
     return c.json({ deleted: true })
   })
 
 /** A task id as given, or the id behind a code like `CAL-14`, in this workspace. */
-async function taskIdOf(organizationId: string, ref: string) {
-  if (isId(ref)) return ref
-  return (await resolveTask(getDb(), organizationId, ref)).id
+async function taskIdOf(
+  organizationId: string,
+  scope: ProjectScope,
+  ref: string
+) {
+  const { id, projectId } = await resolveTask(
+    getDb(),
+    organizationId,
+    ref,
+    scope
+  )
+  return { id, projectId }
 }

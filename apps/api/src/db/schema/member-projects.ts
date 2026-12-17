@@ -25,5 +25,7 @@ export const memberProjects = pgTable(
       .default(sql`'{}'::text[]`),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
-  (table) => [index("memberProjects_organizationId_idx").on(table.organizationId)]
+  (table) => [
+    index("memberProjects_organizationId_idx").on(table.organizationId),
+  ]
 )

@@ -67,7 +67,7 @@ async function newTask(title = "Tarefa") {
 }
 
 const scope = () => ({ organizationId: ws.workspaceId })
-const detail = (taskId: string) => loadTaskDetail(ws.workspaceId, taskId)
+const detail = (taskId: string) => loadTaskDetail(ws.workspaceId, taskId, null)
 const kinds = async (taskId: string) =>
   (
     await listEvents(getDb(), {
