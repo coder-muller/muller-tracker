@@ -5,6 +5,7 @@ import { putFile } from "@/lib/images/put-file"
 import { queryKeys } from "@/lib/query-keys"
 import { attachPrint, createPrintUploadUrl, fetchTask } from "@/lib/tasks/api"
 import { settleTask } from "@/lib/tasks/cache"
+import { refreshEventsHead } from "@/lib/tasks/refresh"
 import { printTypeOf } from "@/lib/tasks/composer"
 import { createStore, useStore } from "@/lib/tasks/store"
 import { toast } from "@/lib/toast"
@@ -44,7 +45,7 @@ function finish(upload: PrintUpload) {
   URL.revokeObjectURL(upload.url)
 }
 
-async function sendOne(upload: PrintUpload, file: File) {
+async function sendOne(upload: PrintUpload, file: File, creation: boolean) {
   try {
     const contentType = printTypeOf(file)
     if (!contentType) throw new Error("Not a print")
@@ -59,7 +60,7 @@ async function sendOne(upload: PrintUpload, file: File) {
       (progress) => update(upload.id, { progress }),
       new AbortController().signal
     )
-    await attachPrint(upload.taskId, key, true)
+    await attachPrint(upload.taskId, key, creation)
     return true
   } catch (error) {
     update(upload.id, { failed: true })
@@ -73,13 +74,17 @@ async function sendOne(upload: PrintUpload, file: File) {
 /**
  * Sends the prints of a just-created task, one after the other (a phone on a
  * slow network does not fight itself), then reads the detail again so the
- * stored images take the thumbnails' place.
+ * stored images take the thumbnails' place. `creation` says these are the
+ * prints of the task being made (the composer): the server may then count them
+ * in its "created" entry. Anything else (prints added to an existing task)
+ * leaves it off, so each one shows in the history.
  */
 export async function uploadPrints(
   queryClient: QueryClient,
   workspaceId: string | null,
   taskId: string,
-  files: readonly { file: File; url: string }[]
+  files: readonly { file: File; url: string }[],
+  { creation = false }: { creation?: boolean } = {}
 ) {
   const batch: PrintUpload[] = files.map(({ url }) => ({
     id: crypto.randomUUID(),
@@ -95,7 +100,7 @@ export async function uploadPrints(
     if (!file) continue
     // One print at a time, on purpose: a phone on a slow network does not fight itself.
     // oxlint-disable-next-line eslint/no-await-in-loop
-    if (!(await sendOne(upload, file))) continue
+    if (!(await sendOne(upload, file, creation))) continue
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop
       settleTask(queryClient, workspaceId, await fetchTask(taskId))
@@ -104,6 +109,10 @@ export async function uploadPrints(
         queryKey: queryKeys.taskDetail(workspaceId, taskId),
       })
     }
+    // A folded print changes the "created" entry, and this tab ignores its own
+    // realtime signal: read the top of the history again.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    if (creation) await refreshEventsHead(queryClient, workspaceId, taskId)
     finish(upload)
   }
 }
