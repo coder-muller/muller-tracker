@@ -171,8 +171,8 @@ export function NotFound() {
 
         <ol aria-label="Histórico" className="mt-5 flex flex-col border-t pt-5">
           <Line index={0} active={active === 0} settled={settled}>
-            <span className="font-medium text-foreground">Claude</span> pegou a
-            tarefa
+            <span className="font-medium text-foreground">Um agente</span> pegou
+            a tarefa
           </Line>
           <Line index={1} active={active === 1} settled={settled}>
             procurou <PathText path={pathname} className="max-w-[18ch]" />
