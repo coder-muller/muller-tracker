@@ -1,4 +1,4 @@
-import { and, eq, gt, sql } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 
 import { getDb } from "../db"
 import { taskEvents, taskImages, tasks } from "../db/schema"
@@ -19,39 +19,46 @@ type Scope = {
   actor: Actor
   /**
    * The upload belongs to the task's creation (the composer sends the prints
-   * right after making the task): it counts in the "created" entry instead of
-   * writing an "image_added" of its own.
+   * right after making the task): it may count in the "created" entry instead
+   * of writing an "image_added" of its own (see `foldIntoCreated`). Only the
+   * history folds: the audit log always records the upload.
    */
   creation?: boolean
 }
 
-/** How long after creating a task its prints still count as part of it. */
-const CREATION_WINDOW_MS = 10 * 60_000
-
 /**
  * Counts one more print in the task's "created" entry. False (so the caller
- * writes a regular "image_added") unless that entry is the actor's own and
- * recent: a flag cannot turn a late upload into a silent edit.
+ * writes a regular "image_added") unless that entry is still the task's latest
+ * and is this person's own: once anything else happened, or someone else
+ * uploads, the print is news. The task row is locked by the caller, so
+ * parallel uploads of one batch take turns.
  */
 async function foldIntoCreated(tx: Executor, scope: Scope): Promise<boolean> {
   if (scope.actor.type !== "user") return false
-  const [created] = await tx
-    .select({ id: taskEvents.id, data: taskEvents.data })
+  const [latest] = await tx
+    .select({
+      id: taskEvents.id,
+      kind: taskEvents.kind,
+      actorType: taskEvents.actorType,
+      actorUserId: taskEvents.actorUserId,
+      data: taskEvents.data,
+    })
     .from(taskEvents)
-    .where(
-      and(
-        eq(taskEvents.taskId, scope.taskId),
-        eq(taskEvents.kind, "created"),
-        eq(taskEvents.actorUserId, scope.actor.userId),
-        gt(taskEvents.createdAt, new Date(Date.now() - CREATION_WINDOW_MS))
-      )
-    )
-    .for("update")
-  if (!created) return false
+    .where(eq(taskEvents.taskId, scope.taskId))
+    .orderBy(desc(taskEvents.id))
+    .limit(1)
+  if (
+    !latest ||
+    latest.kind !== "created" ||
+    latest.actorType !== "user" ||
+    latest.actorUserId !== scope.actor.userId
+  ) {
+    return false
+  }
   await tx
     .update(taskEvents)
-    .set({ data: { count: (created.data?.count ?? 0) + 1 } })
-    .where(eq(taskEvents.id, created.id))
+    .set({ data: { count: (latest.data?.count ?? 0) + 1 } })
+    .where(eq(taskEvents.id, latest.id))
   return true
 }
 
@@ -128,10 +135,7 @@ export function taskImageStore(
             })
           )
         }
-        // The creation's own prints are already in "criou a tarefa".
-        if (!folded) {
-          await recordTaskAudit(tx, scope, "task.image_add", [])
-        }
+        await recordTaskAudit(tx, scope, "task.image_add", [], { count: 1 })
         const [signed] = await signTaskImages([
           { id, key, width: meta.width, height: meta.height },
         ])

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm"
 
 import { auditActorOf, recordAudit } from "../audit/record"
-import type { AuditAction, AuditChange } from "../audit/shared"
+import type { AuditAction, AuditChange, AuditDetails } from "../audit/shared"
 import { projects, tasks } from "../db/schema"
 import type { Executor } from "../workspaces/db"
 import type { Actor } from "./actor"
@@ -29,7 +29,8 @@ export async function recordTaskAudit(
   tx: Executor,
   scope: TaskAuditScope,
   action: AuditAction,
-  changes: AuditChange[] = []
+  changes: AuditChange[] = [],
+  extra: Pick<AuditDetails, "count" | "holder"> = {}
 ) {
   const [row] = await tx
     .select({
@@ -45,7 +46,10 @@ export async function recordTaskAudit(
         eq(tasks.organizationId, scope.organizationId)
       )
     )
-  if (!row) return
+  if (!row) {
+    // The caller's transaction rolls back: no change goes unaudited.
+    throw new Error(`Audit: task ${scope.taskId} not found`)
+  }
   const code = taskCode(row.key, row.number)
   await recordAudit(tx, {
     organizationId: scope.organizationId,
@@ -54,6 +58,7 @@ export async function recordTaskAudit(
     target: { id: scope.taskId, label: taskLabel(code, row.title) },
     details: {
       note: code,
+      ...extra,
       ...(changes.length > 0 ? { changes } : {}),
     },
   })
