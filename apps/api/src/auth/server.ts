@@ -38,8 +38,11 @@ import {
   canGrant,
   INVITATION_EXPIRES_IN_DAYS,
   presetOrBasic,
-  randomLogoSeed,
-  workspaceLogoUrl,
+  defaultMarkFor,
+  isMarkPalette,
+  isMarkShape,
+  sentMarkPalette,
+  sentMarkShape,
   memberRole,
   owner,
   OWNER_ROLE,
@@ -551,6 +554,12 @@ function createAuth() {
                 required: false,
                 input: false,
               },
+              /**
+               * The drawn mark. Both are checked on create and update (see
+               * `validateWorkspaceFields`) and by the table's check constraints.
+               */
+              markShape: { type: "string", required: false },
+              markPalette: { type: "string", required: false },
             },
           },
           invitation: {
@@ -590,12 +599,26 @@ function createAuth() {
           })
         },
         organizationHooks: {
-          beforeCreateOrganization: async ({ organization: draft }) => ({
-            data: {
-              ...draft,
-              logo: draft.logo || workspaceLogoUrl(randomLogoSeed()),
-            },
-          }),
+          /**
+           * A new workspace starts on its drawn mark, never a logo (those go
+           * up through the logo routes). A missing half of the mark is filled
+           * in from the name, so the same name always draws the same mark.
+           */
+          beforeCreateOrganization: async ({ organization: draft }) => {
+            const fallback = defaultMarkFor(draft.name ?? "")
+            const shape: unknown = Reflect.get(draft, "markShape")
+            const palette: unknown = Reflect.get(draft, "markPalette")
+            return {
+              data: {
+                ...draft,
+                logo: null,
+                markShape: isMarkShape(shape) ? shape : fallback.shape,
+                markPalette: isMarkPalette(palette)
+                  ? palette
+                  : fallback.palette,
+              },
+            }
+          },
           afterCreateOrganization: async ({ organization: created, user }) => {
             await publishActivity()
             await recordAuditSafely(async () => ({
@@ -609,6 +632,8 @@ function createAuth() {
                   name: created.name,
                   slug: created.slug,
                   logo: created.logo,
+                  markShape: Reflect.get(created, "markShape"),
+                  markPalette: Reflect.get(created, "markPalette"),
                   createdAt: created.createdAt,
                 }),
               },
@@ -647,13 +672,20 @@ function createAuth() {
                   name: schema.workspaces.name,
                   slug: schema.workspaces.slug,
                   logo: schema.workspaces.logo,
+                  markShape: schema.workspaces.markShape,
+                  markPalette: schema.workspaces.markPalette,
                 })
                 .from(schema.workspaces)
                 .where(eq(schema.workspaces.id, organizationId))
                 .limit(1)
               if (!current) return
 
-              const changes = workspaceUpdateChanges(current, next)
+              const sent = {
+                ...next,
+                markShape: sentMarkShape(next),
+                markPalette: sentMarkPalette(next),
+              }
+              const changes = workspaceUpdateChanges(current, sent)
               if (changes.length === 0) return
 
               await recordAudit(getDb(), {
@@ -670,6 +702,12 @@ function createAuth() {
                   ...(next.logo === undefined
                     ? {}
                     : { logo: next.logo || null }),
+                  ...(sent.markShape === undefined
+                    ? {}
+                    : { markShape: sent.markShape }),
+                  ...(sent.markPalette === undefined
+                    ? {}
+                    : { markPalette: sent.markPalette }),
                 }),
               })
             } catch (error) {

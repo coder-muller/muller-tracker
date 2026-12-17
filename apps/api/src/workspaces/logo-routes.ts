@@ -17,19 +17,11 @@ import {
 import { publishToMembers } from "../realtime/announce"
 import { publishFromRequest } from "../realtime/publish"
 import { requirePermission, type WorkspaceEnv } from "./context"
-import { WORKSPACE_LOGO_SEED_PATTERN, workspaceLogoUrl } from "./shared"
 
-const diceBody = z.strictObject({
-  source: z.literal("dice"),
-  seed: z.string().regex(WORKSPACE_LOGO_SEED_PATTERN),
-})
-
-const uploadBody = z.strictObject({
+const logoBody = z.strictObject({
   source: z.literal("upload"),
   key: imageKey,
 })
-
-const logoBody = z.discriminatedUnion("source", [uploadBody, diceBody])
 
 /** The logo shows in the workspace's data and in everyone's switcher. */
 function announceLogo(
@@ -54,7 +46,12 @@ function logoStore(
     write: (value) =>
       getDb().transaction(async (tx) => {
         const [current] = await tx
-          .select({ name: workspaces.name, logo: workspaces.logo })
+          .select({
+            name: workspaces.name,
+            logo: workspaces.logo,
+            markShape: workspaces.markShape,
+            markPalette: workspaces.markPalette,
+          })
           .from(workspaces)
           .where(eq(workspaces.id, organizationId))
           .for("update")
@@ -81,8 +78,8 @@ function logoStore(
 }
 
 /**
- * The workspace's logo: an upload (signed PUT to R2, then finalize), a DiceBear
- * seed, or none (the monogram). Needs the permission to edit the workspace.
+ * The workspace's uploaded logo: signed PUT to R2, then finalize; or none,
+ * which shows the drawn mark. Needs the permission to edit the workspace.
  */
 export const logoRoutes = new Hono<WorkspaceEnv>()
   .post("/upload-url", jsonBody(uploadUrlBody), async (c) => {
@@ -102,19 +99,11 @@ export const logoRoutes = new Hono<WorkspaceEnv>()
   .put("/", jsonBody(logoBody), async (c) => {
     requirePermission(c.var.workspace, { organization: ["update"] })
     const { organizationId } = c.var.workspace
-    const body = c.req.valid("json")
+    const { key } = c.req.valid("json")
     const store = logoStore(organizationId, actorOf(c))
-
-    if (body.source === "upload") {
-      const { image, previousKey } = await finalizeUpload(store, body.key)
-      announceLogo(c, organizationId)
-      return c.json({ logo: image, previousKey })
-    }
-
-    const logo = workspaceLogoUrl(body.seed)
-    const { previousKey } = await replaceValue(store, logo)
+    const { image, previousKey } = await finalizeUpload(store, key)
     announceLogo(c, organizationId)
-    return c.json({ logo, previousKey })
+    return c.json({ logo: image, previousKey })
   })
 
   .delete("/", async (c) => {

@@ -4,6 +4,14 @@ import {
   ALL_PERMISSIONS,
   canGrant,
   ACCESS_PRESETS,
+  DEFAULT_MARK_PALETTE,
+  DEFAULT_MARK_SHAPE,
+  defaultMarkFor,
+  isMarkPalette,
+  isMarkShape,
+  MARK_PALETTES,
+  MARK_SHAPES,
+  markOf,
   diffPermissions,
   permissionEntries,
   presetOf,
@@ -143,5 +151,48 @@ describe("permission catalog", () => {
       ([resource, actions]) => ({ resource, actions: [...actions] })
     )
     expect(described).toEqual(declared)
+  })
+})
+
+describe("the workspace mark", () => {
+  test("14 drawn shapes and 10 palettes, each key once", () => {
+    expect(MARK_SHAPES).toHaveLength(14)
+    expect(MARK_PALETTES).toHaveLength(10)
+    expect(new Set(MARK_SHAPES).size).toBe(14)
+    expect(new Set(MARK_PALETTES).size).toBe(10)
+    expect(isMarkShape(DEFAULT_MARK_SHAPE)).toBe(true)
+    expect(isMarkPalette(DEFAULT_MARK_PALETTE)).toBe(true)
+  })
+
+  test("defaultMarkFor is deterministic and always a known mark", () => {
+    expect(defaultMarkFor("Família Silva")).toEqual(
+      defaultMarkFor("Família Silva")
+    )
+    const seen = new Set<string>()
+    for (const seed of [
+      "",
+      "a",
+      "b",
+      "Família Silva",
+      "Oficina",
+      "x".repeat(300),
+    ]) {
+      const mark = defaultMarkFor(seed)
+      expect(isMarkShape(mark.shape)).toBe(true)
+      expect(isMarkPalette(mark.palette)).toBe(true)
+      seen.add(`${mark.shape}/${mark.palette}`)
+    }
+    // Different names do not all land on one mark.
+    expect(seen.size).toBeGreaterThan(1)
+  })
+
+  test("rejects anything outside the lists", () => {
+    expect(isMarkShape("espiral")).toBe(false)
+    expect(isMarkShape(undefined)).toBe(false)
+    expect(isMarkPalette("neon")).toBe(false)
+    expect(markOf({ markShape: "elos", markPalette: "aco" })).toEqual({
+      shape: "elos",
+      palette: "aco",
+    })
   })
 })

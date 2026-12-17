@@ -235,21 +235,96 @@ export function presetOf(access: MemberAccess): AccessPresetLabel {
 }
 
 /**
- * Workspace logos: DiceBear "slice" on a near-black tile with neon slices. Only
- * the seed varies, so every workspace gets its own mark in one shared style.
+ * How a workspace's mark (the logo it gets without an uploaded picture) is
+ * drawn: one shape in one palette. Only the two keys are stored; the web owns
+ * the drawing. An uploaded logo, when there is one, wins over the mark.
  */
-const WORKSPACE_LOGO_BASE =
-  "https://api.dicebear.com/11.x/slice/svg?backgroundColor=0f0f12&bodyColor=ff2e88,00e5ff,7cff00,ffe600,ff6a00,b400ff"
+export const MARK_SHAPES = [
+  "grade",
+  "anel",
+  "petalas",
+  "barras",
+  "orbita",
+  "inicial",
+  "porca",
+  "engrenagem",
+  "helice",
+  "medidor",
+  "faixas",
+  "degraus",
+  "losango",
+  "elos",
+] as const
+export type MarkShape = (typeof MARK_SHAPES)[number]
 
-export function workspaceLogoUrl(seed: string): string {
-  return `${WORKSPACE_LOGO_BASE}&seed=${encodeURIComponent(seed)}`
+export const MARK_PALETTES = [
+  "espectro",
+  "brasa",
+  "coral",
+  "ametista",
+  "oceano",
+  "petroleo",
+  "mata",
+  "cobre",
+  "aco",
+  "grafite",
+] as const
+export type MarkPalette = (typeof MARK_PALETTES)[number]
+
+export const DEFAULT_MARK_SHAPE: MarkShape = "anel"
+export const DEFAULT_MARK_PALETTE: MarkPalette = "espectro"
+
+export type WorkspaceMark = { shape: MarkShape; palette: MarkPalette }
+
+export function isMarkShape(value: unknown): value is MarkShape {
+  return MARK_SHAPES.some((shape) => shape === value)
 }
 
-/** What `randomLogoSeed` produces; the only seeds the server accepts. */
-export const WORKSPACE_LOGO_SEED_PATTERN = /^[0-9a-z]{8}$/
+export function isMarkPalette(value: unknown): value is MarkPalette {
+  return MARK_PALETTES.some((palette) => palette === value)
+}
 
-/** A short random seed, like DiceBear's own examples (e.g. "fulvs24d"). */
-export function randomLogoSeed(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(8))
-  return Array.from(bytes, (byte) => (byte % 36).toString(36)).join("")
+/** FNV-1a: small, stable across runtimes, and plenty for picking from a list. */
+function hashOf(seed: string) {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < seed.length; index++) {
+    hash ^= seed.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash
+}
+
+/**
+ * The mark a workspace gets when none was chosen: always the same for the
+ * same seed (its name), so creating without a mark is repeatable.
+ */
+export function defaultMarkFor(seed: string): WorkspaceMark {
+  const hash = hashOf(seed)
+  return {
+    shape: MARK_SHAPES[hash % MARK_SHAPES.length] ?? DEFAULT_MARK_SHAPE,
+    palette:
+      MARK_PALETTES[
+        Math.floor(hash / MARK_SHAPES.length) % MARK_PALETTES.length
+      ] ?? DEFAULT_MARK_PALETTE,
+  }
+}
+
+/** The two stored keys of a row, as the mark every wire shape carries. */
+export function markOf(row: {
+  markShape: MarkShape
+  markPalette: MarkPalette
+}): WorkspaceMark {
+  return { shape: row.markShape, palette: row.markPalette }
+}
+
+/** The shape an update body carries, if it is one (checked before this runs). */
+export function sentMarkShape(fields: object): MarkShape | undefined {
+  const value: unknown = Reflect.get(fields, "markShape")
+  return isMarkShape(value) ? value : undefined
+}
+
+/** The palette an update body carries, if it is one. */
+export function sentMarkPalette(fields: object): MarkPalette | undefined {
+  const value: unknown = Reflect.get(fields, "markPalette")
+  return isMarkPalette(value) ? value : undefined
 }

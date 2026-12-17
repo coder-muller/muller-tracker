@@ -3,7 +3,12 @@ import { describe, expect, test } from "bun:test"
 import { snapshotDelta, snapshotOf, workspaceUpdateChanges } from "./record"
 
 describe("workspaceUpdateChanges", () => {
-  const current = { name: "Casa", logo: "a.png" }
+  const current = {
+    name: "Casa",
+    logo: "a.png",
+    markShape: "anel",
+    markPalette: "espectro",
+  } as const
 
   test("diffs only the fields that were sent and changed", () => {
     expect(workspaceUpdateChanges(current, { name: "Lar" })).toEqual([
@@ -20,7 +25,35 @@ describe("workspaceUpdateChanges", () => {
       { field: "logo", from: "a.png", to: null },
     ])
     expect(
-      workspaceUpdateChanges({ name: "Casa", logo: null }, { logo: "" })
+      workspaceUpdateChanges({ ...current, logo: null }, { logo: "" })
+    ).toEqual([])
+  })
+
+  test("the mark is one change, whichever half moved", () => {
+    expect(workspaceUpdateChanges(current, { markPalette: "oceano" })).toEqual([
+      {
+        field: "mark",
+        from: { shape: "anel", palette: "espectro" },
+        to: { shape: "anel", palette: "oceano" },
+      },
+    ])
+    expect(
+      workspaceUpdateChanges(current, { markShape: "elos", markPalette: "aco" })
+    ).toEqual([
+      {
+        field: "mark",
+        from: { shape: "anel", palette: "espectro" },
+        to: { shape: "elos", palette: "aco" },
+      },
+    ])
+  })
+
+  test("a mark that is sent but equal to the stored one is no change", () => {
+    expect(
+      workspaceUpdateChanges(current, {
+        markShape: "anel",
+        markPalette: "espectro",
+      })
     ).toEqual([])
   })
 })

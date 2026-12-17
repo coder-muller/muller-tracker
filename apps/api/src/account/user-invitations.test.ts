@@ -10,6 +10,8 @@ function row(overrides: Partial<UserInvitationRow>): UserInvitationRow {
     workspaceId: "workspace-1",
     workspaceName: "Estúdio Aurora",
     workspaceLogo: "https://logo.example/a.svg",
+    workspaceMarkShape: "anel",
+    workspaceMarkPalette: "espectro",
     inviterName: "Ana",
     ...overrides,
   }
@@ -24,6 +26,7 @@ describe("mapUserInvitations", () => {
           id: "workspace-1",
           name: "Estúdio Aurora",
           logo: "https://logo.example/a.svg",
+          mark: { shape: "anel", palette: "espectro" },
         },
         preset: "basic",
         inviterName: "Ana",
