@@ -6,6 +6,8 @@ import { proofOf, withProof } from "../account/passkey-confirmation"
 import { consumeConfirmation } from "../account/passkey-store"
 import { actorOf, recordAudit, snapshotDelta } from "../audit/record"
 import { auditRoutes } from "../audit/routes"
+import { projectsRoutes } from "../tasks/projects-routes"
+import { tasksRoutes } from "../tasks/routes"
 import { getDb } from "../db"
 import { workspaces } from "../db/schema"
 import { ApiError } from "../http/errors"
@@ -273,3 +275,5 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
   .route("/invitations", invitationsRoutes)
   .route("/logo", logoRoutes)
   .route("/audit", auditRoutes)
+  .route("/projects", projectsRoutes)
+  .route("/tasks", tasksRoutes)

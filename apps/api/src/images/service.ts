@@ -1,12 +1,15 @@
 import { getDb } from "../db"
 import { ApiError } from "../http/errors"
 import { lockBucket, recordSends, sendTimes } from "../send-events"
+import { imageSize } from "./dimensions"
 import {
   buildImageKey,
   buildImageUrl,
   contentTypeForExtension,
   hasImageSignature,
+  maxBytesOf,
   newTmpKey,
+  slotAcceptsType,
   OBJECT_CACHE_CONTROL,
   parseImageUrl,
   parseTmpKey,
@@ -15,6 +18,7 @@ import {
   URL_EXPIRES_IN_SECONDS,
   type ImageSlot,
   type ParsedImage,
+  type StoredContentType,
 } from "./policy"
 import {
   copyObject,
@@ -24,10 +28,19 @@ import {
   headObject,
   readObjectHead,
 } from "./objects"
-import { IMAGE_MAX_BYTES, type ImageContentType } from "./shared"
+
+/** What finalizing learned about the file, for stores that keep it (task prints). */
+export type ImageMeta = { bytes: number; width: number; height: number }
+
+/** Enough of a JPEG for its frame header, which can follow a large EXIF block. */
+const MEASURE_BYTES = 256 * 1024
+
+const megabytes = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`
 
 /** Upload URLs per user and slot per hour: far past honest use. */
 const UPLOAD_URLS_PER_HOUR = 30
+/** Prints on tasks come in batches (a paste of several screenshots). */
+const TASK_UPLOAD_URLS_PER_HOUR = 200
 const HOUR_MS = 60 * 60 * 1000
 
 /**
@@ -38,7 +51,9 @@ const HOUR_MS = 60 * 60 * 1000
 export type ImageStore = {
   slot: ImageSlot
   ownerId: string
-  write: (value: string | null) => Promise<string | null>
+  /** Read the pixel size while finalizing and hand it to `write` as `meta`. */
+  measure?: boolean
+  write: (value: string | null, meta?: ImageMeta) => Promise<string | null>
 }
 
 /** A signed GET for a stored image, stable inside one signing window. */
@@ -73,10 +88,22 @@ export async function createUploadUrl(input: {
   userId: string
   slot: ImageSlot
   ownerId: string
-  contentType: ImageContentType
+  contentType: StoredContentType
   size: number
 }) {
+  if (!slotAcceptsType(input.slot, input.contentType)) {
+    throw new ApiError(400, "IMAGE_TYPE", "That image type is not accepted")
+  }
+  if (input.size > maxBytesOf(input.slot)) {
+    throw new ApiError(
+      400,
+      "IMAGE_TOO_LARGE",
+      `The image is over ${megabytes(maxBytesOf(input.slot))}`
+    )
+  }
   const bucket = `image-upload:${input.slot}:${input.userId}`
+  const perHour =
+    input.slot === "task" ? TASK_UPLOAD_URLS_PER_HOUR : UPLOAD_URLS_PER_HOUR
   const now = new Date()
 
   await getDb().transaction(async (tx) => {
@@ -87,7 +114,7 @@ export async function createUploadUrl(input: {
       new Date(now.getTime() - HOUR_MS)
     )
     const first = recent[0]
-    if (first && recent.length >= UPLOAD_URLS_PER_HOUR) {
+    if (first && recent.length >= perHour) {
       throw new ApiError(
         429,
         "IMAGE_RATE_LIMITED",
@@ -181,12 +208,16 @@ export async function finalizeUpload(store: ImageStore, tmpKey: string) {
   if (object.contentLength <= 0) {
     throw await reject("IMAGE_INVALID", "The file is empty")
   }
-  if (object.contentLength > IMAGE_MAX_BYTES) {
-    throw await reject("IMAGE_TOO_LARGE", "The image is over 1 MB")
+  const maxBytes = maxBytesOf(store.slot)
+  if (object.contentLength > maxBytes) {
+    throw await reject(
+      "IMAGE_TOO_LARGE",
+      `The image is over ${megabytes(maxBytes)}`
+    )
   }
   const contentType = contentTypeForExtension(parsed.extension)
   if (object.contentType !== contentType) {
-    throw await reject("IMAGE_TYPE", "Only WebP and JPEG are accepted")
+    throw await reject("IMAGE_TYPE", "The file type does not match")
   }
 
   const head = await readObjectHead(tmpKey).catch((error: unknown) => {
@@ -195,6 +226,19 @@ export async function finalizeUpload(store: ImageStore, tmpKey: string) {
   })
   if (!hasImageSignature(head, parsed.extension)) {
     throw await reject("IMAGE_INVALID", "The file is not a valid image")
+  }
+
+  let meta: ImageMeta | undefined
+  if (store.measure) {
+    const bytes = await readObjectHead(tmpKey, MEASURE_BYTES).catch(
+      (error: unknown) => {
+        console.error("[images] could not read an object", error)
+        return storageFailed()
+      }
+    )
+    const size = imageSize(bytes, parsed.extension)
+    if (!size) throw await reject("IMAGE_INVALID", "The image has no size")
+    meta = { bytes: object.contentLength, ...size }
   }
 
   const finalKey = buildImageKey(parsed)
@@ -211,7 +255,7 @@ export async function finalizeUpload(store: ImageStore, tmpKey: string) {
   const image = buildImageUrl(parsed)
   let previous: string | null
   try {
-    previous = await store.write(image)
+    previous = await store.write(image, meta)
   } catch (error) {
     // The row never pointed at the copy, so nothing references it.
     await tryDelete(finalKey)
@@ -220,4 +264,13 @@ export async function finalizeUpload(store: ImageStore, tmpKey: string) {
 
   await tryDelete(tmpKey)
   return { image, previousKey: await moveToTmp(store, previous, image) }
+}
+
+/**
+ * Moves an image the row no longer points at back to `tmp/` (the lifecycle
+ * rule removes it after a day). Best effort; null when there is nothing of
+ * ours to move.
+ */
+export function releaseImage(store: ImageStore, value: string | null) {
+  return moveToTmp(store, value, null)
 }

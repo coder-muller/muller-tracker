@@ -6,7 +6,14 @@
 export const AUDIT_RISKS = ["low", "medium", "high"] as const
 export type AuditRisk = (typeof AUDIT_RISKS)[number]
 
-export const AUDIT_DOMAINS = ["workspace", "member", "invitation"] as const
+export const AUDIT_DOMAINS = [
+  "workspace",
+  "member",
+  "invitation",
+  "project",
+  "task",
+  "agent",
+] as const
 export type AuditDomain = (typeof AUDIT_DOMAINS)[number]
 
 /**
@@ -27,6 +34,12 @@ export const AUDIT_ACTIONS = {
   "invitation.resend": { risk: "low" },
   "invitation.cancel": { risk: "low" },
   "invitation.reject": { risk: "low" },
+  "project.create": { risk: "low" },
+  "project.update": { risk: "medium" },
+  "project.archive": { risk: "medium" },
+  "task.delete": { risk: "medium" },
+  "agent.create": { risk: "medium" },
+  "agent.revoke": { risk: "medium" },
 } as const satisfies Record<string, { risk: AuditRisk }>
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS

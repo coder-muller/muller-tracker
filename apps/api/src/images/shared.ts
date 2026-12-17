@@ -2,6 +2,14 @@
 export const IMAGE_CONTENT_TYPES = ["image/webp", "image/jpeg"] as const
 export type ImageContentType = (typeof IMAGE_CONTENT_TYPES)[number]
 
+/** Prints attached to a task also accept png, and may be much larger. */
+export const TASK_IMAGE_CONTENT_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+] as const
+export type TaskImageContentType = (typeof TASK_IMAGE_CONTENT_TYPES)[number]
+
 export const IMAGE_MAX_BYTES = 1024 * 1024
 export const IMAGE_SIZE_PX = 512
 

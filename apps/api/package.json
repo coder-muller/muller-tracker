@@ -8,6 +8,7 @@
     "./auth-constants": "./src/auth/constants.ts",
     "./images-shared": "./src/images/shared.ts",
     "./workspaces-shared": "./src/workspaces/shared.ts",
+    "./tasks-shared": "./src/tasks/shared.ts",
     "./audit-shared": "./src/audit/shared.ts",
     "./admin-shared": "./src/admin/shared.ts",
     "./admin-activity": "./src/admin/activity-range.ts"

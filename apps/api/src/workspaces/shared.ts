@@ -19,6 +19,12 @@ export const statement = {
   invitation: ["create", "cancel"],
   // The workspace's audit log: what was created, changed and deleted, and by whom.
   audit: ["read"],
+  // Projects group tasks; any member works inside them, but creating,
+  // renaming and archiving them needs project access.
+  project: ["create", "update", "archive"],
+  // Every member creates, edits, reviews and comments on tasks; removing one
+  // for good is the only task action that needs access.
+  task: ["delete"],
 } as const
 
 export type PermissionResource = keyof typeof statement
@@ -29,6 +35,8 @@ export const PERMISSION_RESOURCES = [
   "member",
   "invitation",
   "audit",
+  "project",
+  "task",
 ] as const satisfies readonly PermissionResource[]
 
 export type PermissionAction<
@@ -48,6 +56,8 @@ export const ALL_PERMISSIONS: PermissionMap = {
   member: [...statement.member],
   invitation: [...statement.invitation],
   audit: [...statement.audit],
+  project: [...statement.project],
+  task: [...statement.task],
 }
 
 /**
@@ -132,6 +142,39 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
         label: "Ver auditoria",
         description:
           "Ver o registro de tudo que foi criado, alterado e excluído no workspace.",
+      },
+    ],
+  },
+  {
+    resource: "project",
+    label: "Projetos",
+    actions: [
+      {
+        action: "create",
+        label: "Criar projetos",
+        description: "Criar novos projetos para organizar as tarefas.",
+      },
+      {
+        action: "update",
+        label: "Editar projetos",
+        description: "Alterar o nome, o logo e a marca de um projeto.",
+      },
+      {
+        action: "archive",
+        label: "Arquivar projetos",
+        description: "Arquivar projetos que não estão mais em uso.",
+      },
+    ],
+  },
+  {
+    resource: "task",
+    label: "Tarefas",
+    actions: [
+      {
+        action: "delete",
+        label: "Excluir tarefas",
+        description:
+          "Apagar uma tarefa e todo o seu histórico. Criar, editar, comentar e revisar tarefas não precisa de acesso.",
       },
     ],
   },
