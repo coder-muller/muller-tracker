@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 
 import { app } from "../app"
+import { getDb } from "../db"
+import { taskImages } from "../db/schema"
 import type { CreatedAgentKey } from "../tasks/shared"
 import {
   createTestWorkspace,
@@ -476,6 +478,21 @@ describe("editing a task", () => {
       url: "https://github.com/acme/app/pull/31",
     })
     const before = await detail(code)
+    const imageId = crypto.randomUUID()
+    await getDb()
+      .insert(taskImages)
+      .values({
+        id: imageId,
+        organizationId: ws.workspaceId,
+        taskId: before.id,
+        key: `workspaces/${ws.workspaceId}/task/${crypto.randomUUID()}.png`,
+        width: 800,
+        height: 600,
+        bytes: 1024,
+        position: 0,
+      })
+    const withImage = await detail(code)
+    expect(withImage.images).toHaveLength(1)
 
     const title = await tool(agent.key, "update_task", {
       task: code,
@@ -507,7 +524,7 @@ describe("editing a task", () => {
     expect(after.claim?.name).toBe("Claude Code no Mac")
     expect(after.claim?.leaseExpiresAt).toBe(before.claim?.leaseExpiresAt)
     expect(after.prUrl).toBe("https://github.com/acme/app/pull/31")
-    expect(after.images).toEqual([])
+    expect(after.images.map((image) => image.id)).toEqual([imageId])
 
     const edits = (await eventsOf(code)).filter(
       (event) => event.kind === "edited"

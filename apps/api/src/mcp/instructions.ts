@@ -12,7 +12,7 @@ Tasks have a code made of the project key and a number, like CAL-14. Every tool 
 THE FLOW
 1. Find work: list_projects, then list_tasks (by default the tasks waiting in "A fazer").
 2. Read it: get_task returns the description, the screenshots and the latest history. If a person sent the task back, their comment is in the history (marked REVIEW FEEDBACK) and says what to fix: read it before you start.
-3. Take it: claim_task. A claim is a ${LEASE_MINUTES}-MINUTE LEASE, not a permanent lock. While you work you must call heartbeat (or comment) at least every ~${HEARTBEAT_EVERY_MINUTES} minutes. If the lease expires without a signal the task goes back to "A fazer" for another agent, and your next call on it fails: stop working on it.
+3. Take it: claim_task. A claim is a ${LEASE_MINUTES}-MINUTE LEASE, not a permanent lock. While you work you must call heartbeat (or comment) at least every ~${HEARTBEAT_EVERY_MINUTES} minutes. If the lease expires without a signal the task goes back to "A fazer" for another agent, and your next call on it fails: stop working on it. (update_task is the only exception: it edits fields without holding the task and never renews the lease.)
 4. Work on your own branch. Report progress with heartbeat (a short note) and talk to the people with comment.
 5. When the pull request is open: link_pr, then submit_for_review with a summary. That moves the task to "Para revisar" and ends your claim. Never submit without a pull request.
 6. A person approves it or returns it to "A fazer" with a comment. Only after it is approved and its pull request is merged on GitHub, call complete_task to close it.
@@ -40,7 +40,7 @@ export const TOOL_DESCRIPTIONS = {
 
   create_task: `Create a new task in a project. It starts in "A fazer" and nobody holds it. Use it for follow-up work you find while doing another task: a title that stands on its own and a Markdown description saying what and why. Check list_tasks first so you do not create duplicates. project is the project key (like CAL) or id.`,
 
-  update_task: `Fix a task in place: change its title, description or priority. Pass the task and at least one of those fields; only the fields you pass change, and an empty description clears it. Do not silently rewrite the scope of a task another agent holds: comment on it first. Status, claim, pull request and screenshots are not touched here (use their own tools), and an edit does not renew the lease: call heartbeat for that.`,
+  update_task: `Fix a task in place: change its title, description or priority. Pass the task and at least one of those fields; only the fields you pass change, and an empty description clears it. Do not silently rewrite the scope of a task another agent holds: comment on it first. Status, claim and pull request are not touched here and have their own tools; screenshots are managed by people in the app. An edit does not renew the lease: call heartbeat for that.`,
 
   complete_task: `Close an approved task: "Aprovado" becomes "Concluído". Call it only after a person approved the task and its pull request is merged on GitHub (this tool merges nothing). It fails for any other status.`,
 } as const
