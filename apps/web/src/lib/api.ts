@@ -4,6 +4,8 @@ import type { AppType } from "api/client"
 
 import { NETWORK_ERROR, RATE_LIMIT_MESSAGE } from "@/lib/auth/error-messages"
 import { isRecord } from "@/lib/is-record"
+import { REALTIME_ORIGIN_HEADER } from "@/lib/realtime/constants"
+import { realtimeOrigin } from "@/lib/realtime/origin"
 import {
   getBelievedWorkspaceId,
   notifyWorkspaceChanged,
@@ -25,8 +27,8 @@ function pathOf(input: Parameters<typeof fetch>[0]): string {
 }
 
 /**
- * Adds `x-workspace-id` to every `/api/workspaces/*`
- * call.
+ * Adds `x-workspace-id` (and this tab's realtime origin) to every
+ * `/api/workspaces/*` call.
  */
 const fetchWithWorkspace: typeof fetch = (input, init) => {
   const workspaceId = getBelievedWorkspaceId()
@@ -38,6 +40,7 @@ const fetchWithWorkspace: typeof fetch = (input, init) => {
   // A call that names its workspace (query/mutation of that workspace) keeps it.
   if (workspaceId && !headers.has(WORKSPACE_HEADER))
     headers.set(WORKSPACE_HEADER, workspaceId)
+  headers.set(REALTIME_ORIGIN_HEADER, realtimeOrigin)
   return fetch(input, { ...init, headers })
 }
 
