@@ -17,7 +17,7 @@ THE FLOW
 5. When the pull request is open: link_pr, then submit_for_review with a summary. That moves the task to "Para revisar" and ends your claim. Never submit without a pull request.
 6. A person approves it or returns it to "A fazer" with a comment. Only after it is approved and its pull request is merged on GitHub, call complete_task to close it.
 
-If you cannot finish, call release_task with the reason instead of going silent. Use create_task for follow-up work you discover, and do not claim it unless asked. Tool errors say what to do next.`
+If you cannot finish, call release_task with the reason instead of going silent. Use create_task for follow-up work you discover, and do not claim it unless asked. Use update_task to fix a task's title, description or priority in place: it changes no status and renews no lease. Tool errors say what to do next.`
 
 export const TOOL_DESCRIPTIONS = {
   list_projects: `List the projects of this workspace. Each has a key (the letters in task codes like CAL-14), a name, and how many tasks it has in each status. Call this first when you do not know which project to look in.`,
@@ -39,6 +39,8 @@ export const TOOL_DESCRIPTIONS = {
   release_task: `Give a task back without finishing it: it returns to "A fazer" for someone else, with your reason in the history. Use it when you are blocked, when the task is unclear, or when you cannot continue. You must hold the claim.`,
 
   create_task: `Create a new task in a project. It starts in "A fazer" and nobody holds it. Use it for follow-up work you find while doing another task: a title that stands on its own and a Markdown description saying what and why. Check list_tasks first so you do not create duplicates. project is the project key (like CAL) or id.`,
+
+  update_task: `Fix a task in place: change its title, description or priority. Pass the task and at least one of those fields; only the fields you pass change, and an empty description clears it. Do not silently rewrite the scope of a task another agent holds: comment on it first. Status, claim, pull request and screenshots are not touched here (use their own tools), and an edit does not renew the lease: call heartbeat for that.`,
 
   complete_task: `Close an approved task: "Aprovado" becomes "Concluído". Call it only after a person approved the task and its pull request is merged on GitHub (this tool merges nothing). It fails for any other status.`,
 } as const

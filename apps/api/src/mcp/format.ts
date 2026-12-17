@@ -22,6 +22,13 @@ function priorityText(priority: Priority) {
   return priority === "none" ? "no priority" : PRIORITY_LABEL[priority]
 }
 
+/** "title", "title and priority": the fields an edit changed, as a short list. */
+export function formatFields(fields: readonly string[]) {
+  if (fields.length === 0) return "nothing"
+  if (fields.length === 1) return fields[0] ?? ""
+  return `${fields.slice(0, -1).join(", ")} and ${fields.at(-1)}`
+}
+
 /** `2026-12-17 14:05 UTC` from an ISO timestamp. */
 export function when(iso: string) {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`

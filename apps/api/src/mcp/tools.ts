@@ -23,6 +23,7 @@ import {
   linkPr,
   releaseTask,
   submitForReview,
+  updateTask,
 } from "../tasks/service"
 import {
   HEARTBEAT_EVERY_MINUTES,
@@ -30,6 +31,7 @@ import {
   taskCode,
 } from "../tasks/shared"
 import {
+  formatFields,
   formatProjects,
   formatTaskDetail,
   formatTaskList,
@@ -337,6 +339,35 @@ export function createMcpServer(context: McpContext) {
         announce(created.id, true)
         return text(
           `Created ${taskCode(found.key, created.number)} in ${found.name}, in ${statusText("todo")}, unclaimed. Claim it with claim_task only if you were asked to work on it.`
+        )
+      })
+  )
+
+  server.registerTool(
+    "update_task",
+    {
+      title: "Edit a task",
+      description: TOOL_DESCRIPTIONS.update_task,
+      inputSchema: toolInputs.update_task,
+      annotations: { ...writes, idempotentHint: true },
+    },
+    ({ task, title, description, priority }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task)
+        const result = await updateTask({
+          organizationId,
+          taskId: ref.id,
+          actor,
+          patch: { title, description, priority },
+        })
+        if (!result.changed) {
+          return text(
+            `Nothing changed on ${ref.code}: the fields you passed already have those values.`
+          )
+        }
+        announce(ref.id)
+        return text(
+          `Updated ${ref.code}: ${formatFields(result.fields)}. Status, claim, pull request and screenshots are unchanged, and the lease was not renewed.`
         )
       })
   )

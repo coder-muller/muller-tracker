@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { TaskDetail, TaskRow, WireTaskEvent } from "../tasks/shared"
 import {
   describeEvent,
+  formatFields,
   formatProjects,
   formatTaskDetail,
   formatTaskLine,
@@ -156,6 +157,15 @@ describe("history entries", () => {
 
   test("formats times in UTC", () => {
     expect(when("2026-12-17T14:05:09.123Z")).toBe("2026-12-17 14:05 UTC")
+  })
+
+  test("lists the fields an edit changed", () => {
+    expect(formatFields(["title"])).toBe("title")
+    expect(formatFields(["title", "priority"])).toBe("title and priority")
+    expect(formatFields(["title", "description", "priority"])).toBe(
+      "title, description and priority"
+    )
+    expect(formatFields([])).toBe("nothing")
   })
 })
 

@@ -171,13 +171,20 @@ export type TaskPatch = {
   prUrl?: string | null | undefined
 }
 
+export type UpdateTaskResult = {
+  taskId: string
+  changed: boolean
+  /** The task fields the edit changed: "title", "description", "priority". */
+  fields: string[]
+}
+
 /** Applies a person's edit and writes what changed to the history. */
 export async function updateTask(input: {
   organizationId: string
   taskId: string
   actor: Actor
   patch: TaskPatch
-}) {
+}): Promise<UpdateTaskResult> {
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
   return getDb().transaction(async (tx) => {
     const current = await lockTask(tx, scope)
@@ -234,12 +241,13 @@ export async function updateTask(input: {
       })
     }
 
-    if (events.length === 0) return { taskId: input.taskId, changed: false }
+    if (events.length === 0)
+      return { taskId: input.taskId, changed: false, fields: [] }
 
     set.updatedAt = new Date()
     await tx.update(tasks).set(set).where(eq(tasks.id, input.taskId))
     await insertEvents(tx, { ...scope, actor: input.actor }, events)
-    return { taskId: input.taskId, changed: true }
+    return { taskId: input.taskId, changed: true, fields }
   })
 }
 

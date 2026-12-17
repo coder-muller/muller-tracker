@@ -126,6 +126,13 @@ const detail = async (code: string) =>
     )
   ).task
 
+const eventsOf = async (code: string) =>
+  (
+    await read<TaskEventsPage>(
+      await ws.call("GET", `/workspaces/tasks/${code}/events`)
+    )
+  ).items
+
 describe("connecting", () => {
   test("initialize tells the agent the whole flow", async () => {
     const reply = await rpc(agent.key, "initialize", {
@@ -138,6 +145,7 @@ describe("connecting", () => {
     expect(instructions).toContain("30-MINUTE LEASE")
     expect(instructions).toContain("every ~10 minutes")
     expect(instructions).toContain("complete_task")
+    expect(instructions).toContain("update_task")
   })
 
   test("remembers which program connected, as it said on initialize", async () => {
@@ -195,6 +203,7 @@ describe("connecting", () => {
         "list_tasks",
         "release_task",
         "submit_for_review",
+        "update_task",
       ].toSorted()
     )
     for (const entry of tools) {
@@ -208,6 +217,7 @@ describe("connecting", () => {
     expect(byName.get("claim_task")).toContain("30-MINUTE LEASE")
     expect(byName.get("heartbeat")).toContain("~10 minutes")
     expect(byName.get("complete_task")).toContain("merged")
+    expect(byName.get("update_task")).toContain("does not renew the lease")
   })
 
   test("refuses calls without a valid key", async () => {
@@ -454,6 +464,148 @@ describe("working a task", () => {
       true
     )
     expect(message).toContain("task")
+  })
+})
+
+describe("editing a task", () => {
+  test("edits each field in place and leaves status, claim, PR and lease alone", async () => {
+    const code = await newTask("Título antigo", "Descrição antiga")
+    await tool(agent.key, "claim_task", { task: code })
+    await tool(agent.key, "link_pr", {
+      task: code,
+      url: "https://github.com/acme/app/pull/31",
+    })
+    const before = await detail(code)
+
+    const title = await tool(agent.key, "update_task", {
+      task: code,
+      title: "Título novo",
+    })
+    expect(title.isError).toBe(false)
+    expect(title.text).toContain(`Updated ${code}: title`)
+    expect(title.text).toContain("lease was not renewed")
+
+    const description = await tool(agent.key, "update_task", {
+      task: code,
+      description: "Descrição nova",
+    })
+    expect(description.isError).toBe(false)
+    expect(description.text).toContain("description")
+
+    const priority = await tool(agent.key, "update_task", {
+      task: code,
+      priority: "urgent",
+    })
+    expect(priority.isError).toBe(false)
+    expect(priority.text).toContain("priority")
+
+    const after = await detail(code)
+    expect(after.title).toBe("Título novo")
+    expect(after.description).toBe("Descrição nova")
+    expect(after.priority).toBe("urgent")
+    expect(after.status).toBe("doing")
+    expect(after.claim?.name).toBe("Claude Code no Mac")
+    expect(after.claim?.leaseExpiresAt).toBe(before.claim?.leaseExpiresAt)
+    expect(after.prUrl).toBe("https://github.com/acme/app/pull/31")
+    expect(after.images).toEqual([])
+
+    const edits = (await eventsOf(code)).filter(
+      (event) => event.kind === "edited"
+    )
+    expect(edits).toHaveLength(3)
+    expect(
+      new Set(edits.map((event) => event.data?.fields?.join(",")))
+    ).toEqual(new Set(["description", "priority", "title"]))
+    for (const edit of edits) {
+      expect(edit).toMatchObject({
+        actorType: "agent",
+        actorName: "Claude Code no Mac",
+      })
+    }
+  })
+
+  test("a no-op edit says nothing changed and writes no history", async () => {
+    const code = await newTask("Sem mudanças", "Igual")
+    const before = await detail(code)
+    const out = await tool(agent.key, "update_task", {
+      task: code,
+      title: "Sem mudanças",
+      description: "Igual",
+      priority: "none",
+    })
+    expect(out.isError).toBe(false)
+    expect(out.text).toContain("Nothing changed")
+    expect((await detail(code)).eventCount).toBe(before.eventCount)
+    expect(
+      (await eventsOf(code)).filter((event) => event.kind === "edited")
+    ).toHaveLength(0)
+  })
+
+  test("rejects an empty patch, unknown fields and invalid values", async () => {
+    const code = await newTask("Ainda igual")
+    const before = await detail(code)
+
+    const empty = await tool(agent.key, "update_task", { task: code })
+    expect(empty.isError).toBe(true)
+    expect(empty.text).toContain("title")
+    expect(empty.text).toContain("description")
+    expect(empty.text).toContain("priority")
+
+    const unknown = await tool(agent.key, "update_task", {
+      task: code,
+      title: "Outro",
+      status: "done",
+    })
+    expect(unknown.isError).toBe(true)
+    expect(unknown.text).toContain("status")
+
+    const badPriority = await tool(agent.key, "update_task", {
+      task: code,
+      priority: "asap",
+    })
+    expect(badPriority.isError).toBe(true)
+    expect(badPriority.text).toContain("priority")
+
+    const blank = await tool(agent.key, "update_task", {
+      task: code,
+      title: "   ",
+    })
+    expect(blank.isError).toBe(true)
+
+    expect((await detail(code)).eventCount).toBe(before.eventCount)
+  })
+
+  test("refuses a task from another workspace", async () => {
+    const elsewhere = await createTestWorkspace("mcp-out")
+    try {
+      const project = await elsewhere.call("POST", "/workspaces/projects", {
+        name: "Outra",
+        key: "OUT",
+      })
+      const otherProjectId = (await read<{ project: { id: string } }>(project))
+        .project.id
+      const created = await elsewhere.call("POST", "/workspaces/tasks", {
+        projectId: otherProjectId,
+        title: "De fora",
+      })
+      const task = (await read<{ task: TaskRow }>(created)).task
+
+      const out = await tool(agent.key, "update_task", {
+        task: task.id,
+        title: "Não devia",
+      })
+      expect(out.isError).toBe(true)
+      expect(out.text).toContain("not found")
+
+      const untouched = (
+        await read<{ task: TaskDetail }>(
+          await elsewhere.call("GET", `/workspaces/tasks/${task.id}`)
+        )
+      ).task
+      expect(untouched.title).toBe("De fora")
+    } finally {
+      await elsewhere.cleanup()
+    }
   })
 })
 
