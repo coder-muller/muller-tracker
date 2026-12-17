@@ -14,6 +14,7 @@ import { useRefreshWorkspaces } from "@/lib/workspaces/refresh"
 import { toast } from "@/lib/toast"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
 import type {
+  MemberProjects,
   ConfirmationProof,
   TransferAfter,
   InviteResult,
@@ -301,6 +302,69 @@ export function useTransferOwnership() {
         await refresh()
       }
       return result
+    },
+  })
+}
+
+/**
+ * Which projects one member sees. The change shows at once and saves in the
+ * background (saves of one member take turns, so the last one wins); a failure
+ * puts back what the server last confirmed and says why.
+ */
+export function useUpdateMemberProjects(memberId: string) {
+  const queryClient = useQueryClient()
+  const workspaceId = useActiveWorkspaceId()
+  const key = queryKeys.members(workspaceId)
+  const scopeId = `member-projects:${memberId}`
+
+  function show(projects: MemberProjects) {
+    queryClient.setQueryData<WorkspaceMembers>(key, (data) =>
+      data
+        ? {
+            ...data,
+            members: data.members.map((member) =>
+              member.id === memberId ? { ...member, projects } : member
+            ),
+          }
+        : data
+    )
+  }
+
+  return useMutation({
+    scope: { id: scopeId },
+    mutationFn: (next: MemberProjects) =>
+      unwrap(
+        api.api.workspaces.members[":memberId"].projects.$put({
+          param: { memberId },
+          json: next,
+        })
+      ),
+    onMutate: async (next) => {
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient
+        .getQueryData<WorkspaceMembers>(key)
+        ?.members.find((member) => member.id === memberId)?.projects
+      show(next)
+      return { previous }
+    },
+    onError: (error, _next, context) => {
+      if (context?.previous) show(context.previous)
+      const message = apiErrorMessage(
+        error,
+        "Não foi possível salvar o acesso a projetos. Tente novamente."
+      )
+      if (message) toast.error(message)
+    },
+    // Only the last save of the chain reads the list back, so a refetch never
+    // lands over a change still waiting to be sent.
+    onSettled: () => {
+      // (This one still counts as running while its own settle callback runs.)
+      const pending = queryClient.isMutating({
+        predicate: (mutation) => mutation.options.scope?.id === scopeId,
+      })
+      if (pending <= 1) {
+        void queryClient.invalidateQueries({ queryKey: key })
+      }
     },
   })
 }

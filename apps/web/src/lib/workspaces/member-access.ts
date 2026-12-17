@@ -207,3 +207,18 @@ export function outranks(viewer: Viewer, target: MemberAccess): boolean {
   if (viewer.isOwner) return true
   return canGrant(viewer.permissions, sanitizePermissions(target.permissions))
 }
+
+// ------------------------------------------------------------ project access
+
+/** What a list row says of the projects a member sees. */
+export function projectsSummary(
+  projects: { allProjects: boolean; projectIds: readonly string[] },
+  total: number | null
+): string {
+  if (projects.allProjects) return "Todos os projetos"
+  const count = projects.projectIds.length
+  if (total === null) return count === 1 ? "1 projeto" : `${count} projetos`
+  // Projects archived since may still be listed: never more than the total.
+  const shown = Math.min(count, total)
+  return `${shown} de ${total} ${total === 1 ? "projeto" : "projetos"}`
+}
