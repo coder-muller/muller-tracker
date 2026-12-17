@@ -28,16 +28,22 @@ export function isSettingsShortcut(
 }
 
 /**
- * Opens the workspace settings from anywhere in the signed-in app. Like the
- * other modifier shortcuts (⌘0–⌘9) it works while typing and under an open
- * menu: a chord is never a character.
+ * Opens the workspace settings from anywhere in the app shell. Like the other
+ * modifier shortcuts (⌘0–⌘9) it works while typing and under an open menu: a
+ * chord is never a character. Not while a dialog is open, though: leaving the
+ * page there would throw away what was typed in it (a password, a code).
  */
 export function useSettingsShortcut() {
   const navigate = useNavigate()
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.repeat || !isSettingsShortcut(event)) return
+      if (event.repeat || event.isComposing || !isSettingsShortcut(event)) {
+        return
+      }
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+        return
+      }
       event.preventDefault()
       void navigate({ to: "/settings" })
     }
