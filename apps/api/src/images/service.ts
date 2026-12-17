@@ -30,7 +30,7 @@ import {
 } from "./objects"
 
 /** What finalizing learned about the file, for stores that keep it (task prints). */
-export type ImageMeta = { bytes: number; width: number; height: number }
+type ImageMeta = { bytes: number; width: number; height: number }
 
 /** Enough of a JPEG for its frame header, which can follow a large EXIF block. */
 const MEASURE_BYTES = 256 * 1024

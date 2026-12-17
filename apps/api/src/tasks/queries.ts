@@ -1,4 +1,14 @@
-import { and, desc, eq, lt, sql, type SQL, type SQLWrapper } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNull,
+  lt,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from "drizzle-orm"
 
 import { getDb } from "../db"
 import { projects, taskEvents, taskImages, tasks } from "../db/schema"
@@ -6,6 +16,7 @@ import { ApiError } from "../http/errors"
 import { parseImageKey } from "../images/policy"
 import { signedImageUrl } from "../images/service"
 import type { Executor } from "../workspaces/db"
+import { markOf, type WorkspaceMark } from "../workspaces/shared"
 import { isId } from "./ids"
 import {
   EVENTS_FIRST_PAGE,
@@ -29,6 +40,7 @@ import {
   type TaskListPage,
   type TaskRow,
   type TaskStatus,
+  type WireProject,
   type WireTaskEvent,
 } from "./shared"
 
@@ -44,7 +56,7 @@ export function notFound(what = "Task"): never {
 // Counts
 // ---------------------------------------------------------------------------
 
-export function emptyCounts(): ProjectCounts {
+function emptyCounts(): ProjectCounts {
   return { todo: 0, doing: 0, review: 0, approved: 0, done: 0 }
 }
 
@@ -53,7 +65,7 @@ export function emptyCounts(): ProjectCounts {
  * the rail's badges, the chips' counts and the all-projects totals come from
  * this single read.
  */
-export async function countsByProject(
+async function countsByProject(
   executor: Executor,
   organizationId: string
 ): Promise<Map<string, ProjectCounts>> {
@@ -75,7 +87,7 @@ export async function countsByProject(
   return byProject
 }
 
-export function sumCounts(all: Iterable<ProjectCounts>): ProjectCounts {
+function sumCounts(all: Iterable<ProjectCounts>): ProjectCounts {
   const total = emptyCounts()
   for (const counts of all) {
     for (const status of TASK_STATUSES) total[status] += counts[status]
@@ -84,16 +96,79 @@ export function sumCounts(all: Iterable<ProjectCounts>): ProjectCounts {
 }
 
 // ---------------------------------------------------------------------------
+// Projects
+// ---------------------------------------------------------------------------
+
+export const projectColumns = {
+  id: projects.id,
+  key: projects.key,
+  name: projects.name,
+  markShape: projects.markShape,
+  markPalette: projects.markPalette,
+  logo: projects.logo,
+  createdAt: iso(projects.createdAt),
+  archivedAt: iso(projects.archivedAt),
+}
+
+export type ProjectRow = {
+  id: string
+  key: string
+  name: string
+  markShape: WorkspaceMark["shape"]
+  markPalette: WorkspaceMark["palette"]
+  logo: string | null
+  createdAt: string
+  archivedAt: string | null
+}
+
+export function toWireProject(
+  row: ProjectRow,
+  counts = emptyCounts()
+): WireProject {
+  return {
+    id: row.id,
+    key: row.key,
+    name: row.name,
+    mark: markOf(row),
+    logo: row.logo,
+    createdAt: row.createdAt,
+    archivedAt: row.archivedAt,
+    counts,
+  }
+}
+
+/** The workspace's projects that are not archived, oldest first, with their counts. */
+export async function listActiveProjects(
+  executor: Executor,
+  organizationId: string
+): Promise<WireProject[]> {
+  const [rows, counts] = await Promise.all([
+    executor
+      .select(projectColumns)
+      .from(projects)
+      .where(
+        and(
+          eq(projects.organizationId, organizationId),
+          isNull(projects.archivedAt)
+        )
+      )
+      .orderBy(asc(projects.createdAt), asc(projects.id)),
+    countsByProject(executor, organizationId),
+  ])
+  return rows.map((row) => toWireProject(row, counts.get(row.id)))
+}
+
+// ---------------------------------------------------------------------------
 // The list
 // ---------------------------------------------------------------------------
 
-export type ListCursor = { status: TaskStatus; id: string }
+type ListCursor = { status: TaskStatus; id: string }
 
-export function encodeListCursor(cursor: ListCursor) {
+function encodeListCursor(cursor: ListCursor) {
   return `${cursor.status}.${cursor.id}`
 }
 
-export function decodeListCursor(value: string): ListCursor {
+function decodeListCursor(value: string): ListCursor {
   const [status, id, ...rest] = value.split(".")
   if (!isTaskStatus(status) || !isId(id) || rest.length > 0) {
     throw new ApiError(400, "INVALID_CURSOR", "Invalid cursor")
@@ -101,7 +176,7 @@ export function decodeListCursor(value: string): ListCursor {
   return { status, id }
 }
 
-export function clampListLimit(limit: number | undefined) {
+function clampListLimit(limit: number | undefined) {
   return Math.min(
     Math.max(Math.trunc(limit ?? TASK_LIST_DEFAULT_LIMIT), 1),
     TASK_LIST_MAX_LIMIT
@@ -219,7 +294,7 @@ function toRow(row: ListRow): TaskRow {
 }
 
 /** The projects a list over every project covers: all of them but the archived. */
-export async function activeProjectScope(
+async function activeProjectScope(
   executor: Executor,
   organizationId: string
 ): Promise<string[] | null> {
@@ -510,10 +585,7 @@ export async function loadTaskDetail(
 // History
 // ---------------------------------------------------------------------------
 
-export function clampEventsLimit(
-  limit: number | undefined,
-  hasCursor: boolean
-) {
+function clampEventsLimit(limit: number | undefined, hasCursor: boolean) {
   const wanted = limit ?? (hasCursor ? EVENTS_NEXT_PAGE : EVENTS_FIRST_PAGE)
   return Math.min(Math.max(Math.trunc(wanted), 1), 100)
 }

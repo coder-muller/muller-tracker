@@ -128,8 +128,3 @@ export function startLeaseSweep() {
   // Leases that expired while the process was down are released right away.
   void tick()
 }
-
-export function stopLeaseSweep() {
-  if (timer) clearInterval(timer)
-  timer = undefined
-}

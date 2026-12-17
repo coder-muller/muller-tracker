@@ -157,7 +157,7 @@ export async function terminateBackends(pids: number[]) {
 // --- sessions -------------------------------------------------------------
 
 /** `better-auth.session_token=<token>.<base64 HMAC-SHA256>`, URI-encoded. */
-async function signedSessionCookie(token: string) {
+export async function signedSessionCookie(token: string) {
   const secret = process.env.BETTER_AUTH_SECRET
   if (!secret) throw new Error("BETTER_AUTH_SECRET is not set")
   const key = await crypto.subtle.importKey(

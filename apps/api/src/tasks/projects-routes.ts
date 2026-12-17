@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
@@ -26,18 +26,20 @@ import {
   defaultMarkFor,
   MARK_PALETTES,
   MARK_SHAPES,
-  markOf,
-  type WorkspaceMark,
 } from "../workspaces/shared"
 import { newId } from "./ids"
-import { countsByProject, emptyCounts, iso } from "./queries"
+import {
+  listActiveProjects,
+  projectColumns,
+  toWireProject as toWire,
+  type ProjectRow,
+} from "./queries"
 import {
   isProjectKey,
   PROJECT_KEY_MAX,
   PROJECT_KEY_MIN,
   PROJECT_NAME_MAX,
   suggestProjectKey,
-  type WireProject,
 } from "./shared"
 
 const markBody = z.strictObject({
@@ -58,41 +60,6 @@ const updateBody = z.strictObject({
   name: nameField.optional(),
   mark: markBody.optional(),
 })
-
-const projectColumns = {
-  id: projects.id,
-  key: projects.key,
-  name: projects.name,
-  markShape: projects.markShape,
-  markPalette: projects.markPalette,
-  logo: projects.logo,
-  createdAt: iso(projects.createdAt),
-  archivedAt: iso(projects.archivedAt),
-}
-
-type ProjectRow = {
-  id: string
-  key: string
-  name: string
-  markShape: WorkspaceMark["shape"]
-  markPalette: WorkspaceMark["palette"]
-  logo: string | null
-  createdAt: string
-  archivedAt: string | null
-}
-
-function toWire(row: ProjectRow, counts = emptyCounts()): WireProject {
-  return {
-    id: row.id,
-    key: row.key,
-    name: row.name,
-    mark: markOf(row),
-    logo: row.logo,
-    createdAt: row.createdAt,
-    archivedAt: row.archivedAt,
-    counts,
-  }
-}
 
 function isUniqueViolation(error: unknown): boolean {
   const cause: unknown =
@@ -187,23 +154,11 @@ function logoStore(
 
 export const projectsRoutes = new Hono<WorkspaceEnv>()
   .get("/", async (c) => {
-    const { organizationId } = c.var.workspace
-    const db = getDb()
-    const [rows, counts] = await Promise.all([
-      db
-        .select(projectColumns)
-        .from(projects)
-        .where(
-          and(
-            eq(projects.organizationId, organizationId),
-            isNull(projects.archivedAt)
-          )
-        )
-        .orderBy(asc(projects.createdAt), asc(projects.id)),
-      countsByProject(db, organizationId),
-    ])
     return c.json({
-      projects: rows.map((row) => toWire(row, counts.get(row.id))),
+      projects: await listActiveProjects(
+        getDb(),
+        c.var.workspace.organizationId
+      ),
     })
   })
 

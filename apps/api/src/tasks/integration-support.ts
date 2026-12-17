@@ -1,11 +1,11 @@
-import { eq, inArray } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 
 import { app } from "../app"
 import { getDb } from "../db"
-import { users, workspaces } from "../db/schema"
+import { members, sessions, users, workspaces } from "../db/schema"
+import { signedSessionCookie } from "../realtime/integration-support"
 
 const ORIGIN = "http://localhost:5173"
-const PASSWORD = "Senha1234"
 
 /** The JSON body as the shape the test expects (it asserts on it right after). */
 export async function read<T>(res: Response): Promise<T> {
@@ -42,69 +42,64 @@ export type TestWorkspace = {
 }
 
 /**
- * A real account with a verified email, signed in, and a workspace it owns:
- * the setup every tracker integration test starts from. Each call makes its
- * own, so test files never share rows.
+ * An account with a verified email, a session, and a workspace it owns: the
+ * setup every tracker integration test starts from. The rows are written
+ * directly (like the realtime suite does), so no test spends better-auth's
+ * per-minute limits on sign-up and sign-in. Each call makes its own, so test
+ * files never share rows.
  */
 export async function createTestWorkspace(
   label: string
 ): Promise<TestWorkspace> {
   const db = getDb()
-  const suffix = crypto.randomUUID().slice(0, 8)
-  const email = `it-${label}-${suffix}@example.com`
+  const prefix = `tk${label}${crypto.randomUUID().slice(0, 8)}`
+  const userId = `${prefix}-user`
+  const workspaceId = `${prefix}-ws`
   const userName = `Pessoa ${label}`
+  const now = new Date()
 
-  const signUp = await request(
-    "POST",
-    "/auth/sign-up/email",
-    { name: userName, email, password: PASSWORD },
-    {}
-  )
-  if (signUp.status !== 200) throw new Error(`sign-up failed: ${signUp.status}`)
-  await db
-    .update(users)
-    .set({ emailVerified: true })
-    .where(eq(users.email, email))
-
-  const signIn = await request(
-    "POST",
-    "/auth/sign-in/email",
-    { email, password: PASSWORD },
-    {}
-  )
-  if (signIn.status !== 200) throw new Error(`sign-in failed: ${signIn.status}`)
-  const cookie = signIn.headers
-    .getSetCookie()
-    .map((entry) => entry.split(";")[0])
-    .join("; ")
-
-  const created = await request(
-    "POST",
-    "/auth/organization/create",
-    { name: `Equipe ${label} ${suffix}`, slug: "x" },
-    { cookie }
-  )
-  if (created.status !== 200)
-    throw new Error(`workspace failed: ${created.status}`)
-  const workspace = await read<{ id: string }>(created)
-  const [user] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.email, email))
-  if (!user) throw new Error("user missing")
+  await db.insert(users).values({
+    id: userId,
+    name: userName,
+    email: `${prefix}@example.com`,
+    emailVerified: true,
+    createdAt: now,
+    updatedAt: now,
+  })
+  await db.insert(workspaces).values({
+    id: workspaceId,
+    name: `Equipe ${label}`,
+    slug: workspaceId,
+    createdAt: now,
+  })
+  await db.insert(members).values({
+    id: `${prefix}-member`,
+    organizationId: workspaceId,
+    userId,
+    role: "owner",
+    createdAt: now,
+  })
+  const token = `${prefix}-token-${crypto.randomUUID()}`
+  await db.insert(sessions).values({
+    id: `${prefix}-session`,
+    token,
+    userId,
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    createdAt: now,
+    updatedAt: now,
+    activeOrganizationId: workspaceId,
+  })
+  const cookie = await signedSessionCookie(token)
 
   return {
-    userId: user.id,
+    userId,
     userName,
-    workspaceId: workspace.id,
+    workspaceId,
     call: (method, path, body) =>
-      request(method, path, body, {
-        cookie,
-        "x-workspace-id": workspace.id,
-      }),
+      request(method, path, body, { cookie, "x-workspace-id": workspaceId }),
     cleanup: async () => {
-      await db.delete(workspaces).where(inArray(workspaces.id, [workspace.id]))
-      await db.delete(users).where(eq(users.email, email))
+      await db.delete(workspaces).where(eq(workspaces.id, workspaceId))
+      await db.delete(users).where(eq(users.id, userId))
     },
   }
 }
