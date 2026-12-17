@@ -8,7 +8,7 @@ import { FormError, TextField } from "@/components/auth/text-field"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
 import { OnboardingPane } from "@/components/onboarding/onboarding-stage"
 import { useCreateFirstWorkspace } from "@/components/onboarding/use-onboarding-actions"
-import { LookFields } from "@/components/workspaces/look-fields"
+import { MarkWalker } from "@/components/workspaces/mark-walker"
 import { useLocalLook } from "@/components/workspaces/use-local-look"
 import { useLogoEditor } from "@/components/workspaces/use-logo-editor"
 import { apiErrorMessage } from "@/lib/api"
@@ -22,10 +22,9 @@ import { toast } from "@/lib/toast"
 const schema = z.object({ name: workspaceNameSchema })
 
 /**
- * "Crie seu workspace": the name and how it looks. The mark starts random, so
- * typing a name and continuing already gives a good one; the person can draw
- * another from a shape and a palette, or send a picture (cropped here, sent as
- * soon as the workspace exists).
+ * "Crie seu workspace": the mark first (walked shape by shape, random to start,
+ * so typing a name and continuing already gives a good one), then the name.
+ * A picture can replace the mark: cropped here, sent once the workspace exists.
  */
 export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
   const { create, wasCreated } = useCreateFirstWorkspace()
@@ -77,26 +76,24 @@ export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
       <form
         onSubmit={form.handleSubmit(onSubmit)}
         noValidate
-        className="flex flex-col gap-6"
+        className="flex flex-col gap-7"
       >
-        <LookFields
+        <MarkWalker
           name={name}
           look={local.look}
           onLookChange={local.setLook}
           logoEditor={logoEditor}
           disabled={isSubmitting}
-          nameField={
-            <TextField
-              id="workspace-name"
-              label="Nome do workspace"
-              placeholder="Família Silva"
-              autoComplete="off"
-              maxLength={WORKSPACE_NAME_MAX}
-              disabled={isSubmitting}
-              error={errors.name}
-              {...form.register("name")}
-            />
-          }
+        />
+        <TextField
+          id="workspace-name"
+          label="Nome do workspace"
+          placeholder="Acme Inc."
+          autoComplete="off"
+          maxLength={WORKSPACE_NAME_MAX}
+          disabled={isSubmitting}
+          error={errors.name}
+          {...form.register("name")}
         />
 
         <div className="flex flex-col gap-3">

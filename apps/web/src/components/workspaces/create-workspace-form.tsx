@@ -4,7 +4,7 @@ import { z } from "zod"
 
 import { OutlineButton, SubmitButton } from "@/components/auth/submit-button"
 import { FormError, TextField } from "@/components/auth/text-field"
-import { LookFields } from "@/components/workspaces/look-fields"
+import { MarkWalker } from "@/components/workspaces/mark-walker"
 import { useLocalLook } from "@/components/workspaces/use-local-look"
 import { useLogoEditor } from "@/components/workspaces/use-logo-editor"
 import { apiErrorMessage } from "@/lib/api"
@@ -81,25 +81,24 @@ export function CreateWorkspaceForm({
       noValidate
       className="flex flex-col gap-6"
     >
-      <LookFields
+      <MarkWalker
+        size="md"
         name={name}
         look={local.look}
         onLookChange={local.setLook}
         logoEditor={logoEditor}
         disabled={isSubmitting}
-        nameField={
-          <TextField
-            id="workspace-name"
-            label="Nome"
-            placeholder="Família Silva"
-            autoComplete="off"
-            maxLength={WORKSPACE_NAME_MAX}
-            disabled={isSubmitting}
-            error={errors.name}
-            description="Dá para mudar o nome e o logo depois."
-            {...form.register("name")}
-          />
-        }
+      />
+      <TextField
+        id="workspace-name"
+        label="Nome"
+        placeholder="Acme Inc."
+        autoComplete="off"
+        maxLength={WORKSPACE_NAME_MAX}
+        disabled={isSubmitting}
+        error={errors.name}
+        description="Dá para mudar o nome e o logo depois."
+        {...form.register("name")}
       />
 
       <div className="flex flex-col gap-3">

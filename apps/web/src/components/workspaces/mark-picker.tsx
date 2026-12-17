@@ -296,7 +296,7 @@ function isShape(value: string): value is keyof typeof SHAPES {
 }
 
 /** The crop of a picked file, in a dialog: the picker stays where it was. */
-function CropDialog({
+export function CropDialog({
   editor,
   quiet,
 }: {
