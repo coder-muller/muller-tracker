@@ -51,11 +51,6 @@ html[data-page-hidden] .toast-timer {
   animation-play-state: paused;
 }
 
-/* Touch: the card follows the finger, so the browser must not scroll or zoom under it. */
-[data-sonner-toast] {
-  touch-action: pan-y;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .toast-draw {
     animation-duration: 1ms;
@@ -63,5 +58,9 @@ html[data-page-hidden] .toast-timer {
   }
   .toast-spin {
     animation-duration: 1.6s;
+  }
+  /* The ring stays full; the close button is still there. */
+  .toast-timer {
+    animation: none;
   }
 }

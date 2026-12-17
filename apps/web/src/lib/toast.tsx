@@ -55,7 +55,8 @@ export function toastDuration(kind: ToastKind, duration?: number) {
 
 function show(kind: ToastKind, message: ReactNode, options: Options = {}) {
   const { description, action, duration, ...rest } = options
-  const time = toastDuration(kind, duration)
+  // An action ("Desfazer") needs a little longer to be reached.
+  const time = toastDuration(kind, duration ?? (action ? 6000 : undefined))
   const stamp = Date.now()
   return sonner.custom(
     (id) => (
@@ -77,7 +78,11 @@ function show(kind: ToastKind, message: ReactNode, options: Options = {}) {
 
 /** An empty message (a failure handled elsewhere, e.g. a refresh) shows nothing. */
 function error(message: ReactNode, options?: Options) {
-  if (message === "") return undefined
+  if (message === "") {
+    // A loading toast under this id must not spin forever.
+    if (options?.id !== undefined) sonner.dismiss(options.id)
+    return undefined
+  }
   return show("error", message, options)
 }
 

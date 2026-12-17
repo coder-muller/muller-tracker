@@ -45,7 +45,7 @@ export function ToastCard({
       aria-live={kind === "error" ? "assertive" : "polite"}
       aria-atomic="true"
       className={cn(
-        "relative flex w-full items-stretch rounded-2xl border border-transparent bg-popover text-popover-foreground select-none",
+        "relative flex w-full items-stretch rounded-2xl border border-transparent bg-popover text-popover-foreground",
         "shadow-[0_0_0_1px_oklch(0_0_0/0.05),0_1px_2px_oklch(0_0_0/0.06),0_10px_28px_-8px_oklch(0_0_0/0.18),inset_0_1px_0_oklch(1_0_0/0.6)]",
         "dark:shadow-[0_0_0_1px_oklch(1_0_0/0.08),0_10px_28px_-8px_oklch(0_0_0/0.6),inset_0_1px_0_oklch(1_0_0/0.06)]"
       )}
@@ -71,7 +71,7 @@ export function ToastCard({
             // Like Sonner's own action: the call site may keep the toast open.
             if (!event.defaultPrevented) sonner.dismiss(id)
           }}
-          className="group/action relative flex shrink-0 items-center justify-center rounded-r-[15px] border-l border-foreground/8 px-4 text-[13px] font-medium whitespace-nowrap transition-[background-color] duration-150 ease-out outline-none hover:bg-muted/60 focus-visible:bg-muted active:bg-muted"
+          className="group/action relative flex shrink-0 items-center justify-center rounded-r-[15px] border-l border-foreground/8 px-4 text-[13px] font-medium whitespace-nowrap transition-[background-color] duration-150 ease-out outline-none hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-muted"
         >
           <span className="transition-transform duration-150 ease-(--ease-out-strong) group-active/action:scale-[0.96]">
             {action.label}
@@ -150,7 +150,11 @@ function KindMark({ kind }: { kind: ToastKind }) {
           cy="12"
           r="8"
           pathLength={1}
-          className="toast-spin fill-none stroke-current [stroke-width:2.5] [stroke-dasharray:0.3_1] [stroke-linecap:round]"
+          className={cn(
+            "toast-spin fill-none stroke-current [stroke-width:2.5] [stroke-dasharray:0.3_1] [stroke-linecap:round]",
+            // A result keeps the box, not the spin: no animation runs unseen.
+            kind !== "loading" && "[animation:none]"
+          )}
         />
       </svg>
       {kind === "success" ? (
