@@ -6,6 +6,8 @@ import {
   PRIORITIES,
   TASK_STATUSES,
   TITLE_MAX,
+  TITLE_SINGLE_LINE,
+  TITLE_SINGLE_LINE_MESSAGE,
 } from "../tasks/shared"
 
 const task = z
@@ -121,7 +123,12 @@ export const toolInputs = {
       .min(1)
       .max(64)
       .describe("The project key (like CAL) or id."),
-    title: z.string().trim().min(1).max(TITLE_MAX),
+    title: z
+      .string()
+      .trim()
+      .min(1)
+      .max(TITLE_MAX)
+      .regex(TITLE_SINGLE_LINE, TITLE_SINGLE_LINE_MESSAGE),
     description: z
       .string()
       .max(DESCRIPTION_MAX)
@@ -138,8 +145,9 @@ export const toolInputs = {
         .trim()
         .min(1)
         .max(TITLE_MAX)
+        .regex(TITLE_SINGLE_LINE, TITLE_SINGLE_LINE_MESSAGE)
         .optional()
-        .describe("The new title."),
+        .describe("The new title, on a single line."),
       description: z
         .string()
         .max(DESCRIPTION_MAX)
