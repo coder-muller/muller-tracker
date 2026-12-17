@@ -184,6 +184,54 @@
 }
 
 /*
+ * "Montagem": the Recorte mark assembling itself (used by LogoAssemble).
+ * It relies on two of the motion tokens above: --ease-out-strong and --motion-scale
+ * (0 under reduced motion, which turns the slide into a plain fade and keeps
+ * the cut still).
+ *
+ * Timeline (≈ 980ms):
+ *   0 → 720ms    both halves slide 28 units along the cut, from opposite
+ *                corners, and fade in (strong ease-out: most of the travel
+ *                happens early, then they settle into each other)
+ *   560 → 980ms  the cut, which crossed the whole card while the halves met,
+ *                heals back to its resting two thirds
+ */
+@theme {
+  --animate-logo-half-a: logo-half-a 720ms var(--ease-out-strong) backwards;
+  --animate-logo-half-b: logo-half-b 720ms var(--ease-out-strong) backwards;
+  --animate-logo-heal: logo-heal 420ms var(--ease-out-strong) 560ms backwards;
+
+  /* The upper-left half comes in from the bottom-left. */
+  @keyframes logo-half-a {
+    from {
+      opacity: 0;
+      transform: translate(
+        calc(-28px * var(--motion-scale, 1)),
+        calc(28px * var(--motion-scale, 1))
+      );
+    }
+  }
+
+  /* The lower-right half comes in from the top-right. */
+  @keyframes logo-half-b {
+    from {
+      opacity: 0;
+      transform: translate(
+        calc(28px * var(--motion-scale, 1)),
+        calc(-28px * var(--motion-scale, 1))
+      );
+    }
+  }
+
+  /* From a full cut (100 units, 60 × 1.6667) back to the resting 60. */
+  @keyframes logo-heal {
+    from {
+      transform: scaleX(calc(1 + 0.6667 * var(--motion-scale, 1)));
+    }
+  }
+}
+
+/*
  * Neutral, Vercel/Linear-style: zero-chroma greys on an off-white page with
  * white cards, ink as the only emphasis. Colour belongs to data alone.
  */
