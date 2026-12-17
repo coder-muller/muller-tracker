@@ -38,7 +38,7 @@ async function failTimes(store: FailureStore, email: string, count: number) {
 }
 
 describe("signInFailureBucket", () => {
-  test("ignores case and surrounding workspaces", () => {
+  test("ignores case and surrounding spaces", () => {
     expect(signInFailureBucket(" Ana@Example.COM ")).toBe(
       signInFailureBucket("ana@example.com")
     )

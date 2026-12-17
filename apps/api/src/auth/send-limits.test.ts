@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { otpSendBucket } from "./send-limits"
 
 describe("otpSendBucket", () => {
-  test("ignores case and surrounding workspaces", () => {
+  test("ignores case and surrounding spaces", () => {
     expect(otpSendBucket("  Ana@Example.COM ", "sign-in")).toBe(
       otpSendBucket("ana@example.com", "sign-in")
     )

@@ -15,7 +15,7 @@ function invalidName(message: string): never {
 }
 
 /**
- * The `name` a user row may store: trimmed, inner runs of workspaces (and other
+ * The `name` a user row may store: trimmed, inner runs of spaces (and other
  * non-control whitespace) collapsed to one space, 1 to 80 characters. Control
  * characters (tab and newline included), bidi controls and zero-width
  * characters are rejected, not stripped. Anything else invalid throws
