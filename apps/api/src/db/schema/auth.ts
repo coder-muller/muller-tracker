@@ -108,6 +108,44 @@ export const verifications = pgTable(
 )
 
 /**
+ * Keys of the `@better-auth/api-key` plugin (agent keys, see
+ * `tasks/agent-keys.ts`). `referenceId` is the person who made the key and
+ * `metadata` the workspace it is bound to; the key itself is stored hashed.
+ */
+export const apikeys = pgTable(
+  "apikeys",
+  {
+    id: text("id").primaryKey(),
+    configId: text("config_id").default("default").notNull(),
+    name: text("name"),
+    start: text("start"),
+    referenceId: text("reference_id").notNull(),
+    prefix: text("prefix"),
+    key: text("key").notNull(),
+    refillInterval: integer("refill_interval"),
+    refillAmount: integer("refill_amount"),
+    lastRefillAt: timestamp("last_refill_at"),
+    enabled: boolean("enabled").default(true),
+    rateLimitEnabled: boolean("rate_limit_enabled").default(true),
+    rateLimitTimeWindow: integer("rate_limit_time_window").default(60000),
+    rateLimitMax: integer("rate_limit_max").default(120),
+    requestCount: integer("request_count").default(0),
+    remaining: integer("remaining"),
+    lastRequest: timestamp("last_request"),
+    expiresAt: timestamp("expires_at"),
+    createdAt: timestamp("created_at").notNull(),
+    updatedAt: timestamp("updated_at").notNull(),
+    permissions: text("permissions"),
+    metadata: text("metadata"),
+  },
+  (table) => [
+    index("apikeys_configId_idx").on(table.configId),
+    index("apikeys_referenceId_idx").on(table.referenceId),
+    index("apikeys_key_idx").on(table.key),
+  ]
+)
+
+/**
  * Passkeys of the `@better-auth/passkey` plugin. `publicKey` is the base64 of
  * the COSE key and `transports` a comma-separated list, exactly as the plugin
  * writes them; `credentialID` is the base64url id the browser reports.
