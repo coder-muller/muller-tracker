@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { eq, sql } from "drizzle-orm"
 
 import { getDb } from "../db"
-import { tasks } from "../db/schema"
+import { auditLog, tasks } from "../db/schema"
 import type { Actor } from "./actor"
 import {
   createTestWorkspace,
@@ -463,5 +463,110 @@ describe("finishing", () => {
     const feedback = history.items.find((event) => event.data?.returned)
     expect(feedback?.body).toBe("O teste de fuso ainda falha")
     expect(feedback?.actorType).toBe("user")
+  })
+})
+
+/** The audit entries of one task, oldest first: action and who. */
+async function auditOf(taskId: string) {
+  const rows = await getDb()
+    .select({
+      action: auditLog.action,
+      actorName: auditLog.actorName,
+      details: auditLog.details,
+    })
+    .from(auditLog)
+    .where(eq(auditLog.targetId, taskId))
+    .orderBy(auditLog.id)
+  return rows.filter((row) => row.action !== "task.create")
+}
+
+describe("a lease that ran out before the sweep", () => {
+  /** Held by agent A, lease already in the past. */
+  async function lapsed() {
+    const taskId = await newTask()
+    await claimTask({ ...scope(), taskId, actor: agentA() })
+    await setLease(taskId, -5)
+    return taskId
+  }
+
+  const calls = {
+    heartbeat: (taskId: string) =>
+      heartbeat({ ...scope(), taskId, actor: agentA() }),
+    comment: (taskId: string) =>
+      addComment({ ...scope(), taskId, actor: agentA(), body: "Ainda aqui" }),
+    link: (taskId: string) =>
+      linkPr({
+        ...scope(),
+        taskId,
+        actor: agentA(),
+        url: "https://github.com/a/b/pull/9",
+      }),
+  }
+
+  for (const [name, call] of Object.entries(calls)) {
+    test(`${name} fails, releases the task and audits the expiry`, async () => {
+      const taskId = await lapsed()
+      const failure = await rejection(call(taskId))
+      expect(failure.code).toBe("NOT_HELD")
+      const task = await detail(taskId)
+      expect(task.status).toBe("todo")
+      expect(task.claim).toBeNull()
+      expect(await kinds(taskId)).toEqual([
+        "lease_expired",
+        "claimed",
+        "created",
+      ])
+      expect(await auditOf(taskId)).toMatchObject([
+        { action: "task.claim", actorName: "Claude A" },
+        {
+          action: "task.expire",
+          actorName: "Sistema",
+          details: { holder: "Claude A" },
+        },
+      ])
+    })
+  }
+
+  test("the same key claiming again starts a new claim", async () => {
+    const taskId = await lapsed()
+    const claim = await claimTask({ ...scope(), taskId, actor: agentA() })
+    expect(claim.renewed).toBe(false)
+    expect((await auditOf(taskId)).map((row) => row.action)).toEqual([
+      "task.claim",
+      "task.expire",
+      "task.claim",
+    ])
+    expect(await kinds(taskId)).toEqual([
+      "claimed",
+      "lease_expired",
+      "claimed",
+      "created",
+    ])
+  })
+
+  test("another key taking it over records the previous holder's expiry", async () => {
+    const taskId = await lapsed()
+    await claimTask({ ...scope(), taskId, actor: agentB() })
+    expect(await auditOf(taskId)).toMatchObject([
+      { action: "task.claim", actorName: "Claude A" },
+      { action: "task.expire", details: { holder: "Claude A" } },
+      { action: "task.claim", actorName: "Claude B" },
+    ])
+  })
+
+  test("a live lease still renews", async () => {
+    const taskId = await newTask()
+    await claimTask({ ...scope(), taskId, actor: agentA() })
+    await heartbeat({ ...scope(), taskId, actor: agentA() })
+    expect((await detail(taskId)).status).toBe("doing")
+  })
+
+  test("the sweep audits the holder's name", async () => {
+    const taskId = await lapsed()
+    await sweepExpiredLeases()
+    expect((await auditOf(taskId)).at(-1)).toMatchObject({
+      action: "task.expire",
+      details: { holder: "Claude A" },
+    })
   })
 })

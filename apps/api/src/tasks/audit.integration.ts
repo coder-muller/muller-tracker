@@ -1,14 +1,21 @@
 /* oxlint-disable eslint/no-await-in-loop -- the steps of a task's life run in order on purpose */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 
+import { eq } from "drizzle-orm"
+
 import { app } from "../app"
+import { getDb } from "../db"
+import { members, tasks } from "../db/schema"
+import { buildImageUrl } from "../images/policy"
 import type { WireAuditEntry } from "../audit/shared"
 import {
   createTestWorkspace,
   read,
   type TestWorkspace,
 } from "./integration-support"
+import { taskImageStore, removeTaskImage } from "./images"
 import type { AgentAvatar, CreatedAgentKey, TaskRow } from "./shared"
+import { sweepExpiredLeases } from "./sweep"
 
 /**
  * What the audit log keeps of a task's life, whoever drove it: the person
@@ -16,6 +23,10 @@ import type { AgentAvatar, CreatedAgentKey, TaskRow } from "./shared"
  * the task's history only.
  */
 let ws: TestWorkspace
+/** Another workspace, to see that its log and agents stay apart. */
+let rival: TestWorkspace
+/** A member who holds no permission at all. */
+let limited: TestWorkspace
 let agent: CreatedAgentKey
 let projectId = ""
 let nextId = 1
@@ -23,6 +34,12 @@ const LOOK: AgentAvatar = { palette: "oceano", icon: "terminal" }
 
 beforeAll(async () => {
   ws = await createTestWorkspace("taskaudit")
+  rival = await createTestWorkspace("auditrival")
+  limited = await createTestWorkspace("auditlimited")
+  await getDb()
+    .update(members)
+    .set({ role: "member" })
+    .where(eq(members.userId, limited.userId))
   const project = await ws.call("POST", "/workspaces/projects", {
     name: "Auditoria",
     key: "AUD",
@@ -39,6 +56,8 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await ws.cleanup()
+  await rival.cleanup()
+  await limited.cleanup()
 })
 
 async function tool(name: string, args: Record<string, unknown>) {
@@ -56,7 +75,12 @@ async function tool(name: string, args: Record<string, unknown>) {
       params: { name, arguments: args },
     }),
   })
-  const reply = await read<{ result?: { isError?: boolean } }>(res)
+  const reply = await read<{
+    result?: { isError?: boolean; content?: { text?: string }[] }
+    error?: { message?: string }
+  }>(res)
+  // A JSON-RPC error is as much a failure as a tool that reports one.
+  expect(reply.error).toBeUndefined()
   expect(reply.result?.isError).not.toBe(true)
 }
 
@@ -81,6 +105,10 @@ const log = async (query = "") =>
       await ws.call("GET", `/workspaces/audit?domain=task${query}`)
     )
   ).entries
+
+/** The entries about one task, newest first (the code is matched exactly). */
+const aboutTask = (entries: WireAuditEntry[], code: string) =>
+  entries.filter((entry) => entry.details.note === code)
 
 const actionsOf = (entries: WireAuditEntry[]) =>
   entries.map((entry) => entry.action).toReversed()
@@ -125,9 +153,7 @@ describe("a person's task actions", () => {
     await tool("submit_for_review", { task: code, summary: "De novo" })
     await person("POST", `/${code}/approve`)
 
-    const mine = (await log()).filter((entry) =>
-      entry.target?.label.startsWith(code)
-    )
+    const mine = aboutTask(await log(), code)
     const approved = mine[0]
     const returned = mine.find((entry) => entry.action === "task.return")
     expect(approved?.action).toBe("task.approve")
@@ -136,6 +162,7 @@ describe("a person's task actions", () => {
     expect(approved?.details.changes).toEqual([
       { field: "status", from: "review", to: "approved" },
     ])
+    expect(returned?.risk).toBe("medium")
     expect(returned?.details.changes).toEqual([
       { field: "status", from: "review", to: "todo" },
     ])
@@ -153,9 +180,7 @@ describe("an agent's task actions", () => {
     await tool("link_pr", { task: code, url: "https://github.com/a/b/pull/2" })
     await tool("release_task", { task: code, reason: "Sem tempo" })
 
-    const mine = (await log()).filter((entry) =>
-      entry.target?.label.startsWith(code)
-    )
+    const mine = aboutTask(await log(), code)
     expect(actionsOf(mine)).toEqual([
       "task.create",
       "task.claim",
@@ -181,11 +206,29 @@ describe("an agent's task actions", () => {
 
   test("a task an agent creates and completes", async () => {
     await tool("create_task", { project: "AUD", title: "Feita por agente" })
-    const entries = await log()
-    expect(entries[0]).toMatchObject({
-      action: "task.create",
+    const code = (await log())[0]?.details.note ?? ""
+    expect(code).toMatch(/^AUD-\d+$/)
+    await tool("claim_task", { task: code })
+    await tool("link_pr", { task: code, url: "https://github.com/a/b/pull/3" })
+    await tool("submit_for_review", { task: code, summary: "Pronto" })
+    await person("POST", `/${code}/approve`)
+    await tool("complete_task", { task: code })
+
+    const mine = aboutTask(await log(), code)
+    expect(actionsOf(mine)).toEqual([
+      "task.create",
+      "task.claim",
+      "task.pr",
+      "task.submit",
+      "task.approve",
+      "task.complete",
+    ])
+    expect(mine[0]).toMatchObject({
+      action: "task.complete",
       actor: { id: null, agent: { keyId: agent.id } },
+      details: { changes: [{ field: "status", from: "approved", to: "done" }] },
     })
+    expect(mine.at(-1)?.actor?.agent?.keyId).toBe(agent.id)
   })
 
   test("the log filters by agent and lists the agents that acted", async () => {
@@ -204,5 +247,138 @@ describe("an agent's task actions", () => {
     expect(agents.agents).toEqual([
       { keyId: agent.id, name: "Claude Code", avatar: LOOK },
     ])
+  })
+})
+
+describe("other ways a task changes", () => {
+  /** A task an agent took to "review", so a person can decide on it. */
+  async function inReview(title: string) {
+    const code = await newTask(title)
+    await tool("claim_task", { task: code })
+    await tool("link_pr", { task: code, url: "https://github.com/a/b/pull/4" })
+    await tool("submit_for_review", { task: code, summary: "Pronto" })
+    return code
+  }
+
+  test("a status patch to approved or done is the same decision as its button", async () => {
+    const code = await inReview("Pelo seletor")
+    await person("PATCH", `/${code}`, { status: "approved" })
+    await person("PATCH", `/${code}`, { status: "done" })
+    const [complete, approve] = aboutTask(await log(), code)
+    expect(approve).toMatchObject({ action: "task.approve", risk: "medium" })
+    expect(complete?.action).toBe("task.complete")
+    expect(approve?.details.changes).toEqual([
+      { field: "status", from: "review", to: "approved" },
+    ])
+  })
+
+  test("any other status patch is a move", async () => {
+    const code = await newTask("Movida")
+    await person("PATCH", `/${code}`, { status: "doing" })
+    expect(aboutTask(await log(), code)[0]).toMatchObject({
+      action: "task.move",
+      risk: "low",
+    })
+  })
+
+  test("a pasted pull request is audited as task.pr", async () => {
+    const code = await newTask("Com PR")
+    await person("PATCH", `/${code}`, {
+      prUrl: "https://github.com/a/b/pull/5",
+    })
+    expect(aboutTask(await log(), code)[0]).toMatchObject({
+      action: "task.pr",
+      details: {
+        changes: [
+          { field: "pr", from: null, to: "https://github.com/a/b/pull/5" },
+        ],
+      },
+    })
+  })
+
+  test("adding and removing a print are audited", async () => {
+    const code = await newTask("Com print")
+    const taskId = (
+      await read<{ task: { id: string } }>(await person("GET", `/${code}`))
+    ).task.id
+    const actor = {
+      type: "user",
+      userId: ws.userId,
+      name: ws.userName,
+    } as const
+    const store = taskImageStore(
+      { organizationId: ws.workspaceId, taskId, actor },
+      () => {}
+    )
+    await store.write(
+      buildImageUrl({
+        slot: "task",
+        ownerId: ws.workspaceId,
+        objectId: crypto.randomUUID(),
+        extension: "png",
+      }),
+      { width: 10, height: 10, bytes: 100 }
+    )
+    const detail = await read<{ task: { images: { id: string }[] } }>(
+      await person("GET", `/${code}`)
+    )
+    const imageId = detail.task.images[0]?.id ?? ""
+    await removeTaskImage({
+      organizationId: ws.workspaceId,
+      taskId,
+      actor,
+      imageId,
+    })
+    const [removed, added] = aboutTask(await log(), code)
+    expect(added).toMatchObject({
+      action: "task.image_add",
+      details: { count: 1 },
+    })
+    expect(removed?.action).toBe("task.image_remove")
+  })
+
+  test("an expired lease is audited as the system's, naming the holder", async () => {
+    const code = await newTask("Esquecida")
+    await tool("claim_task", { task: code })
+    await getDb()
+      .update(tasks)
+      .set({ leaseExpiresAt: new Date(Date.now() - 60_000) })
+      .where(
+        eq(
+          tasks.id,
+          (
+            await read<{ task: { id: string } }>(
+              await person("GET", `/${code}`)
+            )
+          ).task.id
+        )
+      )
+    await sweepExpiredLeases()
+    expect(aboutTask(await log(), code)[0]).toMatchObject({
+      action: "task.expire",
+      actor: { id: null, name: "Sistema" },
+      details: { holder: "Claude Code" },
+    })
+  })
+})
+
+describe("GET /audit/agents", () => {
+  test("needs the permission to read the audit log", async () => {
+    const res = await limited.call("GET", "/workspaces/audit/agents")
+    expect(res.status).toBe(403)
+  })
+
+  test("never lists another workspace's agents", async () => {
+    const res = await rival.call("GET", "/workspaces/audit/agents")
+    expect(res.status).toBe(200)
+    expect((await read<{ agents: unknown[] }>(res)).agents).toEqual([])
+  })
+
+  test("most recently active agents come first", async () => {
+    await ws.call("POST", "/workspaces/agents/keys", { name: "Sem ação" })
+    const { agents } = await read<{ agents: { keyId: string }[] }>(
+      await ws.call("GET", "/workspaces/audit/agents")
+    )
+    expect(agents[0]?.keyId).toBe(agent.id)
   })
 })
