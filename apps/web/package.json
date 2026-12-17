@@ -8,17 +8,26 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "test": "bun test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "brand": "bun scripts/brand/render.ts"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.29",
+    "@hookform/resolvers": "^7.0.10",
+    "@simplewebauthn/browser": "^13.3.0",
+    "@tabler/icons-react": "^3.55.0",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-router": "^1.170.46",
     "@workspace/ui": "workspace:*",
     "api": "workspace:*",
+    "better-auth": "1.7.29",
     "hono": "^4.13.16",
     "motion": "^14.14.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "sonner": "^2.0.8",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4",

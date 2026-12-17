@@ -1,5 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router"
 
+import { LogoMark } from "@/components/logo"
 import { buttonVariants } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -20,6 +21,7 @@ export function NotFound() {
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center pt-[max(3rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(3rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] text-center">
+      <LogoMark className={cn("mb-8 size-9 text-foreground", LEAD)} />
       <h1
         className={cn(
           "font-display text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.01em] text-balance sm:text-[2rem]",
