@@ -62,27 +62,42 @@ export const TaskRow = memo(function TaskRow({
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
-        {row.working ? (
-          <span
-            title={`${row.claimedByName ?? "Agente"} está trabalhando`}
-            className="flex"
-          >
-            <span className="sr-only">
-              {row.claimedByName ?? "Agente"} está trabalhando
+        <span className="flex size-[18px] items-center justify-center">
+          {row.working ? (
+            <span
+              title={`${row.claimedByName ?? "Agente"} está trabalhando`}
+              className="flex"
+            >
+              <span className="sr-only">
+                {row.claimedByName ?? "Agente"} está trabalhando
+              </span>
+              <AgentAvatar
+                name={row.claimedByName ?? "Agente"}
+                avatar={row.claimedByAvatar}
+                size={18}
+                working
+              />
             </span>
-            <AgentAvatar
-              name={row.claimedByName ?? "Agente"}
-              avatar={row.claimedByAvatar}
-              size={18}
-              working
-            />
-          </span>
-        ) : null}
-        {row.imageCount > 0 ? (
-          <IconPhoto aria-label="Tem print" className="size-3.5" />
-        ) : null}
-        {loud ? <PriorityIcon priority={row.priority} /> : null}
-        <span className="w-[52px] text-right font-mono text-[11px] tabular-nums max-md:hidden">
+          ) : null}
+        </span>
+        <span
+          className="flex size-3.5 items-center justify-center"
+          aria-hidden={row.imageCount > 0 ? undefined : true}
+        >
+          {row.imageCount > 0 ? (
+            <IconPhoto aria-label="Tem print" className="size-3.5" />
+          ) : null}
+        </span>
+        <span
+          className="flex size-3.5 items-center justify-center"
+          aria-hidden={loud ? undefined : true}
+        >
+          {loud ? <PriorityIcon priority={row.priority} /> : null}
+        </span>
+        <span
+          style={{ width: "calc(var(--code-chars, 0) * 1ch)" }}
+          className="text-left font-mono text-[11px] tabular-nums max-md:hidden"
+        >
           {code}
         </span>
       </span>
