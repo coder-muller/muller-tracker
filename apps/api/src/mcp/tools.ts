@@ -8,6 +8,7 @@ import type { Actor } from "../tasks/actor"
 import { announceTasksFromAgent } from "../tasks/announce"
 import {
   listActiveProjects,
+  latestReturnEvent,
   listEvents,
   listTasks,
   loadTaskDetail,
@@ -154,13 +155,14 @@ export function createMcpServer(context: McpContext) {
     ({ task }) =>
       guarded(async () => {
         const ref = await resolveTask(db, organizationId, task)
-        const [detail, history, prints] = await Promise.all([
+        const [detail, history, feedback, prints] = await Promise.all([
           loadTaskDetail(organizationId, ref.id),
           listEvents(db, {
             organizationId,
             taskId: ref.id,
             limit: HISTORY_ENTRIES,
           }),
+          latestReturnEvent(db, { organizationId, taskId: ref.id }),
           loadTaskImages(ref.id),
         ])
         return {
@@ -170,6 +172,7 @@ export function createMcpServer(context: McpContext) {
               text: formatTaskDetail({
                 task: detail,
                 events: history.items,
+                feedback,
                 eventCount: detail.eventCount,
                 imageNotes: prints.notes,
               }),

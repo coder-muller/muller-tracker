@@ -3,6 +3,7 @@ import {
   asc,
   desc,
   eq,
+  isNotNull,
   isNull,
   lt,
   sql,
@@ -634,6 +635,28 @@ function clampEventsLimit(limit: number | undefined, hasCursor: boolean) {
 }
 
 /** Newest first, keyset on the event id (a UUIDv7, so id order is time order). */
+/** The newest event where a person returned the task with a comment, wherever it sits in the history. */
+export async function latestReturnEvent(
+  executor: Executor,
+  input: { organizationId: string; taskId: string }
+): Promise<WireTaskEvent | null> {
+  const [row] = await executor
+    .select(eventColumns)
+    .from(taskEvents)
+    .where(
+      and(
+        eq(taskEvents.taskId, input.taskId),
+        eq(taskEvents.organizationId, input.organizationId),
+        eq(taskEvents.kind, "status"),
+        sql`${taskEvents.data} ->> 'returned' = 'true'`,
+        isNotNull(taskEvents.body)
+      )
+    )
+    .orderBy(desc(taskEvents.id))
+    .limit(1)
+  return row ? toWireEvent(row) : null
+}
+
 export async function listEvents(
   executor: Executor,
   input: {
