@@ -27,7 +27,8 @@ export function useGithubReturn() {
       }
     }
     router.history.replace(next)
-    if (result.kind === "success") toast.success(result.message, { id: RETURN_TOAST })
+    if (result.kind === "success")
+      toast.success(result.message, { id: RETURN_TOAST })
     else toast.error(result.message, { id: RETURN_TOAST })
   }, [router])
 }
