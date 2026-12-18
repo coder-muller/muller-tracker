@@ -7,6 +7,8 @@ import type { Executor } from "../workspaces/db"
 import type { AuditChange } from "../audit/shared"
 import { scopeCondition, type ProjectScope } from "../workspaces/project-scope"
 import { eventRow, SYSTEM_ACTOR, type Actor, type NewEvent } from "./actor"
+import { mergeNote, type MergeMethod } from "../github/shared"
+import { readHeadSha } from "../github/status"
 import { announceTasksFromAgent } from "./announce"
 import { recordTaskAudit, statusChange } from "./audit"
 import { newId } from "./ids"
@@ -126,6 +128,31 @@ const NO_CLAIM = {
   claimedByClient: null,
   leaseExpiresAt: null,
 } as const
+
+/**
+ * The head of the task's pull request now (the one in `prUrl`, or else the
+ * linked one), read before the transaction: GitHub is never called while a
+ * row is locked. Null when the app cannot read it.
+ */
+async function headShaOf(
+  scope: Scope,
+  prUrl: string | null | undefined
+): Promise<string | null> {
+  let url = prUrl
+  if (url === undefined) {
+    const [row] = await getDb()
+      .select({ prUrl: tasks.prUrl })
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.id, scope.taskId),
+          eq(tasks.organizationId, scope.organizationId)
+        )
+      )
+    url = row?.prUrl ?? null
+  }
+  return readHeadSha(scope.organizationId, url)
+}
 
 function invalidStatus(message: string): never {
   throw new ApiError(409, "INVALID_STATUS", message)
@@ -272,6 +299,11 @@ export async function updateTask(input: {
   patch: TaskPatch
 }): Promise<UpdateTaskResult> {
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
+  // Entering "Para revisar" by hand records the head the person is about to review.
+  const reviewHeadSha =
+    input.patch.status === "review"
+      ? await headShaOf(scope, input.patch.prUrl)
+      : null
   return getDb().transaction(async (tx) => {
     const current = await lockTask(tx, scope)
     if (input.actor.type === "agent") refuseAgentEdit(current, input.actor)
@@ -343,6 +375,7 @@ export async function updateTask(input: {
         statusChangedAt: new Date(),
         ...NO_CLAIM,
       })
+      if (patch.status === "review") set.reviewHeadSha = reviewHeadSha
       if (current.status === "doing" && current.claimedByName) {
         // Moved by hand while an agent held it: the agent's claim ends here.
         events.push({
@@ -838,6 +871,7 @@ export async function submitForReview(input: {
   const passed = input.prUrl === undefined ? null : normalizePrUrl(input.prUrl)
   if (input.prUrl !== undefined && !passed) throw invalidPrUrl()
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
+  const reviewHeadSha = await headShaOf(scope, passed)
   return whileHeld(
     scope,
     input.actor,
@@ -856,6 +890,9 @@ export async function submitForReview(input: {
         .set({
           status: "review",
           prUrl: url,
+          // Null when the app cannot read the PR (or it is another one than read).
+          reviewHeadSha:
+            url === passed || passed === null ? reviewHeadSha : null,
           statusChangedAt: new Date(),
           updatedAt: new Date(),
           ...NO_CLAIM,
@@ -958,5 +995,85 @@ export async function completeAsAgent(input: {
       [statusChange("approved", "done")]
     )
     return { taskId: input.taskId }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Merge: approve (when asked) and complete, after GitHub accepted the merge
+// ---------------------------------------------------------------------------
+
+/**
+ * Records a merge that already happened on GitHub: approves first when the
+ * task was "Para revisar", moves it to "Concluído", and writes the history
+ * and the (high risk) audit entry, all in one transaction. A task someone
+ * moved meanwhile keeps its status; the merge is still written down.
+ */
+export async function completeMergedTask(input: {
+  organizationId: string
+  taskId: string
+  actor: Actor
+  approve: boolean
+  merge: {
+    owner: string
+    repo: string
+    number: number
+    method: MergeMethod
+    sha: string
+    headSha: string
+  }
+}) {
+  const scope = { organizationId: input.organizationId, taskId: input.taskId }
+  const { merge } = input
+  const note = mergeNote(merge.number, merge.method, merge.sha)
+  return getDb().transaction(async (tx) => {
+    const current = await lockTask(tx, scope)
+    const audited = { ...scope, actor: input.actor }
+    let status = current.status
+    const events: NewEvent[] = []
+
+    if (status === "review" && input.approve) {
+      events.push({ kind: "status", data: { from: "review", to: "approved" } })
+      await recordTaskAudit(tx, audited, "task.approve", [
+        statusChange("review", "approved"),
+      ])
+      status = "approved"
+    }
+    const completes = status === "approved"
+    if (completes) {
+      events.push({
+        kind: "status",
+        body: note,
+        data: { from: "approved", to: "done" },
+      })
+    } else {
+      events.push({ kind: "comment", body: note })
+    }
+    const finalStatus: TaskStatus = completes ? "done" : status
+    await tx
+      .update(tasks)
+      .set({
+        updatedAt: new Date(),
+        ...(finalStatus === current.status
+          ? {}
+          : { status: finalStatus, statusChangedAt: new Date(), ...NO_CLAIM }),
+      })
+      .where(eq(tasks.id, input.taskId))
+    await insertEvents(tx, audited, events)
+    await recordTaskAudit(
+      tx,
+      audited,
+      "task.merge",
+      completes ? [statusChange("approved", "done")] : [],
+      {
+        merge: {
+          repo: `${merge.owner}/${merge.repo}`,
+          number: merge.number,
+          method: merge.method,
+          sha: merge.sha,
+          headSha: merge.headSha,
+        },
+      }
+    )
+    return { from: current.status, to: finalStatus }
   })
 }
