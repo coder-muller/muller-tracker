@@ -12,7 +12,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 
 import { ProjectLogo } from "@/components/projects/project-logo"
-import { Kbd, StatusIcon } from "@/components/tasks/glyphs"
+import { StatusIcon } from "@/components/tasks/glyphs"
 import { TaskRow } from "@/components/tasks/task-row"
 import {
   STATUS_LABEL,
@@ -149,10 +149,13 @@ export function TaskList({
       ?.scrollIntoView({ block: "nearest" })
   }, [selectedId, scroller, virtual, view.items, virtualizer])
 
-  let body: ReactNode
+  // Nothing to list: the empty state takes the pane, centered.
   if (rowCount === 0) {
-    body = empty
-  } else if (virtual) {
+    return <div className="flex min-h-0 flex-1 flex-col">{empty}</div>
+  }
+
+  let body: ReactNode
+  if (virtual) {
     body = (
       <div
         className="relative mx-2"
@@ -237,22 +240,6 @@ function Sections({
           {rows.map(renderRow)}
         </section>
       ))}
-    </div>
-  )
-}
-
-/** The list's empty state: filtered away, or nothing created yet. */
-export function EmptyList({ filtered }: { filtered: boolean }) {
-  return (
-    <div className="flex flex-col items-center gap-1 px-6 py-16 text-center text-sm text-muted-foreground">
-      <p>
-        {filtered
-          ? "Nada por aqui com esses filtros."
-          : "Nenhuma tarefa ainda."}
-      </p>
-      <p className="text-xs">
-        <Kbd>C</Kbd> cria uma tarefa
-      </p>
     </div>
   )
 }

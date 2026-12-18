@@ -9,6 +9,8 @@ import { Kbd } from "@/components/tasks/glyphs"
 
 const SHORTCUTS: [string, string][] = [
   ["C", "Nova tarefa"],
+  ["P", "Novo projeto"],
+  ["1–5", "Trocar de visão da lista"],
   ["J / K", "Próxima / anterior"],
   ["S", "Mudar o status"],
   ["H", "Histórico da tarefa"],

@@ -26,10 +26,10 @@ import { LazyComposer, preloadComposer } from "@/components/tasks/lazy-composer"
 import { preloadMarkdown } from "@/components/tasks/markdown"
 import { PANE_HEADER } from "@/components/tasks/glyphs"
 import { ShortcutsDialog } from "@/components/tasks/shortcuts-dialog"
-import { StatusFilter } from "@/components/tasks/status-filter"
 import { NoTaskSelected, TaskDetail } from "@/components/tasks/task-detail"
 import { ListBody, openCountOf } from "@/components/tasks/list-body"
 import { PhoneStack } from "@/components/tasks/phone-stack"
+import { ViewTabs } from "@/components/tasks/view-tabs"
 import { whenIdle } from "@/lib/idle"
 import { openComposer } from "@/lib/tasks/composer"
 import {
@@ -41,6 +41,7 @@ import { prefetchTask } from "@/lib/tasks/queries"
 import type { Project, TaskRow } from "@/lib/tasks/shared"
 import { useTrilhoShortcuts } from "@/lib/tasks/use-shortcuts"
 import { useTrilho, useTrilhoNav } from "@/lib/tasks/use-trilho"
+import { VIEWS } from "@/lib/tasks/view"
 import { useCan } from "@/lib/workspaces/queries"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
 import { toast } from "@/lib/toast"
@@ -136,6 +137,13 @@ export function TrilhoPage() {
   useTrilhoShortcuts({
     hasTask: selected !== null,
     onNew: newTask,
+    onNewProject: () => {
+      if (canCreate) openDialog()
+    },
+    onView: (index) => {
+      const next = VIEWS[index]
+      if (next && trilho.hasTabs) void nav.setView(next.key)
+    },
     onMove: (delta) => {
       const rowsInView = view.rows
       const at = rowsInView.findIndex((row) => row.id === selected?.id)
@@ -238,6 +246,7 @@ export function TrilhoPage() {
     <>
       <DesktopLayout
         trilho={trilho}
+        nav={nav}
         railRef={railRef}
         historyOpen={historyOpen}
         statusOpen={statusOpen}
@@ -248,7 +257,7 @@ export function TrilhoPage() {
         onToggleAll={toggleAll}
         onSelect={select}
         onWarm={warm}
-        onStatuses={(next) => void nav.setStatuses(next)}
+        onNewTask={newTask}
         onNewProject={() => openDialog()}
         onEditProject={openDialog}
         onArchiveProject={setArchiving}
@@ -260,6 +269,7 @@ export function TrilhoPage() {
 
 type DesktopProps = {
   trilho: ReturnType<typeof useTrilho>
+  nav: ReturnType<typeof useTrilhoNav>
   railRef: RefObject<PanelImperativeHandle | null>
   historyOpen: boolean
   statusOpen: boolean
@@ -270,7 +280,7 @@ type DesktopProps = {
   onToggleAll: () => void
   onSelect: (row: TaskRow) => void
   onWarm: (row: TaskRow) => void
-  onStatuses: (statuses: TaskRow["status"][]) => void
+  onNewTask: () => void
   onNewProject: () => void
   onEditProject: (project: Project) => void
   onArchiveProject: (project: Project) => void
@@ -278,6 +288,7 @@ type DesktopProps = {
 
 function DesktopLayout({
   trilho,
+  nav,
   railRef,
   historyOpen,
   statusOpen,
@@ -288,7 +299,7 @@ function DesktopLayout({
   onToggleAll,
   onSelect,
   onWarm,
-  onStatuses,
+  onNewTask,
   onNewProject,
   onEditProject,
   onArchiveProject,
@@ -311,7 +322,12 @@ function DesktopLayout({
     if (!historyOpen && !panel.isCollapsed()) panel.collapse()
   }, [historyOpen])
 
-  const title = isAll ? "Todos os projetos" : (project?.name ?? "")
+  const title =
+    trilho.ready && projects.length === 0
+      ? "Tarefas"
+      : isAll
+        ? "Todos os projetos"
+        : (project?.name ?? "")
   const openCount = openCountOf(trilho)
 
   return (
@@ -357,22 +373,26 @@ function DesktopLayout({
               <ProjectLogo project={project} className="size-4 rounded-[4px]" />
             ) : null}
             <span className="truncate text-[13px] font-medium">{title}</span>
-            {trilho.ready ? (
+            {trilho.ready && trilho.total > 0 ? (
               <span className="ml-auto text-xs text-muted-foreground tabular-nums">
                 {openCount} abertos
               </span>
             ) : null}
           </div>
-          <StatusFilter
-            counts={trilho.statusCounts}
-            value={trilho.statuses}
-            onChange={onStatuses}
-          />
+          {trilho.hasTabs ? (
+            <ViewTabs
+              value={trilho.viewKey}
+              counts={trilho.viewCounts}
+              onChange={(next) => void nav.setView(next)}
+            />
+          ) : null}
           <ListBody
             trilho={trilho}
             selectedId={selected?.id ?? null}
             onSelect={onSelect}
             onWarm={onWarm}
+            onView={(next) => void nav.setView(next)}
+            onNewTask={onNewTask}
             onNewProject={canCreate ? onNewProject : undefined}
           />
         </div>
@@ -389,7 +409,11 @@ function DesktopLayout({
             onToggleHistory={() => setHistoryOpen((open) => !open)}
           />
         ) : (
-          <NoTaskSelected missing={trilho.ready && trilho.number !== null} />
+          <NoTaskSelected
+            missing={trilho.ready && trilho.number !== null}
+            quiet={trilho.view.rows.length === 0}
+            onBack={() => void nav.closeTask(trilho.key)}
+          />
         )}
       </ResizablePanel>
       <ResizableHandle />

@@ -1,5 +1,9 @@
 import { useState } from "react"
-import { IconPlus } from "@tabler/icons-react"
+import {
+  IconAlertTriangle,
+  IconFolderPlus,
+  IconPlus,
+} from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -10,6 +14,7 @@ import {
   preloadProjectDialog,
 } from "@/components/projects/lazy-project-dialog"
 import { ProjectLogo } from "@/components/projects/project-logo"
+import { EmptyState } from "@/components/workspaces/empty-state"
 import { SettingsSection } from "@/components/workspaces/settings-section"
 import { PageContainer } from "@/components/workspaces/page-container"
 import { PageHeader } from "@/components/workspaces/page-header"
@@ -63,20 +68,46 @@ export function ProjectsSettingsPage() {
             ))}
           </ul>
         ) : projects.isError ? (
-          <div className="flex items-center gap-3 px-5 py-4 text-[13px] text-muted-foreground">
-            Não foi possível carregar os projetos.
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void projects.refetch()}
-            >
-              Tentar de novo
-            </Button>
-          </div>
+          <EmptyState
+            variant="plain"
+            icon={IconAlertTriangle}
+            title="Não foi possível carregar os projetos"
+            description="A conexão caiu no meio do caminho. Tente de novo em instantes."
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void projects.refetch()}
+              >
+                Tentar de novo
+              </Button>
+            }
+          />
         ) : projects.data.length === 0 ? (
-          <p className="px-5 py-6 text-center text-[13px] text-muted-foreground">
-            Nenhum projeto ainda.
-          </p>
+          <EmptyState
+            variant="plain"
+            icon={IconFolderPlus}
+            title={
+              canCreate ? "Crie seu primeiro projeto" : "Nenhum projeto ainda"
+            }
+            description={
+              canCreate
+                ? "Projetos agrupam as tarefas e dão o código delas, como CAL-14."
+                : "Peça a alguém com acesso para criar o primeiro projeto."
+            }
+            action={
+              canCreate ? (
+                <Button
+                  size="sm"
+                  onPointerEnter={preloadProjectDialog}
+                  onFocus={preloadProjectDialog}
+                  onClick={() => open()}
+                >
+                  Novo projeto
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
           <ul className="divide-y">
             {projects.data.map((project) => (

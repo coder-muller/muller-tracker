@@ -1,6 +1,7 @@
 import { memo, useEffect, useState } from "react"
 import {
   IconChevronRight,
+  IconFileUnknown,
   IconGitPullRequest,
   IconHistory,
   IconPencil,
@@ -27,6 +28,7 @@ import { ReviewFooter } from "@/components/tasks/review-footer"
 import { CodeMenu, copyText } from "@/components/tasks/task-menus"
 import { TaskImages } from "@/components/tasks/task-images"
 import { TitleEditor } from "@/components/tasks/title-editor"
+import { EmptyState } from "@/components/workspaces/empty-state"
 import { apiErrorMessage } from "@/lib/api"
 import { clientName } from "@/lib/agents/avatar"
 import { describeEvent, relativeTime } from "@/lib/tasks/format"
@@ -384,21 +386,45 @@ export const TaskDetail = memo(function TaskDetail({
   )
 })
 
-/** The detail's place while no task is chosen (or the one in the link is gone). */
-export function NoTaskSelected({ missing = false }: { missing?: boolean }) {
+/**
+ * The detail's place while no task is chosen: a hint to pick one, only the
+ * quiet mark when the list has nothing to pick (`quiet`), or a way back when
+ * the task in the link is gone (`missing`).
+ */
+export function NoTaskSelected({
+  missing = false,
+  quiet = false,
+  onBack,
+}: {
+  missing?: boolean
+  quiet?: boolean
+  onBack?: () => void
+}) {
   return (
     <div className="flex h-full flex-col">
       <div className={PANE_HEADER} />
-      <div className="grid flex-1 place-items-center p-8 text-center text-sm text-muted-foreground">
-        <div className="flex flex-col items-center gap-3">
-          <LogoMark className="size-7 text-muted-foreground/25" />
-          <p>
-            {missing
-              ? "Não encontramos esta tarefa."
-              : "Escolha uma tarefa para ver os detalhes."}
-          </p>
+      {missing ? (
+        <EmptyState
+          variant="plain"
+          icon={IconFileUnknown}
+          title="Não encontramos esta tarefa"
+          description="O link pode estar errado, ou a tarefa foi removida."
+          action={
+            onBack ? (
+              <Button variant="outline" size="sm" onClick={onBack}>
+                Voltar às tarefas
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="grid flex-1 place-items-center p-8 text-center text-sm text-muted-foreground">
+          <div className="flex flex-col items-center gap-3">
+            <LogoMark className="size-7 text-muted-foreground/25" />
+            {quiet ? null : <p>Escolha uma tarefa para ver os detalhes.</p>}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

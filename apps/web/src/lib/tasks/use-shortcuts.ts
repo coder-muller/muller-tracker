@@ -17,6 +17,10 @@ function isTyping(target: EventTarget | null) {
 export type ShortcutHandlers = {
   /** C */
   onNew: () => void
+  /** P */
+  onNewProject: () => void
+  /** 1–5: the nth tab of the list. */
+  onView: (index: number) => void
   /** J / K (and the arrows): +1 or -1. */
   onMove: (delta: 1 | -1) => void
   /** S */
@@ -73,6 +77,12 @@ export function useTrilhoShortcuts(handlers: ShortcutHandlers) {
       } else if (key === "c") {
         event.preventDefault()
         current.onNew()
+      } else if (key === "p") {
+        event.preventDefault()
+        current.onNewProject()
+      } else if (/^[1-5]$/.test(event.key)) {
+        event.preventDefault()
+        current.onView(Number(event.key) - 1)
       } else if (key === "h" && current.hasTask) {
         event.preventDefault()
         current.onHistory()
