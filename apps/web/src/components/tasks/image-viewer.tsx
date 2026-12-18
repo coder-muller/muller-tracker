@@ -106,10 +106,13 @@ export function ImageViewer({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
+      // Only the keys the viewer handles are taken: Enter and Space still press the focused button.
+      if (!["Escape", "ArrowRight", "ArrowLeft", "Tab"].includes(event.key))
+        return
       if (event.key === "Escape") latest.current.close()
       else if (event.key === "ArrowRight") latest.current.step(1)
       else if (event.key === "ArrowLeft") latest.current.step(-1)
-      else if (event.key === "Tab") {
+      else {
         const focusable = [
           ...(root.current?.querySelectorAll<HTMLButtonElement>(
             "button:not(:disabled):not([hidden])"

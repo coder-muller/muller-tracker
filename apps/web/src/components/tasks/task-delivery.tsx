@@ -68,10 +68,20 @@ function useScrollEdges(track: React.RefObject<HTMLUListElement | null>) {
     if (!element) return undefined
     // An observer reports once as it starts, so the first reading needs no call of its own.
     const observer = new ResizeObserver(sync)
-    observer.observe(element)
-    // The pictures load after the first paint and change the strip's width.
-    for (const child of element.children) observer.observe(child)
-    return () => observer.disconnect()
+    const watch = () => {
+      observer.disconnect()
+      observer.observe(element)
+      // The pictures load after the first paint and change the strip's width.
+      for (const child of element.children) observer.observe(child)
+    }
+    watch()
+    // Images that arrive live add children: watch them too, and measure again.
+    const mutations = new MutationObserver(watch)
+    mutations.observe(element, { childList: true })
+    return () => {
+      observer.disconnect()
+      mutations.disconnect()
+    }
   }, [track, sync])
 
   return { edges, sync }
