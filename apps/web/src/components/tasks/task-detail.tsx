@@ -28,6 +28,7 @@ import { PrChip } from "@/components/tasks/pr-chip"
 import { PriorityMenu, StatusMenu } from "@/components/tasks/property-menus"
 import { ReviewFooter } from "@/components/tasks/review-footer"
 import { CodeMenu, copyText } from "@/components/tasks/task-menus"
+import { TaskDelivery } from "@/components/tasks/task-delivery"
 import { TaskImages } from "@/components/tasks/task-images"
 import { TitleEditor } from "@/components/tasks/title-editor"
 import { EmptyState } from "@/components/workspaces/empty-state"
@@ -56,6 +57,31 @@ type Props = {
   /** Phone: the way back to the list. */
   onBack?: () => void
   backLabel?: string
+}
+
+/**
+ * True once a delivery shows up that was not there when this task was first
+ * read on this screen: the agent just handed it in (or handed in again), and
+ * the card arrives once. A task opened with its delivery already there never
+ * animates it.
+ */
+function useDeliveryArrived(
+  taskId: string,
+  loaded: boolean,
+  deliveryId: string | null
+) {
+  const [baseline, setBaseline] = useState<{
+    taskId: string
+    deliveryId: string | null
+  } | null>(null)
+  if (loaded && baseline?.taskId !== taskId) {
+    setBaseline({ taskId, deliveryId })
+  }
+  return (
+    deliveryId !== null &&
+    baseline?.taskId === taskId &&
+    baseline.deliveryId !== deliveryId
+  )
 }
 
 /** The task's place while it loads: the same blocks, so nothing jumps. */
@@ -185,6 +211,13 @@ export const TaskDetail = memo(function TaskDetail({
     if (latest && seen === undefined) markSeen(row.id, latest.id)
   }, [row.id, latest, seen])
   const unseen = latest !== null && seen !== undefined && latest.id > seen
+
+  const delivery = data?.delivery ?? null
+  const deliveryArrived = useDeliveryArrived(
+    row.id,
+    data !== undefined,
+    delivery?.id ?? null
+  )
 
   const agentName = row.claimedByName ?? data?.claim?.name ?? "Agente"
   const claimClient = clientName(data?.claim?.client)
@@ -364,6 +397,18 @@ export const TaskDetail = memo(function TaskDetail({
               />
             </div>
           </div>
+
+          {delivery ? (
+            <TaskDelivery
+              key={delivery.id}
+              delivery={delivery}
+              earlier={data?.earlierDeliveries ?? []}
+              // The task's own status comes with the delivery, so a card that
+              // arrives live is born open instead of opening after the list catches up.
+              status={data?.status ?? row.status}
+              arrive={deliveryArrived}
+            />
+          ) : null}
 
           {detail.isError && !data ? (
             <div className="flex items-center gap-3 text-[15px] text-muted-foreground">

@@ -103,7 +103,9 @@ export async function createUploadUrl(input: {
   }
   const bucket = `image-upload:${input.slot}:${input.userId}`
   const perHour =
-    input.slot === "task" ? TASK_UPLOAD_URLS_PER_HOUR : UPLOAD_URLS_PER_HOUR
+    input.slot === "task" || input.slot === "delivery"
+      ? TASK_UPLOAD_URLS_PER_HOUR
+      : UPLOAD_URLS_PER_HOUR
   const now = new Date()
 
   await getDb().transaction(async (tx) => {
@@ -183,11 +185,15 @@ export async function replaceValue(store: ImageStore, value: string | null) {
 }
 
 /**
- * Checks an uploaded (or restorable tmp) object, promotes it to its final
- * key and points the row at it.
+ * Checks an uploaded (or restorable tmp) object and copies it to its final
+ * key. The tmp object stays: the caller removes it once the row points at the
+ * copy (`finalizeUpload`), or leaves it to the lifecycle rule.
  */
-export async function finalizeUpload(store: ImageStore, tmpKey: string) {
-  const parsed = parseTmpKey(tmpKey, store.slot, store.ownerId)
+export async function promoteUpload(
+  target: { slot: ImageSlot; ownerId: string; measure?: boolean },
+  tmpKey: string
+) {
+  const parsed = parseTmpKey(tmpKey, target.slot, target.ownerId)
   if (!parsed) {
     throw new ApiError(400, "IMAGE_INVALID", "Not an upload of yours")
   }
@@ -208,7 +214,7 @@ export async function finalizeUpload(store: ImageStore, tmpKey: string) {
   if (object.contentLength <= 0) {
     throw await reject("IMAGE_INVALID", "The file is empty")
   }
-  const maxBytes = maxBytesOf(store.slot)
+  const maxBytes = maxBytesOf(target.slot)
   if (object.contentLength > maxBytes) {
     throw await reject(
       "IMAGE_TOO_LARGE",
@@ -229,7 +235,7 @@ export async function finalizeUpload(store: ImageStore, tmpKey: string) {
   }
 
   let meta: ImageMeta | undefined
-  if (store.measure) {
+  if (target.measure) {
     const bytes = await readObjectHead(tmpKey, MEASURE_BYTES).catch(
       (error: unknown) => {
         console.error("[images] could not read an object", error)
@@ -251,6 +257,26 @@ export async function finalizeUpload(store: ImageStore, tmpKey: string) {
     console.error("[images] could not promote an image", error)
     return storageFailed()
   }
+  return { parsed, finalKey, meta }
+}
+
+/** Removes promoted copies a failed write left behind (best effort). */
+export async function discardPromoted(keys: readonly string[]) {
+  await Promise.all(keys.map(tryDelete))
+}
+
+/** Drops the tmp object of an upload that is now attached (best effort). */
+export const dropTmp = tryDelete
+
+/**
+ * Checks an uploaded (or restorable tmp) object, promotes it to its final
+ * key and points the row at it.
+ */
+export async function finalizeUpload(store: ImageStore, tmpKey: string) {
+  const { parsed, finalKey, meta } = await promoteUpload(
+    { slot: store.slot, ownerId: store.ownerId, measure: store.measure },
+    tmpKey
+  )
 
   const image = buildImageUrl(parsed)
   let previous: string | null

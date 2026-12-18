@@ -8,7 +8,7 @@ import {
   type TaskImageContentType,
 } from "./shared"
 
-export type ImageSlot = "avatar" | "logo" | "project" | "task"
+export type ImageSlot = "avatar" | "logo" | "project" | "task" | "delivery"
 type ImageExtension = "webp" | "jpg" | "png"
 /** Every type any slot stores; each slot accepts a subset (`SLOTS`). */
 export type StoredContentType = ImageContentType | TaskImageContentType
@@ -50,9 +50,23 @@ const SLOTS: Record<ImageSlot, SlotPolicy> = {
     extensions: ["png", "webp", "jpg"],
     maxBytes: TASK_IMAGE_MAX_BYTES,
   },
+  // The screenshots an agent sends with a delivery: the same types and size
+  // as a task's prints, in their own folder so the two never mix.
+  delivery: {
+    scope: "workspaces",
+    folder: "delivery",
+    extensions: ["png", "webp", "jpg"],
+    maxBytes: TASK_IMAGE_MAX_BYTES,
+  },
 }
 
-const SLOT_NAMES: ImageSlot[] = ["avatar", "logo", "project", "task"]
+const SLOT_NAMES: ImageSlot[] = [
+  "avatar",
+  "logo",
+  "project",
+  "task",
+  "delivery",
+]
 
 /** The largest file a slot stores. */
 export function maxBytesOf(slot: ImageSlot) {
@@ -79,7 +93,7 @@ const TMP_PREFIX = "tmp/"
 const OWNER_ID = "[a-zA-Z0-9_-]{1,128}"
 const OBJECT_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 const KEY_PATTERN = new RegExp(
-  `^(users|workspaces)/(${OWNER_ID})/(avatar|logo|project|task)/(${OBJECT_ID})\\.(webp|jpg|png)$`
+  `^(users|workspaces)/(${OWNER_ID})/(avatar|logo|project|task|delivery)/(${OBJECT_ID})\\.(webp|jpg|png)$`
 )
 
 const EXTENSION_BY_TYPE: Record<StoredContentType, ImageExtension> = {

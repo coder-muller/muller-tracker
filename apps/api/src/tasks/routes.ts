@@ -15,6 +15,7 @@ import { requirePermission, type WorkspaceEnv } from "../workspaces/context"
 import type { ProjectScope } from "../workspaces/project-scope"
 import { userActor } from "./actor"
 import { announceTasks } from "./announce"
+import { deliveryImageKeys } from "./deliveries"
 import { removeTaskImage, taskImageStore } from "./images"
 import {
   assertTaskExists,
@@ -406,6 +407,8 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       projectScope
     )
     const keys = await getDb().transaction(async (tx) => {
+      // Read before the delete: the rows go with the task, and so must the files.
+      const deliveryKeys = await deliveryImageKeys(tx, ref.id)
       const images = await tx
         .select({ key: taskImages.key })
         .from(taskImages)
@@ -436,7 +439,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
           }),
         },
       })
-      return images.map((image) => image.key)
+      return [...images.map((image) => image.key), ...deliveryKeys]
     })
     // Best effort: unreachable objects are harmless and the bucket's rules clean up.
     await Promise.allSettled(

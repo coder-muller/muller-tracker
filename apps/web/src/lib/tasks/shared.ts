@@ -22,12 +22,15 @@ export {
   isProjectKey,
 } from "api/tasks-shared"
 export type {
+  DeliveryImage,
+  EarlierDelivery,
   Priority as TaskPriority,
   TaskDetail,
   TaskEventsPage,
   TaskImage,
   TaskRow,
   TaskStatus,
+  WireDelivery as Delivery,
   WireProject as Project,
   WireTaskEvent as TaskEvent,
 } from "api/tasks-shared"

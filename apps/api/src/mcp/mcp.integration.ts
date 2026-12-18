@@ -196,6 +196,7 @@ describe("connecting", () => {
     const tools = reply.result?.tools ?? []
     expect(tools.map((entry) => entry.name).toSorted()).toEqual(
       [
+        "attach_delivery_images",
         "claim_task",
         "comment",
         "complete_task",
@@ -208,6 +209,7 @@ describe("connecting", () => {
         "release_task",
         "submit_for_review",
         "update_task",
+        "upload_delivery_image",
       ].toSorted()
     )
     for (const entry of tools) {

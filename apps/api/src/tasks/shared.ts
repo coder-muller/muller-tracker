@@ -124,6 +124,14 @@ export const PROJECT_KEY_MAX = 5
 export const TASK_IMAGE_MAX_BYTES = 10 * 1024 * 1024
 export const TASK_IMAGES_MAX = 20
 
+/** What an agent sends with a review request (a delivery). */
+export const DELIVERY_IMAGES_MAX = 6
+export const DELIVERY_CAPTION_MAX = 200
+/** Verification lines: how many, and how long each is. */
+export const DELIVERY_ITEMS_MAX = 20
+export const DELIVERY_ITEM_MAX = 300
+export const DELIVERY_NOTES_MAX = 10_000
+
 export const TASK_LIST_DEFAULT_LIMIT = 200
 export const TASK_LIST_MAX_LIMIT = 500
 /** History pages: the first one is 50 entries, the next ones 20. */
@@ -518,6 +526,45 @@ export type TaskClaim = {
   lastSignalAt: string | null
 }
 
+/** One screenshot of a delivery, with the caption saying what it shows. */
+export type DeliveryImage = {
+  id: string
+  /** Short-lived signed GET URL. */
+  url: string
+  width: number
+  height: number
+  caption: string
+}
+
+/** What an agent handed in when it asked for review. */
+export type WireDelivery = {
+  id: string
+  /** 1 for the first request for review, 2 after a return, and so on. */
+  round: number
+  agentName: string
+  agentAvatar: AgentAvatar | null
+  agentClient: AgentClient | null
+  createdAt: string
+  /** What changed, in Markdown. */
+  summary: string
+  verified: string[]
+  notVerified: string[]
+  /** Markdown, or null. */
+  notes: string | null
+  images: DeliveryImage[]
+}
+
+/** An earlier round: only that it happened and how the person answered it. */
+export type EarlierDelivery = {
+  id: string
+  round: number
+  agentName: string
+  createdAt: string
+  /** The person's return comment, when the task came back after this round. */
+  returnComment: string | null
+  returnedAt: string | null
+}
+
 export type TaskDetail = TaskRow & {
   /** `CAL-14`. */
   code: string
@@ -530,4 +577,8 @@ export type TaskDetail = TaskRow & {
   statusChangedAt: string
   eventCount: number
   latestEvent: WireTaskEvent | null
+  /** The newest delivery (null when the task was never sent for review). */
+  delivery: WireDelivery | null
+  /** The rounds before it, oldest first. */
+  earlierDeliveries: EarlierDelivery[]
 }
