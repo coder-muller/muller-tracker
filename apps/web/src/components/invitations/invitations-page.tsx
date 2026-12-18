@@ -1,4 +1,4 @@
-import { InvitationsList } from "@/components/settings/invitations/invitations-list"
+import { InvitationsList } from "@/components/invitations/invitations-list"
 import { PageContainer } from "@/components/workspaces/page-container"
 import { PageHeader } from "@/components/workspaces/page-header"
 
