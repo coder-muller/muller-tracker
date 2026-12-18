@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { useNavigate } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { IconMailOpened } from "@tabler/icons-react"
@@ -40,6 +41,7 @@ export function InvitationsList() {
   )
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
   const [busy, setBusy] = useState<string | null>(null)
+  const statusRefs = useRef(new Map<string, HTMLSpanElement>())
   const accept = useAcceptInvitation()
   const reject = useRejectInvitation()
   const open = useSetActiveWorkspace()
@@ -66,7 +68,12 @@ export function InvitationsList() {
       } else {
         await reject.mutateAsync({ invitationId: invitation.id })
       }
-      setOutcomes((current) => ({ ...current, [invitation.id]: outcome }))
+      // The answered row swaps its buttons out, so move focus to its status
+      // text before the buttons (and the focus on them) go away.
+      flushSync(() => {
+        setOutcomes((current) => ({ ...current, [invitation.id]: outcome }))
+      })
+      statusRefs.current.get(invitation.id)?.focus()
       // The invite page behind the e-mailed link now says something else.
       void queryClient.invalidateQueries({
         queryKey: queryKeys.invitation(invitation.id),
@@ -165,7 +172,14 @@ export function InvitationsList() {
               <span className="truncate text-sm font-medium">
                 {invitation.workspace.name}
               </span>
-              <span className="truncate text-xs text-muted-foreground">
+              <span
+                ref={(element) => {
+                  if (element) statusRefs.current.set(invitation.id, element)
+                  else statusRefs.current.delete(invitation.id)
+                }}
+                tabIndex={-1}
+                className="truncate text-xs text-muted-foreground outline-none"
+              >
                 {outcome === "accepted"
                   ? "Você entrou neste workspace."
                   : outcome === "rejected"
