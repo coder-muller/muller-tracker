@@ -1,5 +1,10 @@
 import { memo, useEffect, useState } from "react"
-import { IconChevronRight, IconHistory, IconPencil } from "@tabler/icons-react"
+import {
+  IconChevronRight,
+  IconGitPullRequest,
+  IconHistory,
+  IconPencil,
+} from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -19,6 +24,7 @@ import { Markdown } from "@/components/tasks/markdown"
 import { PrChip } from "@/components/tasks/pr-chip"
 import { PriorityMenu, StatusMenu } from "@/components/tasks/property-menus"
 import { ReviewFooter } from "@/components/tasks/review-footer"
+import { CodeMenu, copyText } from "@/components/tasks/task-menus"
 import { TaskImages } from "@/components/tasks/task-images"
 import { TitleEditor } from "@/components/tasks/title-editor"
 import { apiErrorMessage } from "@/lib/api"
@@ -200,11 +206,33 @@ export const TaskDetail = memo(function TaskDetail({
             ) : null}
             <span className="truncate">{project?.name}</span>
             <IconChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
-            <span className="font-mono text-xs">
-              {project && row.number > 0
-                ? taskCode(project.key, row.number)
-                : "…"}
-            </span>
+            {project && row.number > 0 ? (
+              <CodeMenu
+                row={row}
+                code={taskCode(project.key, row.number)}
+                projectKey={project.key}
+                trigger={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const code = taskCode(project.key, row.number)
+                      void copyText(
+                        code,
+                        <span>
+                          <span className="font-mono text-xs">{code}</span>{" "}
+                          copiado
+                        </span>
+                      )
+                    }}
+                    className="-mx-1.5 rounded-md px-1.5 py-0.5 font-mono text-xs outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted data-[popup-open]:text-foreground"
+                  >
+                    {taskCode(project.key, row.number)}
+                  </button>
+                }
+              />
+            ) : (
+              <span className="font-mono text-xs">…</span>
+            )}
           </span>
         )}
         <span className="ml-auto flex min-w-0 items-center gap-1">
@@ -299,6 +327,7 @@ export const TaskDetail = memo(function TaskDetail({
                 </span>
               ) : null}
               <PrChip
+                key={row.id}
                 url={row.prUrl}
                 disabled={pending}
                 onSave={(prUrl) => save({ prUrl })}
@@ -332,6 +361,15 @@ export const TaskDetail = memo(function TaskDetail({
           ) : (
             <BodySkeleton />
           )}
+
+          {data && !row.prUrl && !pending ? (
+            // A touch screen has no way to paste outside a field.
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground pointer-coarse:hidden">
+              <IconGitPullRequest className="size-3.5 shrink-0" />
+              Cole um link de PR em qualquer lugar da tarefa: ele é vinculado na
+              hora.
+            </p>
+          ) : null}
 
           <TaskImages
             images={data?.images ?? []}
