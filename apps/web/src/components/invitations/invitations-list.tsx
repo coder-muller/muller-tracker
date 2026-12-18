@@ -193,6 +193,7 @@ export function InvitationsList() {
                   size="sm"
                   className="max-md:h-11 max-sm:flex-1"
                   disabled={isBusy}
+                  aria-label={`Abrir workspace ${invitation.workspace.name}`}
                   onClick={() => void openWorkspace(invitation)}
                 >
                   Abrir workspace
@@ -204,6 +205,7 @@ export function InvitationsList() {
                     size="sm"
                     className="max-md:h-11 max-sm:flex-1"
                     disabled={isBusy}
+                    aria-label={`Recusar convite para ${invitation.workspace.name}`}
                     onClick={() => void answer(invitation, "rejected")}
                   >
                     Recusar
@@ -212,6 +214,7 @@ export function InvitationsList() {
                     size="sm"
                     className="max-md:h-11 max-sm:flex-1"
                     disabled={isBusy}
+                    aria-label={`Aceitar convite para ${invitation.workspace.name}`}
                     onClick={() => void answer(invitation, "accepted")}
                   >
                     Aceitar
