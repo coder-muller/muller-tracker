@@ -1,5 +1,5 @@
 import { Fragment, type Ref } from "react"
-import { AUDIT_DOMAINS } from "api/audit-shared"
+import { AUDIT_DOMAINS, type AuditAgent } from "api/audit-shared"
 
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -21,7 +21,7 @@ import {
   type Option,
 } from "@/components/settings/audit/filter-options"
 import { FiltersDrawer } from "@/components/settings/audit/filters-drawer"
-import type { AuditSearch } from "@/lib/audit/search"
+import { AGENT_ACTOR_PREFIX, type AuditSearch } from "@/lib/audit/search"
 import type { WorkspaceMember } from "@/lib/workspaces/types"
 
 /**
@@ -112,19 +112,26 @@ function FilterSelect({
 export function AuditFilters({
   search,
   members,
+  agents,
   headingRef,
   onChange,
   onClear,
 }: {
   search: AuditSearch
   members: readonly WorkspaceMember[] | undefined
+  agents: readonly AuditAgent[] | undefined
   headingRef: Ref<HTMLHeadingElement>
   onChange: (patch: AuditSearch) => void
   onClear: () => void
 }) {
   const count = countFilters(search)
-  const person = personOptions(members ?? [])
-  const personFallback = members === undefined ? "Pessoa" : "Outra pessoa"
+  const person = personOptions(members ?? [], agents ?? [])
+  // What a chosen actor reads as until (or unless) it is found in the lists.
+  const personFallback = search.actor?.startsWith(AGENT_ACTOR_PREFIX)
+    ? "Agente"
+    : members === undefined
+      ? "Quem"
+      : "Outra pessoa"
   const risk = riskOptions()
 
   return (
@@ -174,14 +181,15 @@ export function AuditFilters({
           }
         />
         <FilterSelect
-          label="Filtrar por pessoa"
+          label="Filtrar por quem fez"
           value={search.actor ?? ANY}
           options={person}
           fallback={personFallback}
           className="w-48"
           onChange={(next) =>
             onChange({
-              actor: members?.find((item) => item.userId === next)?.userId,
+              actor: person.find((item) => item.value === next && next !== ANY)
+                ?.value,
             })
           }
         />
@@ -190,6 +198,7 @@ export function AuditFilters({
       <FiltersDrawer
         search={search}
         members={members}
+        agents={agents}
         count={count}
         personFallback={personFallback}
         onChange={onChange}

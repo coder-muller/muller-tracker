@@ -40,12 +40,19 @@ import {
   TASK_LIST_MAX_LIMIT,
   TASK_STATUSES,
   TITLE_MAX,
+  TITLE_SINGLE_LINE,
+  TITLE_SINGLE_LINE_MESSAGE,
   type TaskImage,
   type TaskRow,
   type TaskStatus,
 } from "./shared"
 
-const title = z.string().trim().min(1).max(TITLE_MAX)
+const title = z
+  .string()
+  .trim()
+  .min(1)
+  .max(TITLE_MAX)
+  .regex(TITLE_SINGLE_LINE, TITLE_SINGLE_LINE_MESSAGE)
 const description = z.string().max(DESCRIPTION_MAX)
 const priority = z.enum(PRIORITIES)
 const status = z.enum(TASK_STATUSES)
@@ -79,6 +86,9 @@ const updateBody = z.strictObject({
   /** A pasted GitHub PR link (cleaned up), "" or null to clear it. */
   prUrl: z.string().max(300).nullable().optional(),
 })
+
+/** A print to attach; `creation` marks one sent along with creating the task. */
+const attachBody = finalizeBody.extend({ creation: z.boolean().optional() })
 
 const returnBody = z.strictObject({
   comment: z.string().trim().min(1).max(EVENT_BODY_MAX),
@@ -149,7 +159,10 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       priority: body.priority,
       actor: userActor(c),
     })
-    announceTasks(c, organizationId, [created.id], { counts: true })
+    announceTasks(c, organizationId, [created.id], {
+      counts: true,
+      audit: true,
+    })
     const task: TaskRow = {
       id: created.id,
       projectId: created.projectId,
@@ -192,6 +205,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
     if (result.changed) {
       announceTasks(c, organizationId, [id], {
         counts: body.status !== undefined,
+        audit: true,
       })
     }
     return c.json({ task: await loadTaskDetail(organizationId, id) })
@@ -206,7 +220,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       actor: userActor(c),
       action: "approve",
     })
-    announceTasks(c, organizationId, [id], { counts: true })
+    announceTasks(c, organizationId, [id], { counts: true, audit: true })
     return c.json({ task: await loadTaskDetail(organizationId, id) })
   })
 
@@ -221,7 +235,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       action: "return",
       comment: c.req.valid("json").comment,
     })
-    announceTasks(c, organizationId, [id], { counts: true })
+    announceTasks(c, organizationId, [id], { counts: true, audit: true })
     return c.json({ task: await loadTaskDetail(organizationId, id) })
   })
 
@@ -234,7 +248,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       actor: userActor(c),
       action: "complete",
     })
-    announceTasks(c, organizationId, [id], { counts: true })
+    announceTasks(c, organizationId, [id], { counts: true, audit: true })
     return c.json({ task: await loadTaskDetail(organizationId, id) })
   })
 
@@ -279,20 +293,26 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
     )
   })
 
-  .put("/:id/images", jsonBody(finalizeBody), async (c) => {
+  .put("/:id/images", jsonBody(attachBody), async (c) => {
     const { organizationId } = c.var.workspace
     const id = await taskIdOf(organizationId, c.req.param("id"))
+    const body = c.req.valid("json")
     let added: TaskImage | undefined
     await finalizeUpload(
       taskImageStore(
-        { organizationId, taskId: id, actor: userActor(c) },
+        {
+          organizationId,
+          taskId: id,
+          actor: userActor(c),
+          creation: body.creation === true,
+        },
         (image) => {
           added = image
         }
       ),
-      c.req.valid("json").key
+      body.key
     )
-    announceTasks(c, organizationId, [id])
+    announceTasks(c, organizationId, [id], { audit: true })
     return c.json({ image: added ?? null }, 201)
   })
 
@@ -305,7 +325,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       actor: userActor(c),
       imageId: c.req.param("imageId"),
     })
-    announceTasks(c, organizationId, [id])
+    announceTasks(c, organizationId, [id], { audit: true })
     return c.json({ removed: true })
   })
 
@@ -355,7 +375,10 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
         return parsed ? [deleteObject(buildImageKey(parsed))] : []
       })
     )
-    announceTasks(c, organizationId, [ref.id], { counts: true })
+    announceTasks(c, organizationId, [ref.id], {
+      counts: true,
+      audit: true,
+    })
     return c.json({ deleted: true })
   })
 

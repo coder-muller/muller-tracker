@@ -6,6 +6,8 @@ import {
   PRIORITIES,
   TASK_STATUSES,
   TITLE_MAX,
+  TITLE_SINGLE_LINE,
+  TITLE_SINGLE_LINE_MESSAGE,
 } from "../tasks/shared"
 
 const task = z
@@ -20,12 +22,12 @@ const status = z.enum(TASK_STATUSES)
 /**
  * The input of each tool. Kept apart from the handlers so they can be parsed
  * (and tested) without a server: the SDK validates calls with these same
- * shapes and answers a bad call itself, with the field that was wrong.
+ * schemas and answers a bad call itself, with the field that was wrong.
  */
 export const toolInputs = {
-  list_projects: {},
+  list_projects: z.object({}),
 
-  list_tasks: {
+  list_tasks: z.object({
     project: z
       .string()
       .trim()
@@ -46,13 +48,13 @@ export const toolInputs = {
       .max(100)
       .optional()
       .describe("How many tasks to list (default 30, at most 100)."),
-  },
+  }),
 
-  get_task: { task },
+  get_task: z.object({ task }),
 
-  claim_task: { task },
+  claim_task: z.object({ task }),
 
-  heartbeat: {
+  heartbeat: z.object({
     task,
     note: z
       .string()
@@ -63,9 +65,9 @@ export const toolInputs = {
       .describe(
         "A short note on what you are doing; it is added to the task history."
       ),
-  },
+  }),
 
-  comment: {
+  comment: z.object({
     task,
     body: z
       .string()
@@ -73,9 +75,9 @@ export const toolInputs = {
       .min(1)
       .max(EVENT_BODY_MAX)
       .describe("The comment, in Markdown."),
-  },
+  }),
 
-  link_pr: {
+  link_pr: z.object({
     task,
     url: z
       .string()
@@ -83,9 +85,9 @@ export const toolInputs = {
       .min(1)
       .max(300)
       .describe("The GitHub pull request URL."),
-  },
+  }),
 
-  submit_for_review: {
+  submit_for_review: z.object({
     task,
     prUrl: z
       .string()
@@ -102,9 +104,9 @@ export const toolInputs = {
       .describe(
         "What you changed and how you checked it, in a few lines of Markdown."
       ),
-  },
+  }),
 
-  release_task: {
+  release_task: z.object({
     task,
     reason: z
       .string()
@@ -112,38 +114,81 @@ export const toolInputs = {
       .min(1)
       .max(EVENT_BODY_MAX)
       .describe("Why you are giving the task back."),
-  },
+  }),
 
-  create_task: {
+  create_task: z.object({
     project: z
       .string()
       .trim()
       .min(1)
       .max(64)
       .describe("The project key (like CAL) or id."),
-    title: z.string().trim().min(1).max(TITLE_MAX),
+    title: z
+      .string()
+      .trim()
+      .min(1)
+      .max(TITLE_MAX)
+      .regex(TITLE_SINGLE_LINE, TITLE_SINGLE_LINE_MESSAGE),
     description: z
       .string()
       .max(DESCRIPTION_MAX)
       .optional()
       .describe("What and why, in Markdown."),
     priority: z.enum(PRIORITIES).optional(),
-  },
+  }),
 
-  complete_task: { task },
+  update_task: z
+    .strictObject({
+      task,
+      title: z
+        .string()
+        .trim()
+        .min(1)
+        .max(TITLE_MAX)
+        .regex(TITLE_SINGLE_LINE, TITLE_SINGLE_LINE_MESSAGE)
+        .optional()
+        .describe("The new title, on a single line."),
+      description: z
+        .string()
+        .max(DESCRIPTION_MAX)
+        .optional()
+        .describe(
+          "The new description, in Markdown. An empty string clears it."
+        ),
+      priority: z.enum(PRIORITIES).optional().describe("The new priority."),
+    })
+    .refine(
+      (patch) =>
+        patch.title !== undefined ||
+        patch.description !== undefined ||
+        patch.priority !== undefined,
+      {
+        message:
+          "Pass at least one of title, description or priority: update_task changes only the fields you give it.",
+      }
+    ),
+
+  complete_task: z.object({ task }),
 } as const
 
 export type ToolName = keyof typeof toolInputs
 
 /** The statuses `list_tasks` asks for: the one given, several, or "todo". */
 export function statusesOf(
-  value: z.infer<z.ZodObject<typeof toolInputs.list_tasks>>["status"]
+  value: z.infer<typeof toolInputs.list_tasks>["status"]
 ) {
   if (value === undefined) return ["todo" as const]
   return [...new Set(Array.isArray(value) ? value : [value])]
 }
 
-/** Parses a tool's arguments the way the server does (for tests and tooling). */
-export function parseToolInput<T extends ToolName>(name: T, input: unknown) {
-  return z.object(toolInputs[name]).safeParse(input)
+/**
+ * Parses a tool's arguments the way the server does (for tests and tooling).
+ * The overload keeps the parsed type of the tool named.
+ */
+export function parseToolInput<T extends ToolName>(
+  name: T,
+  input: unknown
+): z.ZodSafeParseResult<z.output<(typeof toolInputs)[T]>>
+export function parseToolInput(name: ToolName, input: unknown) {
+  return toolInputs[name].safeParse(input)
 }

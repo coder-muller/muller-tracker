@@ -8,7 +8,6 @@ import {
   IconMail,
   IconMenu2,
   IconRobot,
-  IconUser,
   IconUsers,
 } from "@tabler/icons-react"
 
@@ -39,7 +38,6 @@ type SettingsPath =
   | "/settings/projects"
   | "/settings/agents"
   | "/settings/audit"
-  | "/settings/account"
   | "/settings/invitations"
 
 type NavEntry = {
@@ -52,8 +50,8 @@ type NavEntry = {
 }
 
 /**
- * Two groups, by whose settings they are: the workspace's (shared by everyone in
- * it) and yours (follow you across workspaces).
+ * Two groups: the workspace's settings (shared by everyone in it) and your
+ * invitations. Your account has its own page (/account).
  */
 const GROUPS: readonly { label: string; entries: readonly NavEntry[] }[] = [
   {
@@ -78,7 +76,6 @@ const GROUPS: readonly { label: string; entries: readonly NavEntry[] }[] = [
   {
     label: "Você",
     entries: [
-      { to: "/settings/account", label: "Conta", icon: IconUser },
       {
         to: "/settings/invitations",
         label: "Convites",

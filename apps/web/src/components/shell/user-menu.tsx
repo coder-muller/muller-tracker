@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
 
+import { SettingsShortcutHint } from "@/components/shell/settings-shortcut"
 import { MemberAvatar } from "@/components/workspaces/member-avatar"
 import { useTheme } from "@/components/theme-provider"
 import { useSignOut } from "@/lib/account/mutations"
@@ -134,12 +135,9 @@ export function UserMenu() {
         </DropdownMenuGroup>
         <DropdownMenuSeparator className="-mx-1.5" />
         <DropdownMenuGroup>
-          <DropdownMenuItem
-            className={ITEM}
-            render={<Link to="/settings/account" />}
-          >
+          <DropdownMenuItem className={ITEM} render={<Link to="/account" />}>
             <IconUser aria-hidden />
-            Conta
+            Sua conta
           </DropdownMenuItem>
           <DropdownMenuItem
             className={ITEM}
@@ -159,6 +157,7 @@ export function UserMenu() {
           >
             <IconSettings aria-hidden />
             Configurações
+            <SettingsShortcutHint />
           </DropdownMenuItem>
           {/* Only admins (set by hand in the database) ever see this. */}
           {user.role === ADMIN_ROLE ? (

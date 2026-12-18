@@ -15,7 +15,7 @@ const MEMBER_SINCE = new Intl.DateTimeFormat("pt-BR", {
 })
 
 /**
- * Your settings, Linear-style: one column of groups (profile, security,
+ * Your account, Linear-style: one column of groups (profile, security,
  * sessions, danger zone), each a card of rows. No page-level entrance; the
  * motion that means something lives in the dialogs and the session list.
  */
@@ -23,9 +23,9 @@ export function AccountPage() {
   const user = useSessionUser()
 
   return (
-    <PageContainer>
+    <PageContainer className="max-w-2xl gap-10">
       <PageHeader
-        title="Conta"
+        title="Sua conta"
         description={
           user
             ? `No ${siteName} desde ${MEMBER_SINCE.format(new Date(user.createdAt))}.`
