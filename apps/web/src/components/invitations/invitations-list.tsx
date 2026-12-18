@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { useNavigate } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
@@ -47,6 +47,13 @@ export function InvitationsList() {
   const open = useSetActiveWorkspace()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  // The clock expiry is checked against. It ticks once a minute, so an
+  // invitation that runs out while the page is open leaves on its own.
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   // Take the first answer as the list. Later refetches do not reshuffle it: an
   // invitation that arrives while the page is open joins the top, and one the
@@ -131,8 +138,7 @@ export function InvitationsList() {
   }
 
   // An unanswered invitation that has expired while the page is open is hidden
-  // at once; the answered ones stay until the page is left.
-  const now = Date.now()
+  // once the clock below catches up; the answered ones stay until the page is left.
   const visible = frozen.filter(
     (invitation) =>
       outcomes[invitation.id] !== undefined ||

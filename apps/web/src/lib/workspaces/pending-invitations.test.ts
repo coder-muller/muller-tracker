@@ -3,6 +3,11 @@ import { describe, expect, test } from "bun:test"
 import { isPendingInvitation, withArrivals } from "./pending-invitations"
 
 const NOW = Date.parse("2026-12-18T12:00:00Z")
+const none = () => false
+const heldIds =
+  (...ids: string[]) =>
+  (id: string) =>
+    ids.includes(id)
 
 describe("isPendingInvitation", () => {
   test("an invitation that expires later is still pending", () => {
@@ -28,11 +33,6 @@ describe("withArrivals", () => {
   const a = { id: "a" }
   const b = { id: "b" }
   const c = { id: "c" }
-  const none = () => false
-  const heldIds =
-    (...ids: string[]) =>
-    (id: string) =>
-      ids.includes(id)
 
   test("the first answer becomes the list", () => {
     expect(withArrivals(null, [a, b], none)).toEqual([a, b])
