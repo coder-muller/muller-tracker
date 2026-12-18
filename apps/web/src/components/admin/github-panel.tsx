@@ -86,6 +86,7 @@ export function GithubPanel() {
               <Button
                 variant="outline"
                 className="max-sm:h-11 max-sm:flex-1"
+                nativeButton={false}
                 render={
                   <a
                     href={app.htmlUrl}
@@ -108,6 +109,7 @@ export function GithubPanel() {
               <Button
                 variant="ghost"
                 className="max-sm:h-11 max-sm:flex-1"
+                nativeButton={false}
                 render={
                   <a
                     href={app.settingsUrl}

@@ -110,6 +110,7 @@ export function GithubSection() {
             <Button
               variant="outline"
               className="max-sm:h-11 max-sm:flex-1"
+              nativeButton={false}
               render={
                 <a
                   href={installation.manageUrl}
