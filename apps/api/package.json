@@ -10,6 +10,7 @@
     "./workspaces-shared": "./src/workspaces/shared.ts",
     "./tasks-shared": "./src/tasks/shared.ts",
     "./audit-shared": "./src/audit/shared.ts",
+    "./github-shared": "./src/github/shared.ts",
     "./admin-shared": "./src/admin/shared.ts",
     "./admin-activity": "./src/admin/activity-range.ts"
   },
