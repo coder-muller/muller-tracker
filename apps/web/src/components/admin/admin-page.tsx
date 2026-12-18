@@ -15,6 +15,7 @@ import {
 
 import { PageHeader } from "@/components/workspaces/page-header"
 import { ActivityPanel } from "./activity/activity-panel"
+import { GithubPanel } from "./github-panel"
 import { AccountsPanel } from "./accounts-panel"
 import { AdminHeader } from "./admin-header"
 
@@ -68,7 +69,10 @@ export function AdminPage() {
             void navigate({
               search: (prev) => ({
                 ...prev,
-                tab: value === "activity" ? "activity" : undefined,
+                tab:
+                  value === "activity" || value === "github"
+                    ? value
+                    : undefined,
               }),
             })
           }
@@ -77,6 +81,7 @@ export function AdminPage() {
           <TabsList aria-label="Seções do admin">
             <TabsTab value="accounts">Contas</TabsTab>
             <TabsTab value="activity">Atividade</TabsTab>
+            <TabsTab value="github">GitHub</TabsTab>
           </TabsList>
           {/* Kept mounted so a search and "Mostrar mais" survive a look at
               Atividade; the accounts query never polls. */}
@@ -94,6 +99,9 @@ export function AdminPage() {
               onRangeChange={changeRange}
               onMetricChange={changeMetric}
             />
+          </TabsPanel>
+          <TabsPanel value="github" className="animate-quiet-fade">
+            <GithubPanel />
           </TabsPanel>
         </Tabs>
       </main>

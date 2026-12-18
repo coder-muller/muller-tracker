@@ -13,7 +13,7 @@ import {
  * metric are never written, so the plain /admin?tab=activity link stays short.
  */
 export type AdminSearch = {
-  tab?: "activity"
+  tab?: "activity" | "github"
   range?: ActivityRange
   metric?: ActivityMetric
 }
@@ -35,7 +35,7 @@ export function parseAdminSearch(raw: Record<string, unknown>): AdminSearch {
       : undefined
 
   return {
-    ...(raw.tab === "activity" ? { tab: "activity" as const } : {}),
+    ...(raw.tab === "activity" || raw.tab === "github" ? { tab: raw.tab } : {}),
     ...(range ? { range } : {}),
     ...(metric ? { metric } : {}),
   }

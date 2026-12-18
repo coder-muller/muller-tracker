@@ -8,6 +8,7 @@ import {
   DangerZone,
   LeaveSection,
 } from "@/components/settings/workspace/danger-sections"
+import { GithubSection } from "@/components/settings/workspace/github-section"
 import { GeneralSection } from "@/components/settings/workspace/general-section"
 import { TransferFlow } from "@/components/settings/workspace/transfer-dialog"
 import { TransferSection } from "@/components/settings/workspace/transfer-section"
@@ -76,6 +77,9 @@ export function WorkspaceSettingsPage() {
               canEdit={canEdit}
               isOwner={current.me.isOwner}
             />
+            <div id="github" className="scroll-mt-24">
+              <GithubSection />
+            </div>
             {current.me.isOwner ? (
               <>
                 <div id="transfer" className="scroll-mt-24">

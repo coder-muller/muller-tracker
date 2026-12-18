@@ -20,7 +20,8 @@ const SHORTCUTS: [string, string][] = [
   ["⌘⇧,", "Configurações"],
   ["[", "Recolher os projetos"],
   ["Esc", "Voltar"],
-  ["⌘↵", "Criar, comentar, devolver"],
+  ["⌘↵", "Criar, comentar, devolver, aprovar"],
+  ["⌘⇧↵", "Aprovar e fazer merge"],
   ["?", "Esta ajuda"],
 ]
 
