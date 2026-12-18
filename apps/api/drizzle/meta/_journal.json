@@ -71,6 +71,13 @@
       "when": 1797595051946,
       "tag": "0009_task_deliveries",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797596673336,
+      "tag": "0010_task_delivery_uploads",
+      "breakpoints": true
     }
   ]
 }

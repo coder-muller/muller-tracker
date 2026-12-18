@@ -324,6 +324,34 @@ export const taskDeliveryImages = pgTable(
   ]
 )
 
+/**
+ * An upload slot handed out by `upload_delivery_image` and not attached yet.
+ * It ties the id to the agent key and the task it was issued for; attaching
+ * consumes the row, so an id works once. Rows of uploads never attached are
+ * swept when the same task asks for a new slot.
+ */
+export const taskDeliveryUploads = pgTable(
+  "task_delivery_uploads",
+  {
+    /** The id the agent holds: `{uuid}.{ext}`. */
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    /** The agent key that asked for the slot (no foreign key, like the history). */
+    actorKeyId: text("actor_key_id").notNull(),
+    /** The tmp R2 key the file is PUT to. */
+    key: text("key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("taskDeliveryUploads_taskId_idx").on(table.taskId)]
+)
+
 /** The history of a task, newest first by id. Kept apart from the audit log. */
 export const taskEvents = pgTable(
   "task_events",
