@@ -39,6 +39,7 @@ import type {
   WorkspaceGithub,
 } from "./shared"
 import { clearPrCache } from "./status"
+import { claimTask, linkPr, submitForReview } from "../tasks/service"
 
 /**
  * The GitHub App end to end through the real routes and database, with a
@@ -654,6 +655,50 @@ describe("the reviewed head", () => {
   test("is recorded when the task enters review and the app can read the PR", async () => {
     const task = await makeTask({ head: "sha-review-1", runs: GREEN })
     expect((await dbTask(task.id))?.reviewHeadSha).toBe("sha-review-1")
+  })
+
+  test("is recorded on the agent path too: link_pr, then submit without a prUrl", async () => {
+    const pr = nextPr++
+    github.prs.set(pr, { head: "sha-agent-1", runs: GREEN })
+    const created = await ws.call("POST", "/workspaces/tasks", {
+      projectId: project.id,
+      title: "Agent flow",
+    })
+    const { task } = await read<{ task: { id: string } }>(created)
+    const actor = {
+      type: "agent" as const,
+      keyId: "key-gh",
+      userId: ws.userId,
+      name: "Claude",
+      avatar: { palette: "oceano" as const, icon: "robot" as const },
+      client: null,
+    }
+    const scope = { organizationId: ws.workspaceId, taskId: task.id }
+    await claimTask({ ...scope, actor })
+    await linkPr({
+      ...scope,
+      actor,
+      url: `https://github.com/acme/app/pull/${pr}`,
+    })
+    await submitForReview({ ...scope, actor, summary: "Pronto" })
+    expect((await dbTask(task.id))?.reviewHeadSha).toBe("sha-agent-1")
+
+    const fake = github.prs.get(pr)
+    if (fake) fake.head = "sha-agent-2"
+    const res = await statusOf(ws, { id: task.id, code: "", pr })
+    expect(res.status?.blockers).toContainEqual({
+      code: "head_moved",
+      reviewedSha: "sha-agent-1",
+      headSha: "sha-agent-2",
+    })
+    const blocked = await refusal(
+      await mergeCall(
+        ws,
+        { id: task.id, code: "", pr },
+        { expectedHeadSha: "sha-agent-2", approve: true }
+      )
+    )
+    expect(blocked).toMatchObject({ status: 409, code: "BLOCKED" })
   })
 
   test("stays empty when the app cannot read it", async () => {

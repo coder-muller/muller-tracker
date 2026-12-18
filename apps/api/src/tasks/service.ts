@@ -882,7 +882,11 @@ export async function submitForReview(input: {
   const passed = input.prUrl === undefined ? null : normalizePrUrl(input.prUrl)
   if (input.prUrl !== undefined && !passed) throw invalidPrUrl()
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
-  const reviewHeadSha = await headShaOf(scope, passed)
+  // Without a prUrl the saved (linked) one is the PR being submitted.
+  const reviewHeadSha = await headShaOf(
+    scope,
+    input.prUrl === undefined ? undefined : passed
+  )
   return whileHeld(
     scope,
     input.actor,
