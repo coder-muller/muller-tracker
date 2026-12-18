@@ -236,6 +236,8 @@ export async function changeMemberProjects(
       "Owners and members with full access always see every project"
     )
   }
+  // Nobody limits what someone with more permissions than themselves sees.
+  if (!fresh.isOwner) assertCanTouch(fresh, targetAccess)
 
   const keyOf = new Map(workspaceProjects.map((row) => [row.id, row.key]))
   const wanted = [...new Set(next.projectIds)]
