@@ -68,7 +68,7 @@ describe("nextReviewTask", () => {
 
   test("still finds the next when the task already left the section", () => {
     const moved = rows.map((item) =>
-      item.id === "t3" ? { ...item, status: "approved" as const } : item
+      item.id === "t3" ? row("t3", "p1", "approved") : item
     )
     expect(nextReviewTask(moved, projects, "p1", "t3")?.id).toBe("t4")
   })
