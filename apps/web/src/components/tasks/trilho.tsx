@@ -143,8 +143,14 @@ export function TrilhoPage() {
     onNewProject: () => {
       if (canCreate) openDialog()
     },
-    onSearch: () => barRef.current?.focusSearch(),
-    onFilters: () => barRef.current?.openFilters(),
+    // On a phone the list is one screen of a stack: its bar is out of reach
+    // while a task is open.
+    onSearch: () => {
+      if (!mobile || phoneLevel === 1) barRef.current?.focusSearch()
+    },
+    onFilters: () => {
+      if (!mobile || phoneLevel === 1) barRef.current?.openFilters()
+    },
     onMove: (delta) => {
       const rowsInView = view.rows
       const at = rowsInView.findIndex((row) => row.id === selected?.id)
@@ -268,6 +274,11 @@ export function TrilhoPage() {
       {body}
     </>
   )
+}
+
+/** One function for good, so a task that stays open is not drawn again per key typed. */
+function toggleHistory() {
+  setHistoryOpen((open) => !open)
 }
 
 type DesktopProps = {
@@ -407,7 +418,7 @@ function DesktopLayout({
             statusOpen={statusOpen}
             onStatusOpenChange={onStatusOpenChange}
             historyOpen={historyOpen}
-            onToggleHistory={() => setHistoryOpen((open) => !open)}
+            onToggleHistory={toggleHistory}
           />
         ) : (
           <NoTaskSelected

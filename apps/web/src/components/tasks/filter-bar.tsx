@@ -124,7 +124,11 @@ const FilterBar = memo(function FilterBar({
   }) => void
 }) {
   const input = useRef<HTMLInputElement | null>(null)
+  const trigger = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
+  // Opened with F, the first row is the one under the cursor (a click leaves
+  // the focus to the menu, which is what the pointer expects).
+  const byKey = useRef(false)
   const count = activeFilterCount(statuses, priorities)
   const atDefault = isDefaultFilter(statuses, priorities)
   const filled = query !== ""
@@ -136,7 +140,10 @@ const FilterBar = memo(function FilterBar({
         input.current?.focus()
         input.current?.select()
       },
-      openFilters: () => setOpen(true),
+      openFilters: () => {
+        byKey.current = true
+        setOpen(true)
+      },
     }),
     []
   )
@@ -149,7 +156,7 @@ const FilterBar = memo(function FilterBar({
   }
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b pr-2 pl-4 max-md:h-12">
+    <div className="flex h-[44px] shrink-0 items-center gap-2 border-b pr-2 pl-4 max-md:h-12">
       <label
         data-filled={filled || undefined}
         className="group/search flex h-full min-w-0 flex-1 cursor-text items-center gap-2 text-muted-foreground/80"
@@ -205,9 +212,14 @@ const FilterBar = memo(function FilterBar({
 
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger
+          ref={trigger}
           title="Filtros (F)"
           aria-keyshortcuts="F"
-          aria-label={count > 0 ? `Filtros, ${count} ativos` : "Filtros"}
+          aria-label={
+            count === 0
+              ? "Filtros"
+              : `Filtros, ${count === 1 ? "1 ativo" : `${count} ativos`}`
+          }
           data-active={count > 0 || undefined}
           className={cn(
             "flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] px-2 text-[13px] whitespace-nowrap text-muted-foreground outline-none select-none",
@@ -228,7 +240,17 @@ const FilterBar = memo(function FilterBar({
           align="end"
           sideOffset={6}
           style={MENU_MOTION}
+          finalFocus={trigger}
           className="w-62 rounded-xl"
+          ref={(popup) => {
+            if (!popup || !byKey.current) return
+            byKey.current = false
+            requestAnimationFrame(() =>
+              popup
+                .querySelector<HTMLElement>("[role=menuitemcheckbox]")
+                ?.focus({ preventScroll: true })
+            )
+          }}
         >
           <DropdownMenuGroup>
             <DropdownMenuLabel className={SECTION}>Status</DropdownMenuLabel>
