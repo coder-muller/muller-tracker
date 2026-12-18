@@ -136,6 +136,23 @@ function tokenExpired(): never {
   )
 }
 
+/**
+ * GitHub did not hand out a token. Only a refusal of the grant itself (an
+ * OAuth `error` such as bad_refresh_token, or a 400/401) means the person
+ * must connect again; an outage or a throttle says nothing about the grant.
+ */
+function refusedRefresh(response: { status: number; json: unknown }): never {
+  const error = str(response.json, "error")
+  const refused =
+    response.status === 400 ||
+    response.status === 401 ||
+    (response.status < 500 &&
+      error !== undefined &&
+      error !== "temporarily_unavailable")
+  if (refused) return tokenExpired()
+  throw new GithubUnavailableError()
+}
+
 async function refresh(userId: string): Promise<string> {
   const row = await readRow(userId)
   if (!row) return notConnected()
@@ -154,6 +171,10 @@ async function refresh(userId: string): Promise<string> {
   ) {
     return tokenExpired()
   }
+  const currentRefreshToken = await decryptSecret(
+    row.refreshTokenEnc,
+    "user-tokens"
+  )
   const response = await githubCall("/login/oauth/access_token", {
     method: "POST",
     host: "web",
@@ -161,15 +182,22 @@ async function refresh(userId: string): Promise<string> {
       client_id: app.clientId,
       client_secret: app.clientSecret,
       grant_type: "refresh_token",
-      refresh_token: await decryptSecret(row.refreshTokenEnc, "user-tokens"),
+      refresh_token: currentRefreshToken,
     },
   })
   const grant = parseGrant(response.json)
-  if (!grant) return tokenExpired()
+  if (!grant) return refusedRefresh(response)
   await saveConnection(
     userId,
     { id: row.githubUserId, login: row.login, avatarUrl: row.avatarUrl },
-    grant
+    {
+      ...grant,
+      // GitHub may not rotate it: the one we hold keeps working.
+      refreshToken: grant.refreshToken ?? currentRefreshToken,
+      refreshExpiresAt: grant.refreshToken
+        ? grant.refreshExpiresAt
+        : (grant.refreshExpiresAt ?? row.refreshExpiresAt),
+    }
   )
   return grant.accessToken
 }

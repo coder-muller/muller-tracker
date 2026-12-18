@@ -3,6 +3,8 @@ import type { Context } from "hono"
 import { HTTPException } from "hono/http-exception"
 import type { ContentfulStatusCode } from "hono/utils/http-status"
 
+import { GithubUnavailableError } from "../github/http"
+
 /**
  * Every custom route answers failures as `{ code, message }`; the web maps
  * `code` to pt-BR copy, so `message` is only for logs and developers.
@@ -70,6 +72,17 @@ export function handleError(error: Error, c: Context) {
     return c.json(
       { code: error.code, message: error.message, ...error.extra },
       error.status
+    )
+  }
+
+  // GitHub could not be reached (or answered nothing usable): not our fault, not a crash.
+  if (error instanceof GithubUnavailableError) {
+    return c.json(
+      {
+        code: "GITHUB_UNAVAILABLE",
+        message: "GitHub is not answering: try again",
+      },
+      502
     )
   }
 

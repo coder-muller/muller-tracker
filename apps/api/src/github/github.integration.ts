@@ -29,7 +29,7 @@ import {
 import type { TaskDetail, WireProject } from "../tasks/shared"
 import { userToken } from "./connection"
 import { decryptSecret } from "./crypto"
-import { setGithubTransport } from "./http"
+import { GithubUnavailableError, setGithubTransport } from "./http"
 import { clearInstallationTokens } from "./installation"
 import type {
   GithubAccountState,
@@ -86,6 +86,8 @@ const github = {
   visible: [INSTALLATION_ID],
   userTokenCounter: 0,
   refreshWorks: true,
+  /** How the token endpoint answers a refresh: as it should, or in trouble. */
+  refreshMode: "ok" as "ok" | "down" | "drop" | "no_rotation",
   visibleToken: "",
 }
 
@@ -119,6 +121,23 @@ async function fakeGithub(request: Request): Promise<Response> {
   if (path === "/login/oauth/access_token") {
     if (text.includes("refresh_token") && !github.refreshWorks) {
       return json({ error: "bad_refresh_token" })
+    }
+    if (text.includes("refresh_token") && github.refreshMode === "down") {
+      return json({ error: "server_error" }, 503)
+    }
+    if (text.includes("refresh_token") && github.refreshMode === "drop") {
+      throw new Error("socket closed")
+    }
+    if (
+      text.includes("refresh_token") &&
+      github.refreshMode === "no_rotation"
+    ) {
+      github.userTokenCounter += 1
+      return json({
+        access_token: `ghu_token_${github.userTokenCounter}`,
+        expires_in: 28800,
+        token_type: "bearer",
+      })
     }
     github.userTokenCounter += 1
     return json({
@@ -411,6 +430,23 @@ async function connect(person: {
     person.cookie,
     `/github/oauth/callback?code=abc&state=${encodeURIComponent(state)}`
   )
+}
+
+async function expireAccess() {
+  await getDb()
+    .update(githubConnections)
+    .set({ accessExpiresAt: new Date(Date.now() - 1000) })
+    .where(eq(githubConnections.userId, ws.userId))
+}
+
+async function storedRefresh() {
+  const [row] = await getDb()
+    .select()
+    .from(githubConnections)
+    .where(eq(githubConnections.userId, ws.userId))
+  return row?.refreshTokenEnc
+    ? decryptSecret(row.refreshTokenEnc, "user-tokens")
+    : null
 }
 
 describe("a person's GitHub connection", () => {
@@ -1240,6 +1276,58 @@ describe("merging", () => {
     const res = await ws.call("POST", `/workspaces/tasks/${task.id}/complete`)
     expect(res.status).toBe(200)
     expect((await read<{ task: TaskDetail }>(res)).task.status).toBe("done")
+  })
+})
+
+describe("renewing a person's token when GitHub is in trouble", () => {
+  test("an outage or a dropped connection is a 502, not an expired connection", async () => {
+    for (const mode of ["down", "drop"] as const) {
+      await expireAccess()
+      github.refreshMode = mode
+      try {
+        const error = await userToken(ws.userId).then(
+          () => null,
+          (thrown: unknown) => thrown
+        )
+        expect(error).toBeInstanceOf(GithubUnavailableError)
+      } finally {
+        github.refreshMode = "ok"
+      }
+    }
+    // The connection is untouched: the next try renews it.
+    expect(await userToken(ws.userId)).toStartWith("ghu_token_")
+  })
+
+  test("the route answers 502 GITHUB_UNAVAILABLE while the refresh is down", async () => {
+    await expireAccess()
+    github.refreshMode = "down"
+    try {
+      const task = await makeTask({ head: "sha-refresh-down", runs: GREEN })
+      const res = await ws.call("POST", `/workspaces/tasks/${task.id}/merge`, {
+        expectedHeadSha: "sha-refresh-down",
+        approve: true,
+      })
+      expect(await refusal(res)).toMatchObject({
+        status: 502,
+        code: "GITHUB_UNAVAILABLE",
+      })
+      expect((await dbTask(task.id))?.status).toBe("review")
+    } finally {
+      github.refreshMode = "ok"
+    }
+  })
+
+  test("keeps the previous refresh token when GitHub sends no new one", async () => {
+    await expireAccess()
+    const before = await storedRefresh()
+    expect(before).toStartWith("ghr_refresh_")
+    github.refreshMode = "no_rotation"
+    try {
+      expect(await userToken(ws.userId)).toStartWith("ghu_token_")
+    } finally {
+      github.refreshMode = "ok"
+    }
+    expect(await storedRefresh()).toBe(before)
   })
 })
 
