@@ -130,13 +130,21 @@ describe("presets", () => {
           member: ["delete", "update"],
           organization: ["update"],
           project: ["archive", "update", "create"],
-          task: ["delete"],
+          task: ["merge", "delete"],
           agent: ["create"],
           // @ts-expect-error -- an unknown resource from an old client
           ac: ["read"],
         },
       })
     ).toBe("full")
+  })
+})
+
+describe("task.merge", () => {
+  test("is not in Básico and is part of full access", () => {
+    expect(ACCESS_PRESETS.basic.permissions.task).toBeUndefined()
+    expect(ACCESS_PRESETS.full.permissions.task).toContain("merge")
+    expect(ALL_PERMISSIONS.task).toEqual(["delete", "merge"])
   })
 })
 

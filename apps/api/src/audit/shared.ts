@@ -48,6 +48,7 @@ export const AUDIT_ACTIONS = {
   "task.approve": { risk: "medium" },
   "task.return": { risk: "medium" },
   "task.complete": { risk: "low" },
+  "task.merge": { risk: "high" },
   "task.pr": { risk: "low" },
   "task.image_add": { risk: "low" },
   "task.image_remove": { risk: "low" },
@@ -129,6 +130,16 @@ export type AuditDetails = {
   projectId?: string
   /** The agent whose claim an "expire" entry ended. */
   holder?: string
+  /** The pull request a "merge" entry merged. */
+  merge?: {
+    repo: string
+    number: number
+    method: string
+    /** The commit that landed on the base branch. */
+    sha: string
+    /** The head that was reviewed and merged. */
+    headSha: string
+  }
 }
 
 /** Who did it: a person (`id`), an agent through its key (`agent`), or the system (neither). */
