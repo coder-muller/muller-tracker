@@ -7,17 +7,23 @@ export function isPendingInvitation(
 }
 
 /**
- * The rows an open list shows: the rows it already holds, in their order, plus
- * the invitations that arrived since (on top). A row answered on the page is
- * held too, so it stays where it is after the server stops listing it. Returns
- * `shown` itself when nothing arrived, so the caller can tell by identity.
+ * The rows an open list shows, in their order: the rows it already holds that
+ * the server still lists or that are `held` here (answered or being answered on
+ * the page, so they stay put once the server stops listing them), with the
+ * invitations that arrived since on top. Rows the server dropped unanswered
+ * (revoked, or expired) leave the list. Returns `shown` itself when nothing
+ * changes, so the caller can tell by identity.
  */
 export function withArrivals<T extends { id: string }>(
   shown: readonly T[] | null,
-  latest: readonly T[]
+  latest: readonly T[],
+  held: (id: string) => boolean
 ): readonly T[] {
   if (shown === null) return latest
+  const listed = new Set(latest.map((row) => row.id))
   const known = new Set(shown.map((row) => row.id))
+  const kept = shown.filter((row) => listed.has(row.id) || held(row.id))
   const arrived = latest.filter((row) => !known.has(row.id))
-  return arrived.length > 0 ? [...arrived, ...shown] : shown
+  if (arrived.length === 0 && kept.length === shown.length) return shown
+  return [...arrived, ...kept]
 }

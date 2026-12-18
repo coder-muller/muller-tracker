@@ -28,26 +28,39 @@ describe("withArrivals", () => {
   const a = { id: "a" }
   const b = { id: "b" }
   const c = { id: "c" }
+  const none = () => false
+  const heldIds =
+    (...ids: string[]) =>
+    (id: string) =>
+      ids.includes(id)
 
   test("the first answer becomes the list", () => {
-    expect(withArrivals(null, [a, b])).toEqual([a, b])
+    expect(withArrivals(null, [a, b], none)).toEqual([a, b])
   })
 
   test("a refetch that brings nothing new keeps the list as it is", () => {
     const shown = [a, b]
-    expect(withArrivals(shown, [b, a])).toBe(shown)
+    expect(withArrivals(shown, [b, a], none)).toBe(shown)
   })
 
   test("an invitation that arrived goes on top", () => {
-    expect(withArrivals([a, b], [c, a, b])).toEqual([c, a, b])
+    expect(withArrivals([a, b], [c, a, b], none)).toEqual([c, a, b])
+  })
+
+  test("an arrival goes on top even when a row was dropped at the same time", () => {
+    expect(withArrivals([a, b], [c, b], none)).toEqual([c, b])
+  })
+
+  test("an unanswered row the server revoked or expired leaves the list", () => {
+    expect(withArrivals([a, b], [b], none)).toEqual([b])
   })
 
   test("a row answered on the page stays although the server no longer lists it", () => {
-    expect(withArrivals([a, b], [b])).toEqual([a, b])
+    expect(withArrivals([a, b], [b], heldIds("a"))).toEqual([a, b])
   })
 
   test("an arrival that is answered here is kept, not dropped", () => {
-    const shown = withArrivals([a], [c, a])
-    expect(withArrivals(shown, [a])).toEqual([c, a])
+    const shown = withArrivals([a], [c, a], none)
+    expect(withArrivals(shown, [a], heldIds("c"))).toEqual([c, a])
   })
 })

@@ -12,7 +12,10 @@ import { WorkspaceLogo } from "@/components/workspaces/workspace-logo"
 import { apiErrorMessage } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { useMyInvitations } from "@/lib/workspaces/queries"
-import { withArrivals } from "@/lib/workspaces/pending-invitations"
+import {
+  isPendingInvitation,
+  withArrivals,
+} from "@/lib/workspaces/pending-invitations"
 import { PRESET_LABEL } from "@/lib/workspaces/member-access"
 import type { MyInvitation } from "@/lib/workspaces/types"
 import {
@@ -43,10 +46,15 @@ export function InvitationsList() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  // Take the first answer as the list. Later refetches do not reshuffle it, but
-  // an invitation that arrives while the page is open joins the top of it.
+  // Take the first answer as the list. Later refetches do not reshuffle it: an
+  // invitation that arrives while the page is open joins the top, and one the
+  // server drops (revoked, expired) leaves unless it was answered here.
   if (query.data) {
-    const next = withArrivals(frozen, query.data)
+    const next = withArrivals(
+      frozen,
+      query.data,
+      (id) => outcomes[id] !== undefined || id === busy
+    )
     if (next !== frozen) setFrozen([...next])
   }
 
@@ -115,7 +123,16 @@ export function InvitationsList() {
     )
   }
 
-  if (frozen.length === 0) {
+  // An unanswered invitation that has expired while the page is open is hidden
+  // at once; the answered ones stay until the page is left.
+  const now = Date.now()
+  const visible = frozen.filter(
+    (invitation) =>
+      outcomes[invitation.id] !== undefined ||
+      isPendingInvitation(invitation, now)
+  )
+
+  if (visible.length === 0) {
     return (
       <EmptyState
         icon={IconMailOpened}
@@ -129,7 +146,7 @@ export function InvitationsList() {
     // One card of rows, like the rest of the settings, so the invitations
     // stand off the page instead of sitting on it.
     <ul className="divide-y overflow-hidden rounded-xl border bg-card text-card-foreground">
-      {frozen.map((invitation) => {
+      {visible.map((invitation) => {
         const outcome = outcomes[invitation.id]
         const isBusy = busy === invitation.id
 
