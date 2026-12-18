@@ -27,9 +27,12 @@ import { preloadMarkdown } from "@/components/tasks/markdown"
 import { PANE_HEADER } from "@/components/tasks/glyphs"
 import { ShortcutsDialog } from "@/components/tasks/shortcuts-dialog"
 import { NoTaskSelected, TaskDetail } from "@/components/tasks/task-detail"
+import {
+  TrilhoFilterBar,
+  type FilterBarHandle,
+} from "@/components/tasks/filter-bar"
 import { ListBody, openCountOf } from "@/components/tasks/list-body"
 import { PhoneStack } from "@/components/tasks/phone-stack"
-import { ViewTabs } from "@/components/tasks/view-tabs"
 import { whenIdle } from "@/lib/idle"
 import { openComposer } from "@/lib/tasks/composer"
 import {
@@ -41,7 +44,6 @@ import { prefetchTask } from "@/lib/tasks/queries"
 import type { Project, TaskRow } from "@/lib/tasks/shared"
 import { useTrilhoShortcuts } from "@/lib/tasks/use-shortcuts"
 import { useTrilho, useTrilhoNav } from "@/lib/tasks/use-trilho"
-import { VIEWS } from "@/lib/tasks/view"
 import { useCan } from "@/lib/workspaces/queries"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
 import { toast } from "@/lib/toast"
@@ -71,6 +73,7 @@ export function TrilhoPage() {
   }>({ open: false, project: undefined, nonce: 0 })
   const [archiving, setArchiving] = useState<Project | null>(null)
   const railRef = useRef<PanelImperativeHandle | null>(null)
+  const barRef = useRef<FilterBarHandle | null>(null)
   const { project, selected, projects, view, key } = trilho
 
   // `/inbox` goes back to the project the person was last in.
@@ -140,9 +143,13 @@ export function TrilhoPage() {
     onNewProject: () => {
       if (canCreate) openDialog()
     },
-    onView: (index) => {
-      const next = VIEWS[index]
-      if (next && trilho.hasTabs) void nav.setView(next.key)
+    // On a phone the list is one screen of a stack: its bar is out of reach
+    // while a task is open.
+    onSearch: () => {
+      if (!mobile || phoneLevel === 1) barRef.current?.focusSearch()
+    },
+    onFilters: () => {
+      if (!mobile || phoneLevel === 1) barRef.current?.openFilters()
     },
     onMove: (delta) => {
       const rowsInView = view.rows
@@ -223,6 +230,7 @@ export function TrilhoPage() {
           level={phoneLevel}
           trilho={trilho}
           nav={nav}
+          barRef={barRef}
           canCreate={canCreate}
           canEdit={canEdit}
           statusOpen={statusOpen}
@@ -248,6 +256,7 @@ export function TrilhoPage() {
         trilho={trilho}
         nav={nav}
         railRef={railRef}
+        barRef={barRef}
         historyOpen={historyOpen}
         statusOpen={statusOpen}
         onStatusOpenChange={setStatusOpen}
@@ -267,10 +276,16 @@ export function TrilhoPage() {
   )
 }
 
+/** One function for good, so a task that stays open is not drawn again per key typed. */
+function toggleHistory() {
+  setHistoryOpen((open) => !open)
+}
+
 type DesktopProps = {
   trilho: ReturnType<typeof useTrilho>
   nav: ReturnType<typeof useTrilhoNav>
   railRef: RefObject<PanelImperativeHandle | null>
+  barRef: RefObject<FilterBarHandle | null>
   historyOpen: boolean
   statusOpen: boolean
   onStatusOpenChange: (open: boolean) => void
@@ -290,6 +305,7 @@ function DesktopLayout({
   trilho,
   nav,
   railRef,
+  barRef,
   historyOpen,
   statusOpen,
   onStatusOpenChange,
@@ -379,19 +395,15 @@ function DesktopLayout({
               </span>
             ) : null}
           </div>
-          {trilho.hasTabs ? (
-            <ViewTabs
-              value={trilho.viewKey}
-              counts={trilho.viewCounts}
-              onChange={(next) => void nav.setView(next)}
-            />
+          {trilho.hasBar ? (
+            <TrilhoFilterBar ref={barRef} trilho={trilho} nav={nav} />
           ) : null}
           <ListBody
             trilho={trilho}
+            nav={nav}
             selectedId={selected?.id ?? null}
             onSelect={onSelect}
             onWarm={onWarm}
-            onView={(next) => void nav.setView(next)}
             onNewTask={onNewTask}
             onNewProject={canCreate ? onNewProject : undefined}
           />
@@ -406,7 +418,7 @@ function DesktopLayout({
             statusOpen={statusOpen}
             onStatusOpenChange={onStatusOpenChange}
             historyOpen={historyOpen}
-            onToggleHistory={() => setHistoryOpen((open) => !open)}
+            onToggleHistory={toggleHistory}
           />
         ) : (
           <NoTaskSelected
