@@ -93,7 +93,9 @@ export const githubInstallations = pgTable(
       .notNull(),
   },
   (table) => [
-    uniqueIndex("githubInstallations_installationId_idx").on(table.installationId),
+    uniqueIndex("githubInstallations_installationId_idx").on(
+      table.installationId
+    ),
     check(
       "github_installations_merge_method_known",
       sql`${table.mergeMethod} in (${sql.join(
