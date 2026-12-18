@@ -112,7 +112,7 @@ export function useUnlinkInstallation() {
   })
 }
 
-export const accountGithubOptions = queryOptions({
+const accountGithubOptions = queryOptions({
   queryKey: queryKeys.accountGithub,
   queryFn: fetchAccountGithub,
 })

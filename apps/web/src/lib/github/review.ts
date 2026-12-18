@@ -4,7 +4,6 @@ import {
   type MergeMethod,
   type PrBlocker,
   type PrCheck,
-  type PrState,
   type PrStatus,
 } from "api/github-shared"
 
@@ -61,7 +60,7 @@ export type PrBlockerOfPr = Exclude<
   { code: "not_connected" } | { code: "no_permission" }
 >
 
-export function isPrBlocker(blocker: PrBlocker): blocker is PrBlockerOfPr {
+function isPrBlocker(blocker: PrBlocker): blocker is PrBlockerOfPr {
   return blocker.code !== "not_connected" && blocker.code !== "no_permission"
 }
 
@@ -169,12 +168,6 @@ export function mainLabel(input: {
 // ---------------------------------------------------------------------------
 // The chip and the hover card
 // ---------------------------------------------------------------------------
-
-export type ChipTone = "open" | "merged" | "closed" | "draft"
-
-export function chipTone(state: PrState): ChipTone {
-  return state
-}
 
 /** "48 s", "1 min 12 s": how long a check took; "" while it runs. */
 export function formatDuration(ms: number | null): string {

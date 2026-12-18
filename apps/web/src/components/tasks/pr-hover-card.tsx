@@ -75,7 +75,7 @@ const STATE_INK: Record<PrState, string> = {
 }
 
 /** What the card says: title, state, branches, size, every check and why the merge waits. */
-export function PrCardBody({ status }: { status: PrStatus }) {
+function PrCardBody({ status }: { status: PrStatus }) {
   const blocker = leadBlocker(status.blockers)
   const finished = status.state === "merged" || status.state === "closed"
   return (
