@@ -273,9 +273,16 @@ export const PR_URL_SQL_PATTERN =
 const PR_URL_PATTERN =
   /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9][0-9]*$/
 
+/** `.` and `..` match the character class but name no owner or repository. */
+function hasDotSegment(owner: string | undefined, repo: string | undefined) {
+  return [owner, repo].some((part) => part === "." || part === "..")
+}
+
 /** Whether the value is exactly a canonical pull request URL. */
 export function isPrUrl(value: unknown): value is string {
-  return typeof value === "string" && PR_URL_PATTERN.test(value)
+  if (typeof value !== "string" || !PR_URL_PATTERN.test(value)) return false
+  const [, , , owner, repo] = value.split("/")
+  return !hasDotSegment(owner, repo)
 }
 
 /**

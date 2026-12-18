@@ -31,8 +31,14 @@ export type PrRef = { owner: string; repo: string; number: number }
 export function parsePrUrl(url: string | null): PrRef | null {
   if (!url) return null
   const match =
-    /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/.exec(url)
+    /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)$/.exec(
+      url
+    )
   if (!match?.[1] || !match[2] || !match[3]) return null
+  // `.` and `..` would walk out of the repository path when sent to GitHub.
+  if ([match[1], match[2]].some((part) => part === "." || part === "..")) {
+    return null
+  }
   return { owner: match[1], repo: match[2], number: Number(match[3]) }
 }
 

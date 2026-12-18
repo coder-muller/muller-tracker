@@ -17,6 +17,9 @@ describe("pull request url", () => {
       number: 12,
     })
     expect(parsePrUrl("https://github.com/acme/app/issues/12")).toBeNull()
+    expect(parsePrUrl("https://github.com/../app/pull/12")).toBeNull()
+    expect(parsePrUrl("https://github.com/acme/../pull/12")).toBeNull()
+    expect(parsePrUrl("https://github.com/ac me/app/pull/12")).toBeNull()
     expect(parsePrUrl(null)).toBeNull()
   })
 })
