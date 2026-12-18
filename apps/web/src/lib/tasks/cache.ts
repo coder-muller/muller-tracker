@@ -30,6 +30,8 @@ export function rowOf(detail: TaskDetail): TaskRow {
     working: detail.working,
     claimedByName: detail.claimedByName,
     claimedByAvatar: detail.claimedByAvatar,
+    claimedAt: detail.claimedAt,
+    lastSignalAt: detail.lastSignalAt,
     updatedAt: detail.updatedAt,
   }
 }

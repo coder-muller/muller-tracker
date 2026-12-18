@@ -20,6 +20,8 @@ function row(
     working: false,
     claimedByName: null,
     claimedByAvatar: null,
+    claimedAt: null,
+    lastSignalAt: null,
     updatedAt: "2026-01-01T00:00:00.000Z",
   }
 }

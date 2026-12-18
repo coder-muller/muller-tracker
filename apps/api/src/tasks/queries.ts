@@ -202,6 +202,8 @@ type ListRow = {
   working: boolean
   claimed_by_name: string | null
   claimed_by_avatar: AgentAvatar | string | null
+  claimed_at: string | null
+  last_signal_at: string | null
   updated_at: string
 }
 
@@ -272,6 +274,8 @@ export async function listTasks(
         t.claimed_by_name, t.claimed_by_avatar,
         (t.status = 'doing' and t.lease_expires_at > now()) as working,
         (select count(*)::int from task_images i where i.task_id = t.id) as image_count,
+        ${iso(sql`case when t.status = 'doing' then t.status_changed_at end`)} as claimed_at,
+        ${iso(sql`t.last_signal_at`)} as last_signal_at,
         ${iso(sql`t.updated_at`)} as updated_at
       from tasks t
       where t.id = k.id
@@ -306,6 +310,8 @@ function toRow(row: ListRow): TaskRow {
     working: row.working,
     claimedByName: row.claimed_by_name,
     claimedByAvatar: jsonOf<AgentAvatar>(row.claimed_by_avatar),
+    claimedAt: row.claimed_at,
+    lastSignalAt: row.last_signal_at,
     updatedAt: row.updated_at,
   }
 }
@@ -636,6 +642,8 @@ export async function loadTaskDetail(
     working: row.working,
     claimedByName: row.claimedByName,
     claimedByAvatar: row.claimedByAvatar ?? null,
+    claimedAt: row.claimedByName ? row.statusChangedAt : null,
+    lastSignalAt: row.lastSignalAt,
     updatedAt: row.updatedAt,
     images: await signTaskImages(images),
     claim: row.claimedByName
@@ -643,6 +651,7 @@ export async function loadTaskDetail(
           name: row.claimedByName,
           avatar: row.claimedByAvatar ?? null,
           client: row.claimedByClient ?? null,
+          claimedAt: row.statusChangedAt,
           leaseExpiresAt: row.leaseExpiresAt,
           lastSignalAt: row.lastSignalAt,
         }

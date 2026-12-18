@@ -10,7 +10,7 @@ import {
   read,
   type TestWorkspace,
 } from "./integration-support"
-import { listEvents, loadTaskDetail } from "./queries"
+import { listEvents, listTasks, loadTaskDetail } from "./queries"
 import {
   addComment,
   claimTask,
@@ -68,6 +68,15 @@ async function newTask(title = "Tarefa") {
 
 const scope = () => ({ organizationId: ws.workspaceId })
 const detail = (taskId: string) => loadTaskDetail(ws.workspaceId, taskId, null)
+const listed = async (taskId: string) =>
+  (
+    await listTasks(getDb(), {
+      organizationId: ws.workspaceId,
+      projectIds: null,
+      statuses: ["doing"],
+      limit: 200,
+    })
+  ).items.find((item) => item.id === taskId)
 const kinds = async (taskId: string) =>
   (
     await listEvents(getDb(), {
@@ -111,6 +120,17 @@ describe("claim", () => {
     expect(task.working).toBe(true)
     expect(task.claim?.name).toBe("Claude A")
     expect(await kinds(taskId)).toEqual(["claimed", "created"])
+  })
+
+  test("the list row says when the claim started and the last signal", async () => {
+    const taskId = await newTask()
+    const before = Date.now()
+    await claimTask({ ...scope(), taskId, actor: agentA() })
+    const row = await listed(taskId)
+    expect(row?.working).toBe(true)
+    // Within a few seconds: the database and this test may not share a clock.
+    expect(Date.parse(row?.claimedAt ?? "")).toBeGreaterThan(before - 5_000)
+    expect(row?.lastSignalAt).not.toBeNull()
   })
 
   test("a second claim fails and says who holds it", async () => {

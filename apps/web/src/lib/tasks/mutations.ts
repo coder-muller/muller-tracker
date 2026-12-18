@@ -49,6 +49,8 @@ function statusPatch(status: TaskDetail["status"]): Partial<TaskDetail> {
         working: false,
         claimedByName: null,
         claimedByAvatar: null,
+        claimedAt: null,
+        lastSignalAt: null,
         claim: null,
       }
 }
@@ -204,6 +206,8 @@ function temporaryRow(input: {
     working: false,
     claimedByName: null,
     claimedByAvatar: null,
+    claimedAt: null,
+    lastSignalAt: null,
     updatedAt: new Date().toISOString(),
   }
 }

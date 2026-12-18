@@ -482,6 +482,10 @@ export type TaskRow = {
   claimedByName: string | null
   /** How the agent holding the claim looks; null when nobody does. */
   claimedByAvatar: AgentAvatar | null
+  /** When the current claim started; null unless the task is "doing". */
+  claimedAt: string | null
+  /** The holder's last sign of life; null when none came yet. */
+  lastSignalAt: string | null
   updatedAt: string
 }
 
@@ -522,6 +526,8 @@ export type TaskClaim = {
   name: string
   avatar: AgentAvatar | null
   client: AgentClient | null
+  /** When this claim started (the task moved to "doing"). */
+  claimedAt: string | null
   leaseExpiresAt: string | null
   lastSignalAt: string | null
 }
