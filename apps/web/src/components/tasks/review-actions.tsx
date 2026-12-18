@@ -178,7 +178,7 @@ export function ReviewSplit({
           align="end"
           side="top"
           sideOffset={8}
-          className="w-[min(18.5rem,calc(100vw-1.5rem))] rounded-xl p-1"
+          className="w-[min(23rem,calc(100vw-1.5rem))] rounded-xl p-1"
         >
           <DropdownMenuRadioGroup
             value={action}
@@ -273,7 +273,7 @@ export function ReasonButton({
         render={
           <button
             type="button"
-            onClick={() => setOpen((value) => !value)}
+            onClick={() => setOpen(true)}
             className={cn(
               "flex h-9 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground transition-[background-color,color] duration-150 hover:bg-muted hover:text-foreground max-sm:h-11 max-sm:w-full max-sm:justify-start",
               FOCUS
