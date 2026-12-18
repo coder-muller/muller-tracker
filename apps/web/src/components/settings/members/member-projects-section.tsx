@@ -73,7 +73,14 @@ export function MemberProjectsSection({
   const projects = projectsQuery.data ?? []
   const picked = new Set(current.projectIds)
 
-  const change = (next: MemberProjects) => save.mutate(next)
+  // Until the projects are known, turning the limit on would save an empty
+  // list: nothing can be changed yet.
+  const ready = projectsQuery.data !== undefined
+  const interactive = editable && ready
+  const change = (next: MemberProjects) => {
+    if (!interactive) return
+    save.mutate(next)
+  }
 
   return (
     <section aria-label="Acesso a projetos" className="flex flex-col">
@@ -87,7 +94,7 @@ export function MemberProjectsSection({
           htmlFor={switchId}
           className={cn(
             "flex min-h-11 w-full items-start gap-3 bg-card px-3 py-2.5",
-            editable
+            interactive
               ? "cursor-pointer active:bg-muted/70 [@media(hover:hover)]:hover:bg-muted/50"
               : "cursor-not-allowed"
           )}
@@ -95,7 +102,7 @@ export function MemberProjectsSection({
           <span
             className={cn(
               "flex min-w-0 flex-1 flex-col gap-0.5",
-              !editable && "opacity-60"
+              !interactive && "opacity-60"
             )}
           >
             <span className="text-sm font-medium">Todos os projetos</span>
@@ -108,7 +115,7 @@ export function MemberProjectsSection({
           <Switch
             id={switchId}
             checked={current.allProjects}
-            disabled={!editable}
+            disabled={!interactive}
             onCheckedChange={(next) =>
               change(
                 next
@@ -147,7 +154,7 @@ export function MemberProjectsSection({
                     name={project.name}
                     projectKey={project.key}
                     checked={picked.has(project.id)}
-                    disabled={!editable}
+                    disabled={!interactive}
                     onChange={(next) =>
                       change({
                         allProjects: false,

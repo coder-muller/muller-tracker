@@ -273,8 +273,9 @@ export function MemberAccessPanel({
               </p>
             </section>
 
-            {/* "Acesso total" sees every project: nothing to choose. */}
-            {preset === "full" ? null : (
+            {/* "Acesso total" sees every project: nothing to choose. Someone
+                limited to some projects does not read what others see. */}
+            {preset === "full" || !viewer.seesAllProjects ? null : (
               <MemberProjectsSection member={member} editable={editable} />
             )}
 

@@ -28,6 +28,8 @@ export type Preset = AccessPresetKey | "custom"
 export type Viewer = {
   isOwner: boolean
   permissions: PermissionMap
+  /** Nothing limits the projects they see: only then they manage others' project access. */
+  seesAllProjects: boolean
 }
 
 export const PRESET_LABEL: Record<Preset, string> = {

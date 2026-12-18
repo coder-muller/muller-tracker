@@ -15,11 +15,13 @@ import {
 
 const owner: Viewer = {
   isOwner: true,
+  seesAllProjects: true,
   permissions: applyPreset("full").permissions,
 }
 
 const manager: Viewer = {
   isOwner: false,
+  seesAllProjects: true,
   permissions: {
     member: ["update"],
     invitation: ["create"],

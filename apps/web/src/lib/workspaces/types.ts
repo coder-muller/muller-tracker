@@ -26,6 +26,8 @@ export type CurrentWorkspace = {
     memberId: string
     isOwner: boolean
     permissions: PermissionMap
+    /** Nothing limits the projects they see. */
+    seesAllProjects: boolean
   }
 }
 
