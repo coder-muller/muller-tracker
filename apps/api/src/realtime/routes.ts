@@ -11,6 +11,11 @@ import {
 } from "./rooms"
 import { sseFrame, sseResponse } from "./sse"
 
+function sameScope(a: readonly string[] | null, b: readonly string[] | null) {
+  if (a === null || b === null) return a === b
+  return a.length === b.length && a.every((id) => b.includes(id))
+}
+
 /**
  * `dispatch` hands every stream of an audience the same event object, so the
  * frame is encoded once per event, not once per stream.
@@ -86,8 +91,8 @@ export const realtimeRoutes = new Hono<SessionEnv>()
       : null
     const workspaceId = workspace?.organizationId ?? null
 
-    return sseResponse(c, ({ send, close }) =>
-      subscribe(
+    return sseResponse(c, ({ send, close }) => {
+      const release = subscribe(
         userId,
         workspaceId,
         (event) => {
@@ -96,5 +101,22 @@ export const realtimeRoutes = new Hono<SessionEnv>()
         },
         workspace?.projectScope ?? null
       )
-    )
+      // The scope was read before the stream joined: a save in between
+      // published its "revoked" to nobody. Read again now that we listen; a
+      // save from here on reaches us as an event.
+      if (release && workspace) {
+        void loadWorkspaceContext(userId, workspace.organizationId)
+          .then((fresh) => {
+            if (!sameScope(fresh.projectScope, workspace.projectScope)) {
+              send(frameOf({ type: "revoked" }))
+              close()
+            }
+          })
+          .catch(() => {
+            // Membership gone or the read failed: end it, the client reconnects.
+            close()
+          })
+      }
+      return release
+    })
   })
