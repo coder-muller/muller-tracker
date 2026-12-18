@@ -14,9 +14,12 @@ export function nextReviewTask(
   projectId: string,
   currentId: string
 ): TaskRow | null {
-  const waiting = buildList(rows, projects, { kind: "project", projectId }, [
-    "review",
-  ]).rows
+  const waiting = buildList(
+    rows,
+    projects,
+    { kind: "project", projectId },
+    { statuses: ["review"], priorities: [], query: null }
+  ).rows
   const at = waiting.findIndex((row) => row.id === currentId)
   const others = waiting.filter((row) => row.id !== currentId)
   if (others.length === 0) return null

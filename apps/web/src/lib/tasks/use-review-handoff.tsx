@@ -5,9 +5,8 @@ import { queryKeys } from "@/lib/query-keys"
 import { handoffToastId, markHandoff } from "@/lib/tasks/handoff"
 import { useApproveTask, useReturnTask } from "@/lib/tasks/mutations"
 import { nextReviewTask } from "@/lib/tasks/next-review"
-import { readTrilhoSearch } from "@/lib/tasks/search"
+import { keepTrilhoSearch, readTrilhoSearch } from "@/lib/tasks/search"
 import { taskCode, type Project, type TaskRow } from "@/lib/tasks/shared"
-import { serializeStatuses } from "@/lib/tasks/view"
 import { toast } from "@/lib/toast"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
 
@@ -51,10 +50,7 @@ export function useReviewHandoff() {
 
     const search = readTrilhoSearch(router.state.location.search)
     const params = { key: project.key }
-    const keep = {
-      status: serializeStatuses(search.statuses),
-      all: search.all ? (true as const) : undefined,
-    }
+    const keep = keepTrilhoSearch(search)
 
     if (next) {
       markHandoff(next.id)

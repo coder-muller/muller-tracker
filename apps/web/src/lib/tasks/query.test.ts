@@ -5,6 +5,9 @@ import { compileQuery, findMatch, fold, matchesQuery } from "@/lib/tasks/query"
 const hit = (title: string, code: string, raw: string) =>
   matchesQuery(title, code, compileQuery(raw))
 
+const slice = (text: string, range: readonly [number, number] | null) =>
+  range ? text.slice(range[0], range[1]) : null
+
 describe("fold", () => {
   test("drops accents and case, composed or not", () => {
     expect(fold("Ação")).toBe("acao")
@@ -62,9 +65,6 @@ describe("matching a task", () => {
 })
 
 describe("finding the match", () => {
-  const slice = (text: string, range: readonly [number, number] | null) =>
-    range ? text.slice(range[0], range[1]) : null
-
   test("marks the typed text as the title wrote it", () => {
     const title = "Melhorar a Ação do botão"
     expect(slice(title, findMatch(title, "acao"))).toBe("Ação")

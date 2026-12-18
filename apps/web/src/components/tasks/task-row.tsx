@@ -4,6 +4,7 @@ import { IconPhoto } from "@tabler/icons-react"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { PriorityIcon, StatusIcon } from "@/components/tasks/glyphs"
+import { Highlight } from "@/components/tasks/highlight"
 import { AgentAvatar } from "@/components/agents/agent-avatar"
 import { RowMenu } from "@/components/tasks/task-menus"
 import { relativeTime } from "@/lib/tasks/format"
@@ -14,6 +15,8 @@ type Props = {
   /** "CAL-14", or empty while the task is still being created. */
   code: string
   selected: boolean
+  /** What the search box holds: the match is marked in the title and code. */
+  query: string
   onSelect: (row: Row) => void
   onWarm: (row: Row) => void
 }
@@ -28,6 +31,7 @@ export const TaskRow = memo(function TaskRow({
   row,
   code,
   selected,
+  query,
   onSelect,
   onWarm,
 }: Props) {
@@ -55,10 +59,15 @@ export const TaskRow = memo(function TaskRow({
               "text-muted-foreground line-through decoration-muted-foreground/40"
           )}
         >
-          {row.title}
+          <Highlight text={row.title} query={query} />
         </span>
         <span className="truncate text-xs text-muted-foreground md:hidden">
-          {code ? `${code} · ` : ""}
+          {code ? (
+            <>
+              <Highlight text={code} query={query} code />
+              {" · "}
+            </>
+          ) : null}
           {relativeTime(row.updatedAt)}
         </span>
       </span>
@@ -99,7 +108,7 @@ export const TaskRow = memo(function TaskRow({
           style={{ width: "calc(var(--code-chars, 0) * 1ch)" }}
           className="text-left font-mono text-[11px] tabular-nums max-md:hidden"
         >
-          {code}
+          <Highlight text={code} query={query} code />
         </span>
       </span>
     </button>
