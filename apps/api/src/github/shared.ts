@@ -219,6 +219,11 @@ export function mergeNote(
   return `fez merge do PR #${number} (${method}, ${sha.slice(0, 7)})`
 }
 
+/** `PR #12 já estava mergeado no GitHub (abc1234)`: the history line when the merge happened elsewhere. */
+export function alreadyMergedNote(number: number, sha: string): string {
+  return `PR #${number} já estava mergeado no GitHub (${sha.slice(0, 7)})`
+}
+
 // ---------------------------------------------------------------------------
 // The app, the person and the workspace
 // ---------------------------------------------------------------------------

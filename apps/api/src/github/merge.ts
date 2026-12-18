@@ -1,6 +1,12 @@
 import { ApiError } from "../http/errors"
 import { userToken } from "./connection"
-import { githubCall, messageOf, str } from "./http"
+import {
+  githubCall,
+  GithubUnavailableError,
+  messageOf,
+  str,
+  type GithubResponse,
+} from "./http"
 import {
   blockersOf,
   defaultMethodOf,
@@ -8,13 +14,16 @@ import {
   type MergeRequest,
   type PrBlocker,
 } from "./shared"
-import { forgetPr, loadPr, parsePrUrl, type PrData } from "./status"
+import { forgetPr, loadPr, parsePrUrl, type PrData, type PrRef } from "./status"
 
 export type MergedPr = {
   owner: string
   repo: string
   number: number
-  method: MergeMethod
+  /** Null when the pull request was merged somewhere else and the method is unknown. */
+  method: MergeMethod | null
+  /** The merge happened before this call (on GitHub's side): nothing was sent. */
+  alreadyMerged: boolean
   /** The commit that landed on the base branch (the reviewed head if GitHub did not say). */
   sha: string
   headSha: string
@@ -38,9 +47,6 @@ function checkMergeable(input: {
   reviewedSha: string | null
 }): { method: MergeMethod; blockers: PrBlocker[] } {
   const { data, request } = input
-  if (data.state === "merged") {
-    refuse(409, "NOT_MERGEABLE", "The pull request is already merged")
-  }
   if (data.state === "closed") {
     refuse(409, "NOT_MERGEABLE", "The pull request is closed")
   }
@@ -113,6 +119,11 @@ export async function mergePullRequest(input: {
     refuse(502, "GITHUB_UNAVAILABLE", "GitHub is not answering: try again")
   }
   const { data, installation } = loaded
+  // Merged on GitHub already (by hand, or by an earlier attempt that was cut short):
+  // there is nothing to send, only the task to close.
+  if (data.state === "merged") {
+    return landed(ref, data, null, input.request.expectedHeadSha)
+  }
   const { method } = checkMergeable({
     data,
     request: input.request,
@@ -120,17 +131,27 @@ export async function mergePullRequest(input: {
     reviewedSha: input.reviewedSha,
   })
 
-  const response = await githubCall(
-    `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/pulls/${ref.number}/merge`,
-    {
-      method: "PUT",
-      token,
-      body: {
-        sha: input.request.expectedHeadSha,
-        merge_method: method,
-      },
-    }
-  )
+  let response: GithubResponse
+  try {
+    response = await githubCall(
+      `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/pulls/${ref.number}/merge`,
+      {
+        method: "PUT",
+        token,
+        body: {
+          sha: input.request.expectedHeadSha,
+          merge_method: method,
+        },
+      }
+    )
+  } catch (error) {
+    // No answer (a timeout, a dropped connection): GitHub may have merged anyway.
+    if (!(error instanceof GithubUnavailableError)) throw error
+    return recoverMerge(input, ref, installation.installationId, method)
+  }
+  if (response.status >= 500) {
+    return recoverMerge(input, ref, installation.installationId, method)
+  }
   if (!response.ok) {
     const message = messageOf(response)
     if (response.status === 401) {
@@ -149,9 +170,6 @@ export async function mergePullRequest(input: {
       forgetPr(installation.installationId, ref)
       refuse(409, "NOT_MERGEABLE", message, { githubMessage: message })
     }
-    if (response.status >= 500) {
-      refuse(502, "GITHUB_UNAVAILABLE", message)
-    }
     refuse(409, "GITHUB_REFUSED", message, { githubMessage: message })
   }
   forgetPr(installation.installationId, ref)
@@ -160,8 +178,46 @@ export async function mergePullRequest(input: {
     repo: ref.repo,
     number: ref.number,
     method,
+    alreadyMerged: false,
     sha: str(response.json, "sha") ?? input.request.expectedHeadSha,
     headSha: input.request.expectedHeadSha,
     url: data.url,
   }
+}
+
+function landed(
+  ref: PrRef,
+  data: PrData,
+  method: MergeMethod | null,
+  fallbackSha: string
+): MergedPr {
+  return {
+    owner: ref.owner,
+    repo: ref.repo,
+    number: ref.number,
+    method,
+    alreadyMerged: method === null,
+    sha: data.mergeCommitSha ?? data.headSha,
+    headSha: data.headSha || fallbackSha,
+    url: data.url,
+  }
+}
+
+/**
+ * The merge call got no usable answer: read the pull request again, fresh. If
+ * it is merged the call did land, so the task closes; otherwise GitHub is
+ * simply not answering.
+ */
+async function recoverMerge(
+  input: { organizationId: string; request: MergeRequest },
+  ref: PrRef,
+  installationId: number,
+  method: MergeMethod
+): Promise<MergedPr> {
+  forgetPr(installationId, ref)
+  const again = await loadPr(input.organizationId, ref, { fresh: true })
+  if (again.ok && again.data.state === "merged") {
+    return landed(ref, again.data, method, input.request.expectedHeadSha)
+  }
+  return refuse(502, "GITHUB_UNAVAILABLE", "GitHub is not answering: try again")
 }

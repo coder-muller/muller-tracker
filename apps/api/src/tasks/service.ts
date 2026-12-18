@@ -7,7 +7,11 @@ import type { Executor } from "../workspaces/db"
 import type { AuditChange } from "../audit/shared"
 import { scopeCondition, type ProjectScope } from "../workspaces/project-scope"
 import { eventRow, SYSTEM_ACTOR, type Actor, type NewEvent } from "./actor"
-import { mergeNote, type MergeMethod } from "../github/shared"
+import {
+  alreadyMergedNote,
+  mergeNote,
+  type MergeMethod,
+} from "../github/shared"
 import { readHeadSha } from "../github/status"
 import { announceTasksFromAgent } from "./announce"
 import { recordTaskAudit, statusChange } from "./audit"
@@ -1037,14 +1041,17 @@ export async function completeMergedTask(input: {
     owner: string
     repo: string
     number: number
-    method: MergeMethod
+    method: MergeMethod | null
     sha: string
     headSha: string
   }
 }) {
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
   const { merge } = input
-  const note = mergeNote(merge.number, merge.method, merge.sha)
+  const note =
+    merge.method === null
+      ? alreadyMergedNote(merge.number, merge.sha)
+      : mergeNote(merge.number, merge.method, merge.sha)
   return getDb().transaction(async (tx) => {
     const current = await lockTask(tx, scope)
     const audited = { ...scope, actor: input.actor }

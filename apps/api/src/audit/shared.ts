@@ -135,7 +135,8 @@ export type AuditDetails = {
   merge?: {
     repo: string
     number: number
-    method: string
+    /** Null when the pull request was already merged on GitHub. */
+    method: string | null
     /** The commit that landed on the base branch. */
     sha: string
     /** The head that was reviewed and merged. */

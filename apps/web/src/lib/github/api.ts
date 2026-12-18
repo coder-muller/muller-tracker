@@ -30,7 +30,12 @@ export function fetchTaskPr(
 
 export type MergeResult = {
   task: TaskDetail
-  merge: { method: MergeMethod; sha: string; number: number; url: string }
+  merge: {
+    method: MergeMethod | null
+    sha: string
+    number: number
+    url: string
+  }
 }
 
 export function mergeTask(

@@ -107,6 +107,7 @@ describe("pull request state and status", () => {
       headRef: "feat/x",
       baseRef: "main",
       headSha: "abc",
+      mergeCommitSha: null,
       additions: 10,
       deletions: 2,
       mergeable: null,

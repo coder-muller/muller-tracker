@@ -77,6 +77,10 @@ type FakePr = {
   /** What the merge endpoint answers: status and body. */
   merge?: { status: number; body: unknown }
   flags?: { merge: boolean; squash: boolean; rebase: boolean }
+  /** The commit a merged PR landed as. */
+  mergeCommit?: string
+  /** The merge call is cut off: the PR lands (when `landsOnDrop`) but no answer comes back. */
+  dropMerge?: { landsOnDrop: boolean }
   /** The read of the pull request is throttled (403 with rate-limit headers). */
   throttled?: boolean
 }
@@ -174,6 +178,14 @@ async function fakeGithub(request: Request): Promise<Response> {
     const fake = github.prs.get(Number(pull[1]))
     if (!fake) return json({ message: "Not Found" }, 404)
     if (pull[2]) {
+      if (fake.dropMerge) {
+        if (fake.dropMerge.landsOnDrop) {
+          fake.merged = true
+          fake.state = "closed"
+          fake.mergeCommit = "droppedmerge99"
+        }
+        throw new Error("socket hang up")
+      }
       const answer = fake.merge ?? {
         status: 200,
         body: { sha: "mergecommit1234567", merged: true, message: "ok" },
@@ -198,6 +210,7 @@ async function fakeGithub(request: Request): Promise<Response> {
       state: fake.state ?? "open",
       draft: fake.draft ?? false,
       merged: fake.merged ?? false,
+      merge_commit_sha: fake.mergeCommit ?? null,
       mergeable: fake.mergeable === undefined ? true : fake.mergeable,
       additions: 12,
       deletions: 3,
@@ -1168,15 +1181,11 @@ describe("merging", () => {
     }
   })
 
-  test("refuses a PR already merged or closed, and a method the repository does not allow", async () => {
-    const merged = await makeTask({
-      head: "sha-m-0000",
-      merged: true,
-      state: "closed",
-    })
+  test("refuses a PR closed without merging, and a method the repository does not allow", async () => {
+    const closed = await makeTask({ head: "sha-m-0000", state: "closed" })
     expect(
       await refusal(
-        await mergeCall(ws, merged, {
+        await mergeCall(ws, closed, {
           expectedHeadSha: "sha-m-0000",
           approve: true,
         })
@@ -1225,6 +1234,82 @@ describe("merging", () => {
       expect(res).toMatchObject({ status: 409, code, message })
       expect((await dbTask(task.id))?.status).toBe("review")
     }
+  })
+
+  test("a PR already merged on GitHub completes the task without calling merge", async () => {
+    heard.length = 0
+    const task = await makeTask({
+      head: "sha-done-0000",
+      merged: true,
+      state: "closed",
+      mergeCommit: "landedcommit123",
+    })
+    const before = github.calls.length
+    const res = await mergeCall(ws, task, {
+      expectedHeadSha: "sha-done-0000",
+      approve: true,
+    })
+    expect(res.status).toBe(200)
+    const body = await read<MergeResult>(res)
+    expect(body.task.status).toBe("done")
+    expect(body.merge).toMatchObject({ method: null, sha: "landedcommit123" })
+    expect(
+      github.calls
+        .slice(before)
+        .some((call) => call.method === "PUT" && call.path.endsWith("/merge"))
+    ).toBe(false)
+    const events = await read<{
+      items: { kind: string; body: string | null }[]
+    }>(await ws.call("GET", `/workspaces/tasks/${task.id}/events`))
+    expect(events.items.map((event) => event.body)).toContain(
+      `PR #${task.pr} já estava mergeado no GitHub (landedc)`
+    )
+    const audit = await read<{ entries: WireAuditEntry[] }>(
+      await ws.call("GET", "/workspaces/audit?domain=task")
+    )
+    expect(
+      audit.entries.find(
+        (item) => item.action === "task.merge" && item.target?.id === task.id
+      )?.details.merge
+    ).toMatchObject({ method: null, sha: "landedcommit123" })
+    await Bun.sleep(150)
+    expect(heard.some((note) => (note.targets ?? []).includes(task.id))).toBe(
+      true
+    )
+  })
+
+  test("a merge call cut off is checked again: merged completes the task, otherwise 502", async () => {
+    const landed = await makeTask({
+      head: "sha-drop-1",
+      runs: GREEN,
+      dropMerge: { landsOnDrop: true },
+    })
+    const res = await mergeCall(ws, landed, {
+      expectedHeadSha: "sha-drop-1",
+      approve: true,
+    })
+    expect(res.status).toBe(200)
+    const body = await read<MergeResult>(res)
+    expect(body.task.status).toBe("done")
+    expect(body.merge).toMatchObject({
+      method: "squash",
+      sha: "droppedmerge99",
+    })
+
+    const lost = await makeTask({
+      head: "sha-drop-2",
+      runs: GREEN,
+      dropMerge: { landsOnDrop: false },
+    })
+    expect(
+      await refusal(
+        await mergeCall(ws, lost, {
+          expectedHeadSha: "sha-drop-2",
+          approve: true,
+        })
+      )
+    ).toMatchObject({ status: 502, code: "GITHUB_UNAVAILABLE" })
+    expect((await dbTask(lost.id))?.status).toBe("review")
   })
 
   test("an unreachable GitHub is a 502 and the task stays", async () => {

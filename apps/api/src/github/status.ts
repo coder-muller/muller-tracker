@@ -108,6 +108,8 @@ export type PrData = {
   headRef: string
   baseRef: string
   headSha: string
+  /** The commit a merged pull request landed as; null while it is not merged. */
+  mergeCommitSha: string | null
   additions: number
   deletions: number
   checks: PrCheck[]
@@ -136,6 +138,7 @@ export function mapPull(
     headRef: str(field(pull, "head"), "ref") ?? "",
     baseRef: str(field(pull, "base"), "ref") ?? "",
     headSha,
+    mergeCommitSha: str(pull, "merge_commit_sha") ?? null,
     additions: num(pull, "additions") ?? 0,
     deletions: num(pull, "deletions") ?? 0,
     checks,
@@ -307,8 +310,10 @@ export function toPrStatus(
     canMerge: boolean
   }
 ): PrStatus {
+  // The merge commit is for the server: the wire type does not carry it.
+  const { mergeCommitSha: _landed, ...wire } = data
   return {
-    ...data,
+    ...wire,
     checksState: checksStateOf(data.checks),
     defaultMethod: defaultMethodOf(
       data.allowedMethods,
