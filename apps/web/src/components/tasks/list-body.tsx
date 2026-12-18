@@ -40,7 +40,11 @@ function Primary({
   return (
     <Button size="sm" onClick={onClick}>
       {children}
-      <Kbd tone="primary" className="ml-0.5 [@media(hover:none)]:hidden">
+      <Kbd
+        aria-hidden
+        tone="primary"
+        className="ml-0.5 [@media(hover:none)]:hidden"
+      >
         {kbd}
       </Kbd>
     </Button>

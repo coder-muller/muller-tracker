@@ -205,14 +205,17 @@ function KeyCap({
   children,
   tone,
   className,
+  "aria-hidden": hidden,
 }: {
   children: ReactNode
   tone: keyof typeof KEY_TONE
   className?: string | undefined
+  "aria-hidden"?: boolean | undefined
 }) {
   const symbol = typeof children === "string" && isSymbolKey(children)
   return (
     <kbd
+      aria-hidden={hidden}
       className={cn(KEY_CAP, KEY_TONE[tone], symbol && SYMBOL_CAP, className)}
     >
       {children}
@@ -223,20 +226,23 @@ function KeyCap({
 /**
  * A shortcut as key caps: `⌘⇧↵` is one cap per key, 2px apart, and `J / K`
  * is two groups. A single key is just one cap. `className` goes on the outer
- * element, so a hint hides or fades as one piece.
+ * element, so a hint hides or fades as one piece. `aria-hidden` for a hint
+ * inside a button or menu item, so its accessible name is only its label.
  */
 export function Kbd({
   children,
   tone = "default",
   className,
+  "aria-hidden": hidden,
 }: {
   children: ReactNode
   tone?: keyof typeof KEY_TONE
   className?: string
+  "aria-hidden"?: boolean
 }) {
   if (typeof children !== "string") {
     return (
-      <KeyCap tone={tone} className={className}>
+      <KeyCap tone={tone} className={className} aria-hidden={hidden}>
         {children}
       </KeyCap>
     )
@@ -244,13 +250,14 @@ export function Kbd({
   const groups = parseKeys(children)
   if (groups.length === 1 && groups[0]?.length === 1) {
     return (
-      <KeyCap tone={tone} className={className}>
+      <KeyCap tone={tone} className={className} aria-hidden={hidden}>
         {groups[0][0]}
       </KeyCap>
     )
   }
   return (
     <span
+      aria-hidden={hidden}
       className={cn("inline-flex items-center gap-1 align-middle", className)}
     >
       {groups.map((caps, index) => (

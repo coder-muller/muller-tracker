@@ -126,7 +126,7 @@ export function useReviewHandoff() {
     }
     toast.withAction(
       <span className="inline-flex items-center gap-1.5">
-        <MergedGlyph className="text-merged size-3.5 shrink-0" />
+        <MergedGlyph className="size-3.5 shrink-0 text-pr-merged" />
         <span>
           <span className="font-mono text-[13px]">{code}</span> concluída, PR{" "}
           <span className="font-mono text-[13px]">#{result.number}</span>{" "}

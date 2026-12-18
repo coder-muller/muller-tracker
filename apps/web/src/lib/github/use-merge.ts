@@ -58,8 +58,12 @@ export function useMergeReview({
             : data
       )
       settleTask(queryClient, workspaceId, result.task)
-      await refreshEventsHead(queryClient, workspaceId, task.id)
       if (result.task.latestEvent) markSeen(task.id, result.task.latestEvent.id)
+      try {
+        await refreshEventsHead(queryClient, workspaceId, task.id)
+      } catch {
+        // The merge is done; the history catches up on the next refresh.
+      }
     },
   })
 
@@ -70,10 +74,9 @@ export function useMergeReview({
     method: MergeMethod | null
     approve: boolean
   }): Promise<boolean> {
+    let result: Awaited<ReturnType<typeof mutation.mutateAsync>>
     try {
-      const result = await mutation.mutateAsync(input)
-      handoff.merged(input.task, result.merge, { jump: input.approve })
-      return true
+      result = await mutation.mutateAsync(input)
     } catch (error) {
       const failure = isApiError(error)
         ? mergeFailure(error.code, error.message)
@@ -98,6 +101,9 @@ export function useMergeReview({
       })
       return false
     }
+    // Outside the try: a client error here is not GitHub refusing a merge that went through.
+    handoff.merged(input.task, result.merge, { jump: input.approve })
+    return true
   }
 
   return { merge, pending: mutation.isPending }
