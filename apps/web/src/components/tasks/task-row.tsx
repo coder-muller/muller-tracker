@@ -5,6 +5,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { PriorityIcon, StatusIcon } from "@/components/tasks/glyphs"
 import { AgentAvatar } from "@/components/agents/agent-avatar"
+import { RowMenu } from "@/components/tasks/task-menus"
 import { relativeTime } from "@/lib/tasks/format"
 import type { TaskRow as Row } from "@/lib/tasks/shared"
 
@@ -32,7 +33,7 @@ export const TaskRow = memo(function TaskRow({
 }: Props) {
   const loud = row.priority === "urgent" || row.priority === "high"
   const pending = row.id.startsWith("tmp-")
-  return (
+  const button = (
     <button
       type="button"
       data-selected={selected || undefined}
@@ -41,7 +42,7 @@ export const TaskRow = memo(function TaskRow({
       onPointerEnter={() => onWarm(row)}
       onFocus={() => onWarm(row)}
       className={cn(
-        "group/row flex h-9 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] outline-none select-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[selected]:bg-muted max-md:h-auto max-md:min-h-14 max-md:py-2.5 max-md:text-[15px]",
+        "group/row flex h-9 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] outline-none select-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:ring-1 data-[popup-open]:ring-foreground/20 data-[popup-open]:ring-inset data-[selected]:bg-muted max-md:h-auto max-md:min-h-14 max-md:py-2.5 max-md:text-[15px]",
         pending && "opacity-60"
       )}
     >
@@ -102,5 +103,15 @@ export const TaskRow = memo(function TaskRow({
         </span>
       </span>
     </button>
+  )
+  // A task still being created has no code, link or branch to hand over yet.
+  if (pending || !code) return button
+  return (
+    <RowMenu
+      trigger={button}
+      row={row}
+      code={code}
+      projectKey={code.slice(0, code.lastIndexOf("-"))}
+    />
   )
 })

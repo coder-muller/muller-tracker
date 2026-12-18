@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm"
 import { index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core"
 
 import type { AuditDetails } from "../../audit/shared"
+import type { AgentAvatar } from "../../tasks/shared"
 import { users, workspaces } from "./auth"
 
 /**
@@ -22,6 +23,10 @@ export const auditLog = pgTable(
     }),
     /** The actor's name when it happened, so the log reads after an account is gone. */
     actorName: text("actor_name"),
+    /** Set when an agent acted through its key (then `actorId` is null). */
+    actorKeyId: text("actor_key_id"),
+    /** How that agent looked when it happened. */
+    actorAvatar: jsonb("actor_avatar").$type<AgentAvatar>(),
     /** A `domain.action` code; see `AUDIT_ACTIONS`. */
     action: text("action").notNull(),
     targetId: text("target_id"),
@@ -49,6 +54,11 @@ export const auditLog = pgTable(
     index("auditLog_organizationId_actorId_createdAt_idx").on(
       table.organizationId,
       table.actorId,
+      table.createdAt
+    ),
+    index("auditLog_organizationId_actorKeyId_createdAt_idx").on(
+      table.organizationId,
+      table.actorKeyId,
       table.createdAt
     ),
   ]

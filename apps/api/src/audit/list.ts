@@ -1,4 +1,14 @@
-import { and, desc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm"
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  lt,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm"
 
 import { auditLog, auditSnapshot, users } from "../db/schema"
 import { ApiError } from "../http/errors"
@@ -10,6 +20,7 @@ import {
   AUDIT_PAGE_SIZE,
   domainOf,
   riskOf,
+  type AuditAgent,
   type AuditDomain,
   type AuditPage,
   type AuditRisk,
@@ -21,6 +32,8 @@ export type AuditFilters = {
   risk?: AuditRisk
   domain?: AuditDomain
   actorId?: string
+  /** An agent's key id. */
+  agentId?: string
   cursor?: string
   limit?: number
 }
@@ -68,6 +81,7 @@ export async function listAudit(
     conditions.push(inArray(auditLog.action, actionsIn(filters.domain)))
   }
   if (filters.actorId) conditions.push(eq(auditLog.actorId, filters.actorId))
+  if (filters.agentId) conditions.push(eq(auditLog.actorKeyId, filters.agentId))
   if (filters.cursor) {
     const { at, id } = decodeCursor(filters.cursor)
     conditions.push(
@@ -85,6 +99,8 @@ export async function listAudit(
       createdAt: auditLog.createdAt,
       actorId: auditLog.actorId,
       actorName: auditLog.actorName,
+      actorKeyId: auditLog.actorKeyId,
+      actorAvatar: auditLog.actorAvatar,
       targetId: auditLog.targetId,
       targetLabel: auditLog.targetLabel,
       details: auditLog.details,
@@ -117,7 +133,19 @@ export async function listAudit(
         actor:
           name === null
             ? null
-            : { id: row.actorId, name, image: row.userImage },
+            : {
+                id: row.actorId,
+                name,
+                image: row.userImage,
+                ...(row.actorKeyId
+                  ? {
+                      agent: {
+                        keyId: row.actorKeyId,
+                        avatar: row.actorAvatar,
+                      },
+                    }
+                  : {}),
+              },
         target:
           row.targetId !== null && row.targetLabel !== null
             ? { id: row.targetId, label: row.targetLabel }
@@ -131,6 +159,43 @@ export async function listAudit(
         ? encodeCursor({ at: last.createdAt, id: last.id })
         : null,
   }
+}
+
+/** How many agents the "who" filter lists. */
+const AUDIT_AGENTS_MAX = 200
+
+/** The agents that appear in the log, by their latest name and look. */
+export async function listAuditAgents(
+  executor: Executor,
+  organizationId: string
+): Promise<AuditAgent[]> {
+  // Each key's latest entry, then the most recently active keys first.
+  const latest = executor
+    .selectDistinctOn([auditLog.actorKeyId], {
+      keyId: auditLog.actorKeyId,
+      name: auditLog.actorName,
+      avatar: auditLog.actorAvatar,
+      at: auditLog.createdAt,
+    })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.organizationId, organizationId),
+        isNotNull(auditLog.actorKeyId)
+      )
+    )
+    .orderBy(auditLog.actorKeyId, desc(auditLog.createdAt), desc(auditLog.id))
+    .as("latest")
+  const rows = await executor
+    .select()
+    .from(latest)
+    .orderBy(desc(latest.at))
+    .limit(AUDIT_AGENTS_MAX)
+  return rows.flatMap((row) =>
+    row.keyId
+      ? [{ keyId: row.keyId, name: row.name ?? "Agente", avatar: row.avatar }]
+      : []
+  )
 }
 
 /**

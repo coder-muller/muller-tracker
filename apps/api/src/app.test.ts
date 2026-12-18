@@ -91,11 +91,11 @@ describe("health", () => {
 })
 
 describe("body limit", () => {
-  test("a body over 64 KB answers 413", async () => {
+  test("a body over 160 KB answers 413", async () => {
     const res = await app.request("/api/health", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: "x".repeat(65 * 1024),
+      body: "x".repeat(161 * 1024),
     })
     expect(res.status).toBe(413)
     expect(await res.json()).toEqual({

@@ -14,6 +14,7 @@ const SHORTCUTS: [string, string][] = [
   ["H", "Histórico da tarefa"],
   ["⌘1–9", "Trocar de projeto"],
   ["⌘0", "Todos os projetos"],
+  ["⌘⇧,", "Configurações"],
   ["[", "Recolher os projetos"],
   ["Esc", "Voltar"],
   ["⌘↵", "Criar, comentar, devolver"],

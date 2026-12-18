@@ -147,7 +147,6 @@ export function ProjectDialog({
         })
         await sendLogo(project.id)
         onOpenChange(false)
-        toast.success("Projeto atualizado")
         return
       }
       const created = await create.mutateAsync({
@@ -157,7 +156,6 @@ export function ProjectDialog({
       })
       await sendLogo(created.id)
       onOpenChange(false)
-      toast.success("Projeto criado")
       await navigate({ to: "/projects/$key", params: { key: created.key } })
     } catch (error) {
       form.setError("root", {

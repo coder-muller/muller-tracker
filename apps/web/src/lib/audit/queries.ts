@@ -52,6 +52,25 @@ export function useAuditLog(filters: AuditSearch) {
   return query
 }
 
+/** The agents that acted in the workspace, for the "who" filter. */
+export function useAuditAgents() {
+  const workspaceId = useActiveWorkspaceId()
+  return useQuery({
+    queryKey: queryKeys.auditAgents(workspaceId),
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.api.workspaces.audit.agents.$get(
+            {},
+            workspaceRequest(workspaceId ?? "")
+          )
+        )
+      ).agents,
+    enabled: workspaceId !== null,
+    staleTime: 30_000,
+  })
+}
+
 /**
  * The data snapshot of one audit entry. Lazy (`enabled` is the caller's
  * "opened" flag) and cached for good: a snapshot never changes once written.

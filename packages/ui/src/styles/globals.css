@@ -124,6 +124,27 @@
     }
   }
 
+  /* A chip that turns into its input in place: the field opens from the
+     chip's width. The one width animation, short, and off under reduced
+     motion (the caller adds motion-reduce:animate-none). */
+  --animate-grow-in: grow-in 180ms var(--ease-out-strong);
+  /* A value that just landed (a PR just linked): up from 4px, from 98%. */
+  --animate-land: land 260ms var(--ease-out-strong);
+
+  @keyframes grow-in {
+    from {
+      width: 116px;
+    }
+  }
+
+  @keyframes land {
+    from {
+      opacity: 0;
+      transform: translateY(calc(4px * var(--motion-scale, 1)))
+        scale(calc(1 - 0.02 * var(--motion-scale, 1)));
+    }
+  }
+
   @keyframes slide-in-next {
     from {
       opacity: 0;

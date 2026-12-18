@@ -39,13 +39,14 @@ describe("keysForWorkspaceTopics", () => {
   test("the audit topic names every view of the log under one prefix", () => {
     expect(keysForWorkspaceTopics("w1", ["audit"])).toEqual([
       ["workspace", "w1", "audit", "log"],
+      ["workspace", "w1", "audit", "agents"],
     ])
   })
 
   test("several topics add their keys in order", () => {
     expect(
       keysForWorkspaceTopics("w1", ["members", "invitations", "audit"])
-    ).toHaveLength(4)
+    ).toHaveLength(5)
   })
 
   test("targets leave the topics' keys alone", () => {
@@ -53,6 +54,7 @@ describe("keysForWorkspaceTopics", () => {
     // never which queries a topic names.
     expect(keysForWorkspaceTopics("w1", ["audit", "members"])).toEqual([
       ["workspace", "w1", "audit", "log"],
+      ["workspace", "w1", "audit", "agents"],
       ["workspace", "w1", "members"],
       ["workspace", "w1", "current"],
     ])
@@ -123,6 +125,7 @@ describe("allKeys", () => {
       ["workspace", "w1", "current"],
       ["workspace", "w1", "members"],
       ["workspace", "w1", "audit", "log"],
+      ["workspace", "w1", "audit", "agents"],
       ["workspace", "w1", "projects"],
       ["workspace", "w1", "tasks"],
       ["workspaces", "mine"],
