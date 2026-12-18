@@ -85,7 +85,7 @@ export function PrChip({
   const [fresh, setFresh] = useState(false)
   // With the GitHub App the chip shows the PR's state and checks; without it,
   // or without an installation, there is no status and the chip is as it was.
-  const prQuery = useTaskPr(taskId, url !== null)
+  const prQuery = useTaskPr(taskId, url)
   const status = prStatusOf(prQuery.data)
   const refreshStatus = useRefreshTaskPr()
   const root = useRef<HTMLSpanElement>(null)
@@ -301,7 +301,7 @@ export function PrChip({
       key={url}
       onOpenChange={(isOpen) => {
         // Looking at the menu is asking: read GitHub again, past the cache.
-        if (isOpen && status) void refreshStatus(taskId)
+        if (isOpen && status) void refreshStatus(taskId, url)
       }}
       onOpenChangeComplete={(isOpen) => {
         if (isOpen || !swapAfterClose.current) return

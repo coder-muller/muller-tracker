@@ -44,7 +44,10 @@ export const queryKeys = {
   taskEvents: (workspaceId: string | null, taskId: string) =>
     ["workspace", workspaceId, "tasks", "events", taskId] as const,
   /** A task's pull request on GitHub: state, checks and what blocks the merge. */
-  taskPr: (workspaceId: string | null, taskId: string) =>
+  taskPr: (workspaceId: string | null, taskId: string, prUrl: string | null) =>
+    ["workspace", workspaceId, "tasks", "pr", taskId, prUrl] as const,
+  /** Every status a task's pull request ever had here (one per linked URL). */
+  taskPrs: (workspaceId: string | null, taskId: string) =>
     ["workspace", workspaceId, "tasks", "pr", taskId] as const,
   /** The workspace's GitHub installation and merge method. */
   workspaceGithub: (workspaceId: string | null) =>

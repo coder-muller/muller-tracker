@@ -38,7 +38,7 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
     taskId: string
     method: MergeMethod
   } | null>(null)
-  const prQuery = useTaskPr(task.id, task.prUrl !== null)
+  const prQuery = useTaskPr(task.id, task.prUrl)
   const status = prStatusOf(prQuery.data)
   const access = mergeAccess(status)
   const merging = useMergeReview({ onReconnect: () => setConnectOpen(true) })

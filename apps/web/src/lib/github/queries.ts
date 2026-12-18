@@ -35,12 +35,13 @@ export function prStatusOf(
  * A task's pull request on GitHub. Without the app, an installation or a
  * pull request the answer is `{ status: null }` and nothing on screen changes.
  */
-export function useTaskPr(taskId: string, enabled: boolean) {
+export function useTaskPr(taskId: string, prUrl: string | null) {
   const workspaceId = useActiveWorkspaceId()
   return useQuery({
-    queryKey: queryKeys.taskPr(workspaceId, taskId),
+    // The link is part of the key: a swapped or removed PR never shows the old one's status.
+    queryKey: queryKeys.taskPr(workspaceId, taskId, prUrl),
     queryFn: () => fetchTaskPr(taskId, false),
-    enabled: enabled && workspaceId !== null,
+    enabled: prUrl !== null && workspaceId !== null,
     staleTime: PR_STALE_MS,
     refetchOnWindowFocus: true,
     refetchInterval: (query) =>
@@ -55,10 +56,14 @@ export function useTaskPr(taskId: string, enabled: boolean) {
 export function useRefreshTaskPr() {
   const queryClient = useQueryClient()
   const workspaceId = useActiveWorkspaceId()
-  return async (taskId: string) => {
+  return async (taskId: string, prUrl: string | null) => {
     try {
       const fresh = await fetchTaskPr(taskId, true)
-      queryClient.setQueryData(queryKeys.taskPr(workspaceId, taskId), fresh)
+      // Only if the task still has that link: a swap meanwhile owns its own key.
+      queryClient.setQueryData(
+        queryKeys.taskPr(workspaceId, taskId, prUrl),
+        fresh
+      )
     } catch {
       // The status already on screen stays; the next focus refetch retries.
     }

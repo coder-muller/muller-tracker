@@ -51,7 +51,7 @@ export function useMergeReview({
       }),
     onSuccess: async (result, { task }) => {
       queryClient.setQueryData<PrStatusResponse>(
-        queryKeys.taskPr(workspaceId, task.id),
+        queryKeys.taskPr(workspaceId, task.id, task.prUrl),
         (data) =>
           data?.status
             ? { status: { ...data.status, state: "merged", blockers: [] } }
@@ -78,7 +78,7 @@ export function useMergeReview({
       const failure = isApiError(error)
         ? mergeFailure(error.code, error.message)
         : mergeFailure("", "")
-      if (failure.refresh) void refreshStatus(input.task.id)
+      if (failure.refresh) void refreshStatus(input.task.id, input.task.prUrl)
       if (failure.reconnect) onReconnect()
       toast.withAction(failure.message, {
         kind: "error",
