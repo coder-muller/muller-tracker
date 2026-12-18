@@ -141,7 +141,7 @@ export function UserMenu() {
           </DropdownMenuItem>
           <DropdownMenuItem
             className={ITEM}
-            render={<Link to="/settings/invitations" />}
+            render={<Link to="/invitations" />}
           >
             <IconMail aria-hidden />
             Convites

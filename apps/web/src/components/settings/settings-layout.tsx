@@ -5,7 +5,6 @@ import {
   IconArrowLeft,
   IconFolders,
   IconHistory,
-  IconMail,
   IconMenu2,
   IconRobot,
   IconUsers,
@@ -18,18 +17,13 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
   useSidebar,
 } from "@workspace/ui/components/sidebar"
 
-import {
-  can,
-  useCurrentWorkspace,
-  useMyInvitations,
-} from "@/lib/workspaces/queries"
+import { can, useCurrentWorkspace } from "@/lib/workspaces/queries"
 import type { CurrentWorkspace } from "@/lib/workspaces/types"
 
 type SettingsPath =
@@ -38,7 +32,6 @@ type SettingsPath =
   | "/settings/projects"
   | "/settings/agents"
   | "/settings/audit"
-  | "/settings/invitations"
 
 type NavEntry = {
   to: SettingsPath
@@ -46,12 +39,11 @@ type NavEntry = {
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>
   /** Hidden from people who cannot open the screen. */
   visible?: (me: CurrentWorkspace["me"]) => boolean
-  badge?: "invitations"
 }
 
 /**
- * Two groups: the workspace's settings (shared by everyone in it) and your
- * invitations. Your account has its own page (/account).
+ * The workspace's settings, shared by everyone in it. Your account and your
+ * invitations have their own pages (/account, /invitations).
  */
 const GROUPS: readonly { label: string; entries: readonly NavEntry[] }[] = [
   {
@@ -70,17 +62,6 @@ const GROUPS: readonly { label: string; entries: readonly NavEntry[] }[] = [
         label: "Auditoria",
         icon: IconHistory,
         visible: (me) => can(me, "audit", "read"),
-      },
-    ],
-  },
-  {
-    label: "Você",
-    entries: [
-      {
-        to: "/settings/invitations",
-        label: "Convites",
-        icon: IconMail,
-        badge: "invitations",
       },
     ],
   },
@@ -108,25 +89,12 @@ function useEntries() {
   }))
 }
 
-function PendingCount({ value }: { value: number }) {
-  if (value === 0) return null
-  return (
-    <SidebarMenuBadge className="top-1/2! right-2.5 -translate-y-1/2 rounded-full bg-foreground font-mono text-[11px] text-background tabular-nums peer-hover/menu-button:text-background peer-data-active/menu-button:text-background">
-      {value}
-      <span className="sr-only">
-        {value === 1 ? " pendente" : " pendentes"}
-      </span>
-    </SidebarMenuBadge>
-  )
-}
-
 /**
  * The list itself, the same on a desktop (beside the page) and on a phone
  * (in the drawer). Choosing a section on a phone closes the drawer.
  */
 function SettingsNav({ pathname }: { pathname: string }) {
   const groups = useEntries()
-  const pending = useMyInvitations().data?.length ?? 0
   const { isMobile, setOpenMobile } = useSidebar()
   const close = () => {
     if (isMobile) setOpenMobile(false)
@@ -177,9 +145,6 @@ function SettingsNav({ pathname }: { pathname: string }) {
                         <Icon aria-hidden />
                         <span>{entry.label}</span>
                       </SidebarMenuButton>
-                      {entry.badge === "invitations" ? (
-                        <PendingCount value={pending} />
-                      ) : null}
                     </SidebarMenuItem>
                   )
                 })}

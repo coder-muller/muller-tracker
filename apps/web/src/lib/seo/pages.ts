@@ -63,6 +63,7 @@ export const PAGES: readonly Page[] = [
   { path: "/settings/invitations", title: titled("Convites"), index: false },
   { path: "/settings/account", title: titled("Sua conta"), index: false },
   { path: "/account", title: titled("Sua conta"), index: false },
+  { path: "/invitations", title: titled("Convites"), index: false },
   { path: "/settings/audit", title: titled("Auditoria"), index: false },
   { path: "/settings/projects", title: titled("Projetos"), index: false },
   { path: "/settings/agents", title: titled("Agentes"), index: false },

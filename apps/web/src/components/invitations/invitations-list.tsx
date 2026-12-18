@@ -114,7 +114,7 @@ export function InvitationsList() {
     return (
       <EmptyState
         icon={IconMailOpened}
-        title="Nenhum convite por enquanto"
+        title="Nenhum convite pendente"
         description="Quando alguém convidar você para um workspace, o convite aparece aqui."
       />
     )
