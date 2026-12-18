@@ -203,7 +203,12 @@ export const TaskDetail = memo(function TaskDetail({
 
   return (
     <article className="flex h-full min-h-0 flex-col">
-      <header className={cn(PANE_HEADER, "gap-2 pr-2 pl-3 md:pr-3 md:pl-6")}>
+      <header
+        className={cn(
+          PANE_HEADER,
+          "@container gap-2 pr-2 pl-3 md:pr-3 md:pl-6"
+        )}
+      >
         {onBack ? (
           <button
             type="button"
@@ -216,9 +221,12 @@ export const TaskDetail = memo(function TaskDetail({
         ) : (
           <span className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
             {project ? (
-              <ProjectLogo project={project} className="size-4 rounded-[4px]" />
+              <ProjectLogo
+                project={project}
+                className="size-4 shrink-0 rounded-[4px]"
+              />
             ) : null}
-            <span className="truncate">{project?.name}</span>
+            <span className="min-w-0 truncate">{project?.name}</span>
             <IconChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
             {project && row.number > 0 ? (
               <CodeMenu
@@ -238,20 +246,20 @@ export const TaskDetail = memo(function TaskDetail({
                         </span>
                       )
                     }}
-                    className="-mx-1.5 rounded-md px-1.5 py-0.5 font-mono text-xs outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted data-[popup-open]:text-foreground"
+                    className="-mx-1.5 shrink-0 rounded-md px-1.5 py-0.5 font-mono text-xs whitespace-nowrap outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted data-[popup-open]:text-foreground"
                   >
                     {taskCode(project.key, row.number)}
                   </button>
                 }
               />
             ) : (
-              <span className="font-mono text-xs">…</span>
+              <span className="shrink-0 font-mono text-xs">…</span>
             )}
           </span>
         )}
-        <span className="ml-auto flex min-w-0 items-center gap-1">
+        <span className="ml-auto flex shrink-0 items-center gap-1">
           {latest ? (
-            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground/80 max-lg:hidden">
+            <span className="flex max-w-56 min-w-0 items-center gap-1.5 text-xs text-muted-foreground/80 @max-[520px]:hidden">
               {latest.actorType === "agent" ? (
                 <AgentAvatar
                   name={latest.actorName}
