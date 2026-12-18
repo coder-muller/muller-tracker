@@ -10,6 +10,7 @@ import {
 
 import { eq } from "drizzle-orm"
 
+import { putToSignedUrl, statusOfSignedUrl } from "../images/objects.fake"
 import { app } from "../app"
 import { getDb } from "../db"
 import { tasks } from "../db/schema"
@@ -32,7 +33,7 @@ import type {
 
 /**
  * A review request is a delivery: the agent uploads screenshots with a signed
- * URL (real R2, like the app), submits with them, and the task detail returns
+ * URL (an in-memory object store, so CI needs no R2), submits with them, and the task detail returns
  * the delivery. Also: the reminder when there are none, attaching afterwards,
  * rounds after a return, and who may see it.
  */
@@ -43,7 +44,6 @@ const PNG = Uint8Array.from(
   (char) => char.charCodeAt(0)
 )
 
-// Uploads go to the real bucket, a few round trips each.
 setDefaultTimeout(60_000)
 
 let ws: TestWorkspace
@@ -127,12 +127,7 @@ async function upload(key: string, code: string) {
   expect(id).toMatch(/\.png$/)
   expect(slot.text).toContain("curl -X PUT")
   expect(slot.text).toContain('-H "Content-Type: image/png"')
-  const put = await fetch(url, {
-    method: "PUT",
-    headers: { "content-type": "image/png" },
-    body: PNG,
-  })
-  expect(put.status).toBe(200)
+  expect(putToSignedUrl(url, { contentType: "image/png", body: PNG })).toBe(200)
   return id
 }
 
@@ -210,7 +205,7 @@ describe("a delivery with screenshots", () => {
     // The signed URL serves the file.
     const url = task.delivery?.images[0]?.url ?? ""
     expect(url).toStartWith("https://")
-    expect((await fetch(url)).status).toBe(200)
+    expect(statusOfSignedUrl(url)).toBe(200)
 
     // The next agent reads it in get_task.
     const seen = await tool(other.key, "get_task", { task: code })
@@ -395,7 +390,7 @@ describe("upload ids", () => {
     const images = (await detail(code)).delivery?.images ?? []
     expect(images).toHaveLength(1)
     // The loser's cleanup did not delete the attached object.
-    expect((await fetch(images[0]?.url ?? "")).status).toBe(200)
+    expect(statusOfSignedUrl(images[0]?.url ?? "")).toBe(200)
   })
 
   test("an id already attached is refused, and the attached image stays", async () => {
@@ -422,7 +417,7 @@ describe("upload ids", () => {
 
     const images = (await detail(code)).delivery?.images ?? []
     expect(images).toHaveLength(1)
-    expect((await fetch(images[0]?.url ?? "")).status).toBe(200)
+    expect(statusOfSignedUrl(images[0]?.url ?? "")).toBe(200)
   })
 
   test("an id works only for the key and the task it was issued to", async () => {
@@ -474,12 +469,12 @@ describe("upload ids", () => {
     const id = /^id: (\S+)$/m.exec(slot.text)?.[1] ?? ""
     const url = /^url: (\S+)$/m.exec(slot.text)?.[1] ?? ""
     expect(slot.text).not.toContain("accepts exactly this type")
-    const put = await fetch(url, {
-      method: "PUT",
-      headers: { "content-type": "application/octet-stream" },
-      body: PNG,
-    })
-    expect(put.status).toBe(200)
+    expect(
+      putToSignedUrl(url, {
+        contentType: "application/octet-stream",
+        body: PNG,
+      })
+    ).toBe(200)
 
     const refused = await tool(agent.key, "submit_for_review", {
       task: code,
