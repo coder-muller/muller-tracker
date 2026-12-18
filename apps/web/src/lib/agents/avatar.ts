@@ -82,7 +82,7 @@ export function clientName(
 
 /**
  * The tooltip of an agent holding a task, one line each: its name, how long
- * it has been on the task ("trabalhando desde há 12 min") and, when it has
+ * it has been on the task ("trabalhando há 12 min") and, when it has
  * sent one, its last sign of life ("último sinal há 2 min").
  */
 export function holdLines(
@@ -95,7 +95,13 @@ export function holdLines(
 ): string[] {
   const lines = [hold.name]
   if (hold.claimedAt) {
-    lines.push(`trabalhando desde ${relativeTime(hold.claimedAt, now)}`)
+    const since = relativeTime(hold.claimedAt, now)
+    // "há 12 min" reads on its own; "agora", "ontem" and dates need "desde".
+    lines.push(
+      since.startsWith("há")
+        ? `trabalhando ${since}`
+        : `trabalhando desde ${since}`
+    )
   }
   if (hold.lastSignalAt) {
     lines.push(`último sinal ${relativeTime(hold.lastSignalAt, now)}`)

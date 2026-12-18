@@ -55,7 +55,7 @@ describe("holdLines", () => {
       )
     ).toEqual([
       "Claude Code no Mac",
-      "trabalhando desde há 12 min",
+      "trabalhando há 12 min",
       "último sinal há 2 min",
     ])
   })
@@ -70,7 +70,7 @@ describe("holdLines", () => {
         },
         now
       )
-    ).toEqual(["Codex", "trabalhando desde há 1 h"])
+    ).toEqual(["Codex", "trabalhando há 1 h"])
   })
 
   test("only the name when there is no claim time", () => {
