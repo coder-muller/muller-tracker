@@ -188,7 +188,7 @@ export function shortcutIntent(input: ShortcutInput): ShortcutIntent | null {
   return "approve"
 }
 
-export const NO_PERMISSION = "Você não tem permissão para fazer merge."
+const NO_PERMISSION = "Você não tem permissão para fazer merge."
 export const NO_METHOD = "O repositório não permite nenhum método de merge"
 
 /** Why the merge actions are off, or null when they are open. */

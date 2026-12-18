@@ -187,7 +187,7 @@ export function PrChip({
 
   // After the field closes by keyboard, focus goes back to the chip.
   useEffect(() => {
-    if (editing || refocus.current?.url !== url) return
+    if (editing || refocus.current?.url !== url) return undefined
     refocus.current = null
     const focusChip = () =>
       root.current?.querySelector<HTMLElement>("a, button")?.focus()

@@ -1394,17 +1394,17 @@ describe("merging", () => {
   })
 })
 
-describe("reviewing the new changes (já revisei)", () => {
-  function reviewHead(
-    person: { call: TestWorkspace["call"] },
-    task: MadeTask,
-    headSha: string
-  ) {
-    return person.call("POST", `/workspaces/tasks/${task.id}/review-head`, {
-      headSha,
-    })
-  }
+function reviewHead(
+  person: { call: TestWorkspace["call"] },
+  task: MadeTask,
+  headSha: string
+) {
+  return person.call("POST", `/workspaces/tasks/${task.id}/review-head`, {
+    headSha,
+  })
+}
 
+describe("reviewing the new changes (já revisei)", () => {
   test("accepts the current head, lifts the blocker and records who did it", async () => {
     heard.length = 0
     const task = await makeTask({ head: "sha-rev-old1", runs: GREEN })
