@@ -22,6 +22,9 @@ export const queryKeys = {
   /** The audit log under one set of filters (an infinite list of pages). */
   auditLog: (workspaceId: string | null, filters: AuditSearch) =>
     ["workspace", workspaceId, "audit", "log", filters] as const,
+  /** The agents that appear in the audit log (for its "who" filter). */
+  auditAgents: (workspaceId: string | null) =>
+    ["workspace", workspaceId, "audit", "agents"] as const,
   /** The data snapshot of one audit entry (immutable once written). */
   auditSnapshot: (workspaceId: string | null, entryId: string) =>
     ["workspace", workspaceId, "audit", "snapshot", entryId] as const,

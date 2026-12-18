@@ -163,7 +163,9 @@ function ComposerBody({ mobile }: { mobile: boolean }) {
         search: all ? { all: true as const } : {},
       })
       if (taken.prints.length > 0) {
-        void uploadPrints(queryClient, workspaceId, task.id, taken.prints)
+        void uploadPrints(queryClient, workspaceId, task.id, taken.prints, {
+          creation: true,
+        })
       }
     } catch {
       // The mutation already said why: the draft comes back to be fixed.

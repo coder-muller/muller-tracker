@@ -4,7 +4,10 @@ import { getDb } from "../db"
 import { projects, taskEvents, tasks } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { Executor } from "../workspaces/db"
-import { eventRow, type Actor, type NewEvent } from "./actor"
+import type { AuditChange } from "../audit/shared"
+import { eventRow, SYSTEM_ACTOR, type Actor, type NewEvent } from "./actor"
+import { announceTasksFromAgent } from "./announce"
+import { recordTaskAudit, statusChange } from "./audit"
 import { newId } from "./ids"
 import { iso, notFound } from "./queries"
 import {
@@ -67,6 +70,9 @@ async function lockTask(tx: Executor, scope: Scope) {
       claimedByKeyId: tasks.claimedByKeyId,
       claimedByName: tasks.claimedByName,
       leaseExpiresAt: tasks.leaseExpiresAt,
+      // The sweep's own test: a lease that ran out is gone, whether or not
+      // the sweep has been by yet.
+      lapsed: sql<boolean>`(${tasks.status} = 'doing' and ${tasks.leaseExpiresAt} <= now())`,
     })
     .from(tasks)
     .where(
@@ -78,6 +84,36 @@ async function lockTask(tx: Executor, scope: Scope) {
     .for("update")
   if (!row) return notFound()
   return row
+}
+
+/**
+ * Does what the sweep does to a lease that ran out, in the caller's
+ * transaction: the task goes back to "A fazer" and the system writes the
+ * history entry and the audit entry for the holder.
+ */
+async function expireLease(tx: Executor, scope: Scope, holder: string | null) {
+  await tx
+    .update(tasks)
+    .set({
+      status: "todo",
+      statusChangedAt: new Date(),
+      updatedAt: new Date(),
+      ...NO_CLAIM,
+    })
+    .where(eq(tasks.id, scope.taskId))
+  await insertEvents(tx, { ...scope, actor: SYSTEM_ACTOR }, [
+    {
+      kind: "lease_expired",
+      data: { holder: holder ?? "?", from: "doing", to: "todo" },
+    },
+  ])
+  await recordTaskAudit(
+    tx,
+    { ...scope, actor: SYSTEM_ACTOR },
+    "task.expire",
+    [statusChange("doing", "todo")],
+    holder ? { holder } : {}
+  )
 }
 
 /** What a status change clears: a claim only lives while a task is "doing". */
@@ -150,6 +186,11 @@ export async function createTask(input: {
       { organizationId: input.organizationId, taskId: id, actor },
       [{ kind: "created" }]
     )
+    await recordTaskAudit(
+      tx,
+      { organizationId: input.organizationId, taskId: id, actor },
+      "task.create"
+    )
     return {
       id,
       projectId: input.projectId,
@@ -185,10 +226,13 @@ export async function updateTask(input: {
     const set: Partial<typeof tasks.$inferInsert> = {}
     const events: NewEvent[] = []
     const fields: string[] = []
+    const changes: AuditChange[] = []
+    let moved: AuditChange | null = null
 
     if (patch.title !== undefined && patch.title !== current.title) {
       set.title = patch.title
       fields.push("title")
+      changes.push({ field: "title", from: current.title, to: patch.title })
     }
     if (
       patch.description !== undefined &&
@@ -196,15 +240,30 @@ export async function updateTask(input: {
     ) {
       set.description = patch.description
       fields.push("description")
+      changes.push({ field: "description" })
     }
     if (patch.priority !== undefined && patch.priority !== current.priority) {
       set.priority = patch.priority
       fields.push("priority")
+      changes.push({
+        field: "priority",
+        from: current.priority,
+        to: patch.priority,
+      })
     }
     if (fields.length > 0) events.push({ kind: "edited", data: { fields } })
 
+    // A link is its own entry; clearing one is an edit.
+    let linked: AuditChange | null = null
     if (patch.prUrl !== undefined && patch.prUrl !== current.prUrl) {
       set.prUrl = patch.prUrl
+      const change: AuditChange = {
+        field: "pr",
+        from: current.prUrl,
+        to: patch.prUrl,
+      }
+      if (patch.prUrl) linked = change
+      else changes.push(change)
       events.push(
         patch.prUrl
           ? { kind: "pr_linked", data: { url: patch.prUrl } }
@@ -232,6 +291,7 @@ export async function updateTask(input: {
         kind: "status",
         data: { from: current.status, to: patch.status },
       })
+      moved = statusChange(current.status, patch.status)
     }
 
     if (events.length === 0) return { taskId: input.taskId, changed: false }
@@ -239,6 +299,21 @@ export async function updateTask(input: {
     set.updatedAt = new Date()
     await tx.update(tasks).set(set).where(eq(tasks.id, input.taskId))
     await insertEvents(tx, { ...scope, actor: input.actor }, events)
+    const audited = { ...scope, actor: input.actor }
+    if (changes.length > 0) {
+      await recordTaskAudit(tx, audited, "task.update", changes)
+    }
+    if (linked) await recordTaskAudit(tx, audited, "task.pr", [linked])
+    if (moved) {
+      // The same decisions as the Aprovar and Concluir buttons, whichever way made.
+      const action =
+        patch.status === "approved"
+          ? "task.approve"
+          : patch.status === "done"
+            ? "task.complete"
+            : "task.move"
+      await recordTaskAudit(tx, audited, action, [moved])
+    }
     return { taskId: input.taskId, changed: true }
   })
 }
@@ -286,6 +361,16 @@ export async function reviewTask(input: {
         },
       },
     ])
+    await recordTaskAudit(
+      tx,
+      { ...scope, actor: input.actor },
+      input.action === "approve"
+        ? "task.approve"
+        : input.action === "return"
+          ? "task.return"
+          : "task.complete",
+      [statusChange(current.status, to)]
+    )
     return { taskId: input.taskId, from: current.status, to }
   })
 }
@@ -306,7 +391,17 @@ export async function addComment(input: {
 }) {
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
   const keyId = input.actor.type === "agent" ? input.actor.keyId : null
-  return getDb().transaction(async (tx) => {
+  const outcome = await getDb().transaction(async (tx) => {
+    let leaseEnded = false
+    if (keyId) {
+      const current = await lockTask(tx, scope)
+      if (current.lapsed && current.claimedByKeyId === keyId) {
+        // The lease is already gone: end it the way the sweep would. The
+        // comment still counts (anyone may comment), it just renews nothing.
+        await expireLease(tx, scope, current.claimedByName)
+        leaseEnded = true
+      }
+    }
     const holds = keyId
       ? sql`${tasks.status} = 'doing' and ${tasks.claimedByKeyId} = ${keyId}`
       : sql`false`
@@ -328,8 +423,31 @@ export async function addComment(input: {
     const [event] = await insertEvents(tx, { ...scope, actor: input.actor }, [
       { kind: "comment", body: input.body },
     ])
-    return { taskId: input.taskId, event: event ? wireEvent(event) : null }
+    return {
+      taskId: input.taskId,
+      event: event ? wireEvent(event) : null,
+      leaseEnded,
+    }
   })
+  if (outcome.leaseEnded) {
+    announceTasksFromAgent(input.organizationId, [input.taskId], {
+      counts: true,
+      audit: true,
+    })
+  }
+  return outcome
+}
+
+/**
+ * Tells the workspace the lease ended (the transaction that ended it is
+ * committed) and gives back the error the agent must see.
+ */
+function lapsedError(organizationId: string, taskId: string, error: ApiError) {
+  announceTasksFromAgent(organizationId, [taskId], {
+    counts: true,
+    audit: true,
+  })
+  return error
 }
 
 // ---------------------------------------------------------------------------
@@ -351,6 +469,7 @@ type ClaimedRow = {
   prev_status: TaskStatus
   prev_key: string | null
   prev_holder: string | null
+  prev_lapsed: boolean
 }
 
 /**
@@ -368,7 +487,8 @@ export async function claimTask(input: {
   return getDb().transaction(async (tx) => {
     const rows = await tx.execute<ClaimedRow>(sql`
       with cur as (
-        select id, status, claimed_by_key_id, claimed_by_name, lease_expires_at
+        select id, status, claimed_by_key_id, claimed_by_name, lease_expires_at,
+          (status = 'doing' and lease_expires_at <= now()) as lapsed
         from tasks
         where id = ${input.taskId} and organization_id = ${input.organizationId}
         for update
@@ -381,39 +501,67 @@ export async function claimTask(input: {
         claimed_by_client = ${actor.client ? JSON.stringify(actor.client) : null}::jsonb,
         lease_expires_at = ${leaseEnd},
         last_signal_at = now(),
-        status_changed_at = case when cur.status = 'doing' then t.status_changed_at else now() end,
+        status_changed_at = case when cur.status = 'doing' and not cur.lapsed then t.status_changed_at else now() end,
         updated_at = now()
       from cur
       where t.id = cur.id and (
         cur.status = 'todo'
         or (cur.status = 'doing' and (
-          cur.claimed_by_key_id = ${actor.keyId} or cur.lease_expires_at < now()
+          cur.claimed_by_key_id = ${actor.keyId} or cur.lapsed
         ))
       )
       returning t.id, ${iso(sql`t.lease_expires_at`)} as lease_expires_at,
         cur.status as prev_status, cur.claimed_by_key_id as prev_key,
-        cur.claimed_by_name as prev_holder
+        cur.claimed_by_name as prev_holder, cur.lapsed as prev_lapsed
     `)
     const claimed = rows[0]
     if (!claimed) return explainClaimFailure(tx, scope)
 
+    // Only a live claim of this key renews: one that ran out is expired for
+    // its holder too, and this call starts a new claim.
     const renewed =
-      claimed.prev_status === "doing" && claimed.prev_key === actor.keyId
-    const events: NewEvent[] = []
-    if (claimed.prev_status === "doing" && !renewed) {
+      claimed.prev_status === "doing" &&
+      claimed.prev_key === actor.keyId &&
+      !claimed.prev_lapsed
+    if (claimed.prev_lapsed) {
       // The old holder's lease ran out before the sweep got to it.
-      events.push({
-        kind: "lease_expired",
-        data: { holder: claimed.prev_holder ?? "?" },
-      })
+      await insertEvents(tx, { ...scope, actor: SYSTEM_ACTOR }, [
+        {
+          kind: "lease_expired",
+          data: {
+            holder: claimed.prev_holder ?? "?",
+            from: "doing",
+            to: "todo",
+          },
+        },
+      ])
+      await recordTaskAudit(
+        tx,
+        { ...scope, actor: SYSTEM_ACTOR },
+        "task.expire",
+        [statusChange("doing", "todo")],
+        claimed.prev_holder ? { holder: claimed.prev_holder } : {}
+      )
     }
+    const events: NewEvent[] = []
     if (!renewed) {
       events.push({
         kind: "claimed",
-        data: { from: claimed.prev_status, to: "doing" },
+        data: {
+          from: claimed.prev_lapsed ? "todo" : claimed.prev_status,
+          to: "doing",
+        },
       })
     }
     await insertEvents(tx, { ...scope, actor }, events)
+    if (!renewed) {
+      await recordTaskAudit(tx, { ...scope, actor }, "task.claim", [
+        statusChange(
+          claimed.prev_lapsed ? "todo" : claimed.prev_status,
+          "doing"
+        ),
+      ])
+    }
     return {
       taskId: input.taskId,
       leaseExpiresAt: claimed.lease_expires_at,
@@ -453,18 +601,36 @@ async function explainClaimFailure(tx: Executor, scope: Scope): Promise<never> {
   )
 }
 
-/** The task row, locked, when `actor` is the agent holding its claim. */
-async function lockHeldTask(
-  tx: Executor,
+/**
+ * Runs `run` in a transaction on the task row, locked, when `actor` is the
+ * agent holding its claim. A lease that ran out counts as lost: the task is
+ * released and audited as the sweep would, that commits, and the caller gets
+ * the "not held" error (so the release is never rolled back with it).
+ */
+async function whileHeld<T>(
   scope: Scope,
   actor: AgentActor,
-  doing: string
-) {
-  const current = await lockTask(tx, scope)
-  if (current.status !== "doing" || current.claimedByKeyId !== actor.keyId) {
-    throw notHeld(current, doing)
+  doing: string,
+  run: (
+    tx: Executor,
+    current: Awaited<ReturnType<typeof lockTask>>
+  ) => Promise<T>
+): Promise<T> {
+  const outcome = await getDb().transaction(async (tx) => {
+    const current = await lockTask(tx, scope)
+    if (current.lapsed) {
+      await expireLease(tx, scope, current.claimedByName)
+      return { error: notHeld({ ...current, status: "todo" }, doing) }
+    }
+    if (current.status !== "doing" || current.claimedByKeyId !== actor.keyId) {
+      throw notHeld(current, doing)
+    }
+    return { error: null, value: await run(tx, current) }
+  })
+  if (outcome.error) {
+    throw lapsedError(scope.organizationId, scope.taskId, outcome.error)
   }
-  return current
+  return outcome.value
 }
 
 function notHeld(
@@ -508,7 +674,7 @@ export async function heartbeat(input: {
 }) {
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
   const { actor, note } = input
-  return getDb().transaction(async (tx) => {
+  return whileHeld(scope, actor, "send a heartbeat", async (tx) => {
     const [row] = await tx
       .update(tasks)
       .set({
@@ -520,24 +686,13 @@ export async function heartbeat(input: {
         claimedByClient: actor.client,
         ...(note ? { updatedAt: new Date() } : {}),
       })
-      .where(
-        and(
-          eq(tasks.id, input.taskId),
-          eq(tasks.organizationId, input.organizationId),
-          eq(tasks.status, "doing"),
-          eq(tasks.claimedByKeyId, actor.keyId)
-        )
-      )
+      .where(eq(tasks.id, input.taskId))
       .returning({ leaseExpiresAt: iso(tasks.leaseExpiresAt) })
-    if (!row) {
-      const current = await lockTask(tx, scope)
-      throw notHeld(current, "send a heartbeat")
-    }
     if (note)
       await insertEvents(tx, { ...scope, actor }, [
         { kind: "progress", body: note },
       ])
-    return { taskId: input.taskId, leaseExpiresAt: row.leaseExpiresAt ?? "" }
+    return { taskId: input.taskId, leaseExpiresAt: row?.leaseExpiresAt ?? "" }
   })
 }
 
@@ -551,28 +706,30 @@ export async function linkPr(input: {
   const url = normalizePrUrl(input.url)
   if (!url) throw invalidPrUrl()
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
-  return getDb().transaction(async (tx) => {
-    const current = await lockHeldTask(
-      tx,
-      scope,
-      input.actor,
-      "link a pull request"
-    )
-    if (current.prUrl !== url) {
+  return whileHeld(
+    scope,
+    input.actor,
+    "link a pull request",
+    async (tx, current) => {
+      if (current.prUrl !== url) {
+        await tx
+          .update(tasks)
+          .set({ prUrl: url, updatedAt: new Date() })
+          .where(eq(tasks.id, input.taskId))
+        await insertEvents(tx, { ...scope, actor: input.actor }, [
+          { kind: "pr_linked", data: { url } },
+        ])
+        await recordTaskAudit(tx, { ...scope, actor: input.actor }, "task.pr", [
+          { field: "pr", from: current.prUrl, to: url },
+        ])
+      }
       await tx
         .update(tasks)
-        .set({ prUrl: url, updatedAt: new Date() })
+        .set({ leaseExpiresAt: leaseEnd, lastSignalAt: sql`now()` })
         .where(eq(tasks.id, input.taskId))
-      await insertEvents(tx, { ...scope, actor: input.actor }, [
-        { kind: "pr_linked", data: { url } },
-      ])
+      return { taskId: input.taskId, url }
     }
-    await tx
-      .update(tasks)
-      .set({ leaseExpiresAt: leaseEnd, lastSignalAt: sql`now()` })
-      .where(eq(tasks.id, input.taskId))
-    return { taskId: input.taskId, url }
-  })
+  )
 }
 
 export function invalidPrUrl() {
@@ -594,41 +751,50 @@ export async function submitForReview(input: {
   const passed = input.prUrl === undefined ? null : normalizePrUrl(input.prUrl)
   if (input.prUrl !== undefined && !passed) throw invalidPrUrl()
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
-  return getDb().transaction(async (tx) => {
-    const current = await lockHeldTask(
-      tx,
-      scope,
-      input.actor,
-      "submit it for review"
-    )
-    const url = passed ?? current.prUrl
-    if (!url) {
-      throw new ApiError(
-        400,
-        "PR_REQUIRED",
-        "Link the pull request first: call link_pr with the PR URL (or pass prUrl to submit_for_review), then submit again."
-      )
-    }
-    await tx
-      .update(tasks)
-      .set({
-        status: "review",
-        prUrl: url,
-        statusChangedAt: new Date(),
-        updatedAt: new Date(),
-        ...NO_CLAIM,
+  return whileHeld(
+    scope,
+    input.actor,
+    "submit it for review",
+    async (tx, current) => {
+      const url = passed ?? current.prUrl
+      if (!url) {
+        throw new ApiError(
+          400,
+          "PR_REQUIRED",
+          "Link the pull request first: call link_pr with the PR URL (or pass prUrl to submit_for_review), then submit again."
+        )
+      }
+      await tx
+        .update(tasks)
+        .set({
+          status: "review",
+          prUrl: url,
+          statusChangedAt: new Date(),
+          updatedAt: new Date(),
+          ...NO_CLAIM,
+        })
+        .where(eq(tasks.id, input.taskId))
+      const events: NewEvent[] = []
+      if (current.prUrl !== url)
+        events.push({ kind: "pr_linked", data: { url } })
+      events.push({
+        kind: "status",
+        body: input.summary,
+        data: { from: "doing", to: "review" },
       })
-      .where(eq(tasks.id, input.taskId))
-    const events: NewEvent[] = []
-    if (current.prUrl !== url) events.push({ kind: "pr_linked", data: { url } })
-    events.push({
-      kind: "status",
-      body: input.summary,
-      data: { from: "doing", to: "review" },
-    })
-    await insertEvents(tx, { ...scope, actor: input.actor }, events)
-    return { taskId: input.taskId, prUrl: url }
-  })
+      await insertEvents(tx, { ...scope, actor: input.actor }, events)
+      const audited = { ...scope, actor: input.actor }
+      if (current.prUrl !== url) {
+        await recordTaskAudit(tx, audited, "task.pr", [
+          { field: "pr", from: current.prUrl, to: url },
+        ])
+      }
+      await recordTaskAudit(tx, audited, "task.submit", [
+        statusChange("doing", "review"),
+      ])
+      return { taskId: input.taskId, prUrl: url }
+    }
+  )
 }
 
 /** Gives the task back: "doing" -> "A fazer", with the reason in the history. */
@@ -639,8 +805,7 @@ export async function releaseTask(input: {
   reason: string
 }) {
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
-  return getDb().transaction(async (tx) => {
-    const current = await lockHeldTask(tx, scope, input.actor, "release it")
+  return whileHeld(scope, input.actor, "release it", async (tx, current) => {
     await tx
       .update(tasks)
       .set({
@@ -657,6 +822,12 @@ export async function releaseTask(input: {
         data: { from: current.status, to: "todo" },
       },
     ])
+    await recordTaskAudit(
+      tx,
+      { ...scope, actor: input.actor },
+      "task.release",
+      [statusChange(current.status, "todo")]
+    )
     return { taskId: input.taskId }
   })
 }
@@ -693,6 +864,12 @@ export async function completeAsAgent(input: {
     await insertEvents(tx, { ...scope, actor: input.actor }, [
       { kind: "status", data: { from: "approved", to: "done" } },
     ])
+    await recordTaskAudit(
+      tx,
+      { ...scope, actor: input.actor },
+      "task.complete",
+      [statusChange("approved", "done")]
+    )
     return { taskId: input.taskId }
   })
 }

@@ -1,5 +1,8 @@
 import { AUDIT_DOMAINS, type AuditDomain } from "api/audit-shared"
 
+/** The "who" filter is a person's id, or `agent:` and an agent key's id. */
+export const AGENT_ACTOR_PREFIX = "agent:"
+
 const RISKS = ["medium", "high"] as const
 const MAX_ACTOR_LENGTH = 100
 
@@ -12,7 +15,7 @@ const MAX_ACTOR_LENGTH = 100
 export type AuditSearch = {
   risk?: "medium" | "high"
   domain?: AuditDomain
-  /** A user id. */
+  /** A user id, or `agent:` and an agent key's id. */
   actor?: string
 }
 
@@ -26,7 +29,9 @@ export function parseAuditSearch(raw: Record<string, unknown>): AuditSearch {
   const domain = AUDIT_DOMAINS.find((candidate) => candidate === raw.domain)
   // The router reads a value like "123" back as a number.
   const value = typeof raw.actor === "number" ? String(raw.actor) : raw.actor
-  const actor = typeof value === "string" ? value.trim() : ""
+  const trimmed = typeof value === "string" ? value.trim() : ""
+  // `agent:` with no key behind it names nobody.
+  const actor = trimmed === AGENT_ACTOR_PREFIX ? "" : trimmed
 
   return {
     ...(risk ? { risk } : {}),
