@@ -134,7 +134,7 @@ async function loadMemberList(
 export const membersRoutes = new Hono<WorkspaceEnv>()
   .get("/", async (c) => {
     const workspace = c.var.workspace
-    const { organizationId, memberId, permissions } = workspace
+    const { organizationId, memberId, permissions, projectScope } = workspace
     // Only people who manage members or invitations read real addresses.
     const reveal = canSeeMemberEmails(permissions)
     // Whoever may change access reads everyone's; the rest only their own.
@@ -186,9 +186,11 @@ export const membersRoutes = new Hono<WorkspaceEnv>()
         isMe: member.id === memberId,
         createdAt: member.createdAt,
         access: accessOf(member),
-        // Only whoever reads everyone's access reads which projects they see.
+        // Only whoever reads everyone's access AND sees every project reads
+        // which projects others see (a limited member would learn of projects
+        // they do not see).
         projects:
-          readsAll && !hasOwnerRole(member.role)
+          readsAll && projectScope === null && !hasOwnerRole(member.role)
             ? {
                 allProjects: member.projectIds === null,
                 projectIds: member.projectIds ?? [],

@@ -3,7 +3,7 @@ import type { PgColumn } from "drizzle-orm/pg-core"
 
 /**
  * The projects someone may see: the ids they are limited to, or null for every
- * project. Owners, members holding every permission and agent keys are null.
+ * project. Owners and members holding every permission are null; an agent key has its owner's.
  * Every read and write of project or task data takes one, so a path cannot
  * forget the rule (the compiler asks for it).
  */
