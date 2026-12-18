@@ -64,6 +64,13 @@
       "when": 1797592459028,
       "tag": "0008_member_agent_permission",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797596896982,
+      "tag": "0009_github_app",
+      "breakpoints": true
     }
   ]
 }

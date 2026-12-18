@@ -128,6 +128,8 @@ export const tasks = pgTable(
     priority: text("priority").$type<Priority>().default("none").notNull(),
     /** A GitHub pull request URL; the app never talks to GitHub. */
     prUrl: text("pr_url"),
+    /** The pull request's head when the task entered "Para revisar"; null when the app could not read it. */
+    reviewHeadSha: text("review_head_sha"),
     createdByUserId: text("created_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
