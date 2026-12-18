@@ -1,5 +1,7 @@
 import type { AgentClient, AgentIcon } from "api/tasks-shared"
 
+import { relativeTime } from "@/lib/tasks/format"
+
 export const AGENT_ICON_LABEL: Record<AgentIcon, string> = {
   initials: "Iniciais",
   robot: "Robô",
@@ -76,4 +78,27 @@ export function clientName(
   const name = CLIENT_NAMES[raw.toLowerCase()] ?? raw
   const version = client?.version?.trim()
   return version ? `${name} ${version}` : name
+}
+
+/**
+ * The tooltip of an agent holding a task, one line each: its name, how long
+ * it has been on the task ("trabalhando desde há 12 min") and, when it has
+ * sent one, its last sign of life ("último sinal há 2 min").
+ */
+export function holdLines(
+  hold: {
+    name: string
+    claimedAt: string | null
+    lastSignalAt: string | null
+  },
+  now = Date.now()
+): string[] {
+  const lines = [hold.name]
+  if (hold.claimedAt) {
+    lines.push(`trabalhando desde ${relativeTime(hold.claimedAt, now)}`)
+  }
+  if (hold.lastSignalAt) {
+    lines.push(`último sinal ${relativeTime(hold.lastSignalAt, now)}`)
+  }
+  return lines
 }

@@ -1,4 +1,4 @@
-import { memo } from "react"
+import { memo, useState } from "react"
 import { IconPhoto } from "@tabler/icons-react"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -7,6 +7,7 @@ import { PriorityIcon, StatusIcon } from "@/components/tasks/glyphs"
 import { Highlight } from "@/components/tasks/highlight"
 import { AgentAvatar } from "@/components/agents/agent-avatar"
 import { RowMenu } from "@/components/tasks/task-menus"
+import { holdLines } from "@/lib/agents/avatar"
 import { relativeTime } from "@/lib/tasks/format"
 import type { TaskRow as Row } from "@/lib/tasks/shared"
 
@@ -37,6 +38,9 @@ export const TaskRow = memo(function TaskRow({
 }: Props) {
   const loud = row.priority === "urgent" || row.priority === "high"
   const pending = row.id.startsWith("tmp-")
+  // The avatar sits inside the button, so it cannot take focus itself: the
+  // row's keyboard focus opens its tooltip instead.
+  const [focused, setFocused] = useState(false)
   const button = (
     <button
       type="button"
@@ -44,7 +48,11 @@ export const TaskRow = memo(function TaskRow({
       aria-current={selected || undefined}
       onClick={() => onSelect(row)}
       onPointerEnter={() => onWarm(row)}
-      onFocus={() => onWarm(row)}
+      onFocus={(event) => {
+        onWarm(row)
+        setFocused(event.currentTarget.matches(":focus-visible"))
+      }}
+      onBlur={() => setFocused(false)}
       className={cn(
         "group/row flex h-9 w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] outline-none select-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:ring-1 data-[popup-open]:ring-foreground/20 data-[popup-open]:ring-inset data-[selected]:bg-muted max-md:h-auto max-md:min-h-14 max-md:py-2.5 max-md:text-[15px]",
         pending && "opacity-60"
@@ -74,20 +82,18 @@ export const TaskRow = memo(function TaskRow({
       <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
         <span className="flex size-[18px] items-center justify-center max-md:contents">
           {row.working ? (
-            <span
-              title={`${row.claimedByName ?? "Agente"} está trabalhando`}
-              className="flex"
-            >
-              <span className="sr-only">
-                {row.claimedByName ?? "Agente"} está trabalhando
-              </span>
-              <AgentAvatar
-                name={row.claimedByName ?? "Agente"}
-                avatar={row.claimedByAvatar}
-                size={18}
-                working
-              />
-            </span>
+            <AgentAvatar
+              name={row.claimedByName ?? "Agente"}
+              avatar={row.claimedByAvatar}
+              size={18}
+              working
+              open={focused}
+              label={holdLines({
+                name: row.claimedByName ?? "Agente",
+                claimedAt: row.claimedAt,
+                lastSignalAt: row.lastSignalAt,
+              })}
+            />
           ) : null}
         </span>
         <span

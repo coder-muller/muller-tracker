@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { agentInitials, clientName } from "@/lib/agents/avatar"
+import { agentInitials, clientName, holdLines } from "@/lib/agents/avatar"
 
 describe("agentInitials", () => {
   test("skips the little words", () => {
@@ -37,5 +37,45 @@ describe("clientName", () => {
   test("says nothing without a client", () => {
     expect(clientName(null)).toBeNull()
     expect(clientName({ name: " ", version: null })).toBeNull()
+  })
+})
+
+describe("holdLines", () => {
+  const now = Date.parse("2026-12-18T12:00:00.000Z")
+
+  test("names the agent, how long it has worked and its last signal", () => {
+    expect(
+      holdLines(
+        {
+          name: "Claude Code no Mac",
+          claimedAt: "2026-12-18T11:48:00.000Z",
+          lastSignalAt: "2026-12-18T11:58:00.000Z",
+        },
+        now
+      )
+    ).toEqual([
+      "Claude Code no Mac",
+      "trabalhando desde há 12 min",
+      "último sinal há 2 min",
+    ])
+  })
+
+  test("leaves out the signal the holder has not sent yet", () => {
+    expect(
+      holdLines(
+        {
+          name: "Codex",
+          claimedAt: "2026-12-18T11:00:00.000Z",
+          lastSignalAt: null,
+        },
+        now
+      )
+    ).toEqual(["Codex", "trabalhando desde há 1 h"])
+  })
+
+  test("only the name when there is no claim time", () => {
+    expect(
+      holdLines({ name: "Codex", claimedAt: null, lastSignalAt: null }, now)
+    ).toEqual(["Codex"])
   })
 })

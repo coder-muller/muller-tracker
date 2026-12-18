@@ -33,7 +33,7 @@ import { TaskImages } from "@/components/tasks/task-images"
 import { TitleEditor } from "@/components/tasks/title-editor"
 import { EmptyState } from "@/components/workspaces/empty-state"
 import { apiErrorMessage } from "@/lib/api"
-import { clientName } from "@/lib/agents/avatar"
+import { clientName, holdLines } from "@/lib/agents/avatar"
 import { describeEvent, relativeTime } from "@/lib/tasks/format"
 import { isHandoff, takeHandoff } from "@/lib/tasks/handoff"
 import { markSeen, useSeenEvent } from "@/lib/tasks/local"
@@ -363,19 +363,23 @@ export const TaskDetail = memo(function TaskDetail({
                 onChange={(priority) => save({ priority })}
               />
               {row.working || data?.claim ? (
-                <span
-                  className={PROP_CHIP}
-                  title={
-                    data?.claim?.leaseExpiresAt
-                      ? `Trava até ${new Date(data.claim.leaseExpiresAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`
-                      : undefined
-                  }
-                >
+                <span className={PROP_CHIP}>
                   <AgentAvatar
                     name={agentName}
                     avatar={row.claimedByAvatar ?? data?.claim?.avatar}
                     size={18}
                     working={row.working}
+                    focusable={row.working}
+                    label={
+                      row.working
+                        ? holdLines({
+                            name: agentName,
+                            claimedAt: data?.claim?.claimedAt ?? row.claimedAt,
+                            lastSignalAt:
+                              data?.claim?.lastSignalAt ?? row.lastSignalAt,
+                          })
+                        : undefined
+                    }
                   />
                   <span>
                     {row.working

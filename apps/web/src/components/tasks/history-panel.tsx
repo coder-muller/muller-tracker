@@ -12,21 +12,33 @@ import { cn } from "@workspace/ui/lib/utils"
 import { AgentAvatar } from "@/components/agents/agent-avatar"
 import { PANE_HEADER } from "@/components/tasks/glyphs"
 import { Markdown } from "@/components/tasks/markdown"
-import { clientName } from "@/lib/agents/avatar"
+import { clientName, holdLines } from "@/lib/agents/avatar"
 import { describeEvent, relativeTime } from "@/lib/tasks/format"
 import { markSeen } from "@/lib/tasks/local"
 import { useAddComment } from "@/lib/tasks/mutations"
 import { useTaskDetail, useTaskEvents } from "@/lib/tasks/queries"
 import type { TaskEvent } from "@/lib/tasks/shared"
 
-function Avatar({ event }: { event: TaskEvent }) {
+/**
+ * Who holds the task now, as plain strings so memo keeps the entries still.
+ * Only the holder's own entries get the tooltip; `holderLabel` holds its
+ * lines joined with newlines.
+ */
+type Holder = { holderName: string | null; holderLabel: string }
+
+function Avatar({ event, holder }: { event: TaskEvent; holder: Holder }) {
   if (event.actorType === "agent") {
+    const label =
+      holder.holderName === event.actorName
+        ? holder.holderLabel.split("\n")
+        : undefined
     return (
       <AgentAvatar
         name={event.actorName}
         avatar={event.actorAvatar}
         size={20}
         className="rounded-[28%] ring-4 ring-sidebar"
+        label={label}
       />
     )
   }
@@ -44,7 +56,15 @@ function Avatar({ event }: { event: TaskEvent }) {
   )
 }
 
-const EventItem = memo(function EventItem({ event }: { event: TaskEvent }) {
+const EventItem = memo(function EventItem({
+  event,
+  holderName,
+  holderLabel,
+}: {
+  event: TaskEvent
+  holderName: string | null
+  holderLabel: string
+}) {
   const pending = event.id.startsWith("tmp-")
   const client =
     event.actorType === "agent" ? clientName(event.actorClient) : null
@@ -56,7 +76,7 @@ const EventItem = memo(function EventItem({ event }: { event: TaskEvent }) {
         pending && "opacity-60"
       )}
     >
-      <Avatar event={event} />
+      <Avatar event={event} holder={{ holderName, holderLabel }} />
       <span className="flex min-w-0 flex-1 flex-col gap-1 pt-px">
         <span className="text-pretty">
           {system ? null : (
@@ -98,7 +118,17 @@ export function HistoryPanel({
   onBack?: () => void
 }) {
   const events = useTaskEvents(taskId, true)
-  const total = useTaskDetail(taskId).data?.eventCount
+  const detail = useTaskDetail(taskId).data
+  const total = detail?.eventCount
+  const holderClaim = detail?.working ? detail.claim : null
+  const holderName = holderClaim?.name ?? null
+  const holderLabel = holderClaim
+    ? holdLines({
+        name: holderClaim.name,
+        claimedAt: holderClaim.claimedAt,
+        lastSignalAt: holderClaim.lastSignalAt,
+      }).join("\n")
+    : ""
   const comment = useAddComment()
   const [draft, setDraft] = useState("")
   // Callback refs: the observer attaches when the panel (a collapsed panel
@@ -218,7 +248,12 @@ export function HistoryPanel({
           <>
             <ol className="relative flex flex-col gap-4 before:absolute before:top-2 before:bottom-2 before:left-[9.5px] before:w-px before:bg-border">
               {items.map((item) => (
-                <EventItem key={item.id} event={item} />
+                <EventItem
+                  key={item.id}
+                  event={item}
+                  holderName={holderName}
+                  holderLabel={holderLabel}
+                />
               ))}
             </ol>
             <div ref={setSentinel} className="pt-4">
