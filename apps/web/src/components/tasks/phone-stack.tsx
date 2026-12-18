@@ -9,7 +9,7 @@ import { ProjectsScreen } from "@/components/projects/projects-screen"
 import { PANE_HEADER } from "@/components/tasks/glyphs"
 import { HistoryPanel } from "@/components/tasks/history-panel"
 import { ListBody, openCountOf } from "@/components/tasks/list-body"
-import { StatusFilter } from "@/components/tasks/status-filter"
+import { ViewTabs } from "@/components/tasks/view-tabs"
 import { NoTaskSelected, TaskDetail } from "@/components/tasks/task-detail"
 import type { Project, TaskRow } from "@/lib/tasks/shared"
 import type { Trilho, useTrilhoNav } from "@/lib/tasks/use-trilho"
@@ -119,22 +119,26 @@ export function PhoneStack({
               ) : null}
               <span className="truncate text-[15px] font-medium">{title}</span>
             </button>
-            {trilho.ready ? (
+            {trilho.ready && trilho.total > 0 ? (
               <span className="ml-auto pr-2 text-xs text-muted-foreground tabular-nums">
                 {openCountOf(trilho)} abertos
               </span>
             ) : null}
           </div>
-          <StatusFilter
-            counts={trilho.statusCounts}
-            value={trilho.statuses}
-            onChange={(next) => void nav.setStatuses(next)}
-          />
+          {trilho.hasTabs ? (
+            <ViewTabs
+              value={trilho.viewKey}
+              counts={trilho.viewCounts}
+              onChange={(next) => void nav.setView(next)}
+            />
+          ) : null}
           <ListBody
             trilho={trilho}
             selectedId={null}
             onSelect={onSelect}
             onWarm={onWarm}
+            onView={(next) => void nav.setView(next)}
+            onNewTask={onNewTask}
             onNewProject={canCreate ? onNewProject : undefined}
           />
           <div className="shrink-0 border-t bg-background px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)]">
@@ -159,7 +163,11 @@ export function PhoneStack({
             backLabel={title}
           />
         ) : (
-          <NoTaskSelected missing={trilho.ready && trilho.number !== null} />
+          <NoTaskSelected
+            missing={trilho.ready && trilho.number !== null}
+            quiet={trilho.view.rows.length === 0}
+            onBack={() => void nav.closeTask(trilho.key)}
+          />
         )}
       </Screen>
 

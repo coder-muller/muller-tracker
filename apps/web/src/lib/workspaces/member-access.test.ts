@@ -15,12 +15,18 @@ import {
 
 const owner: Viewer = {
   isOwner: true,
+  seesAllProjects: true,
   permissions: applyPreset("full").permissions,
 }
 
 const manager: Viewer = {
   isOwner: false,
-  permissions: { member: ["update"], invitation: ["create"] },
+  seesAllProjects: true,
+  permissions: {
+    member: ["update"],
+    invitation: ["create"],
+    agent: ["create"],
+  },
 }
 
 test("presets read back as themselves, anything else is custom", () => {
@@ -38,13 +44,13 @@ test("the summary of a custom access names what is custom, once", () => {
     "audit.read",
     true
   )
-  expect(customDetail(access)).toBe("2 permissões")
-  expect(accessSummary(access)).toBe("Personalizado · 2 permissões")
+  expect(customDetail(access)).toBe("3 permissões")
+  expect(accessSummary(access)).toBe("Personalizado · 3 permissões")
   expect(accessSummary(applyPreset("full"))).toBe("Acesso total")
   expect(customDetail({ permissions: {} })).toBe("Sem permissões")
   expect(
     customDetail(withPermission(applyPreset("basic"), "audit.read", true))
-  ).toBe("1 permissão")
+  ).toBe("2 permissões")
 })
 
 test("the owner may change anything", () => {

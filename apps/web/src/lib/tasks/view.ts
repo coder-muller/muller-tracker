@@ -30,11 +30,59 @@ export function serializeStatuses(
   return STATUS_ORDER.filter((status) => statuses.includes(status)).join(",")
 }
 
-export function isDefaultStatuses(statuses: readonly TaskStatus[]) {
+function isDefaultStatuses(statuses: readonly TaskStatus[]) {
   return (
     statuses.length === DEFAULT_STATUSES.length &&
     DEFAULT_STATUSES.every((status) => statuses.includes(status))
   )
+}
+
+/** The tabs over the list: each is a named set of statuses. */
+export type ViewKey = "active" | "review" | "approved" | "done" | "all"
+
+export const VIEWS: readonly {
+  key: ViewKey
+  label: string
+  /** What the URL holds for it (`[]` is every status). */
+  statuses: readonly TaskStatus[]
+}[] = [
+  { key: "active", label: "Ativas", statuses: DEFAULT_STATUSES },
+  { key: "review", label: "Para revisar", statuses: ["review"] },
+  { key: "approved", label: "Aprovadas", statuses: ["approved"] },
+  { key: "done", label: "Concluídas", statuses: ["done"] },
+  { key: "all", label: "Todas", statuses: [] },
+]
+
+function sameStatuses(a: readonly TaskStatus[], b: readonly TaskStatus[]) {
+  return a.length === b.length && a.every((status) => b.includes(status))
+}
+
+/**
+ * The tab a status selection stands for. An old link with some other mix
+ * (`?status=todo,doing`) still lists what it says; no tab is selected then.
+ */
+export function viewOf(statuses: readonly TaskStatus[]): ViewKey | null {
+  return (
+    VIEWS.find((view) => sameStatuses(view.statuses, statuses))?.key ?? null
+  )
+}
+
+/** How many tasks each tab holds, for the counts beside their names. */
+export function countByView(
+  counts: Record<TaskStatus, number>
+): Record<ViewKey, number> {
+  const sum = (statuses: readonly TaskStatus[]) =>
+    (statuses.length > 0 ? statuses : STATUS_ORDER).reduce(
+      (total, status) => total + counts[status],
+      0
+    )
+  return {
+    active: sum(DEFAULT_STATUSES),
+    review: sum(["review"]),
+    approved: sum(["approved"]),
+    done: sum(["done"]),
+    all: sum([]),
+  }
 }
 
 type ListGroup =

@@ -2,10 +2,11 @@ import { Hono } from "hono"
 import { z } from "zod"
 
 import { actorOf } from "../audit/record"
+import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
 import { publishFromRequest } from "../realtime/publish"
 import type { WorkspaceEnv } from "../workspaces/context"
-import { MARK_PALETTES } from "../workspaces/shared"
+import { canGrant, MARK_PALETTES } from "../workspaces/shared"
 import {
   createAgentKey,
   listAgentKeys,
@@ -50,7 +51,15 @@ export const agentsRoutes = new Hono<WorkspaceEnv>()
   })
 
   .post("/keys", jsonBody(createBody), async (c) => {
-    const { organizationId } = c.var.workspace
+    const workspace = c.var.workspace
+    const { organizationId } = workspace
+    if (!canGrant(workspace.permissions, { agent: ["create"] })) {
+      throw new ApiError(
+        403,
+        "FORBIDDEN",
+        "You are not allowed to create agent keys in this workspace"
+      )
+    }
     const key = await createAgentKey({
       workspaceId: organizationId,
       user: actorOf(c),

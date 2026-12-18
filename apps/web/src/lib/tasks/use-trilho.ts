@@ -3,14 +3,18 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { readTrilhoSearch } from "@/lib/tasks/search"
 import { useProjects, useTaskRows } from "@/lib/tasks/queries"
-import { type Project, type TaskRow, type TaskStatus } from "@/lib/tasks/shared"
+import { type Project, type TaskRow } from "@/lib/tasks/shared"
 import {
   buildList,
   countByProject,
   countByStatus,
+  countByView,
   serializeStatuses,
+  viewOf,
+  VIEWS,
   type ListView,
   type Scope,
+  type ViewKey,
 } from "@/lib/tasks/view"
 
 const NO_PROJECTS: Project[] = []
@@ -55,6 +59,11 @@ export function useTrilho() {
   )
   const counts = useMemo(() => countByProject(rows), [rows])
   const statusCounts = useMemo(() => countByStatus(rows, scope), [rows, scope])
+  const viewCounts = useMemo(() => countByView(statusCounts), [statusCounts])
+  const viewKey = viewOf(statuses)
+  // Every task of the scope, whatever the tab: zero means the project (or the
+  // workspace) is new, and the tabs have nothing to filter yet.
+  const total = viewCounts.all
 
   const selected = useMemo(() => {
     if (!project || number === null || !Number.isInteger(number)) return null
@@ -91,6 +100,17 @@ export function useTrilho() {
     view,
     counts,
     statusCounts,
+    viewCounts,
+    /** The tab on screen; null for an old link with some other mix. */
+    viewKey,
+    total,
+    /** The tabs only appear once there is something to tell apart. */
+    hasTabs:
+      projectsQuery.isSuccess &&
+      rowsQuery.isSuccess &&
+      projects.length > 0 &&
+      (key === null || project !== null) &&
+      total > 0,
     selected,
     projectOf,
   }
@@ -153,9 +173,12 @@ export function useTrilhoNav(trilho: Pick<Trilho, "isAll" | "statuses">) {
     [navigate, status, isAll]
   )
 
-  const setStatuses = useCallback(
-    (next: readonly TaskStatus[]) => {
-      const value = serializeStatuses(next)
+  /** Switch tabs: the view is the `status` of the URL, so it survives reload and sharing. */
+  const setView = useCallback(
+    (next: ViewKey) => {
+      const value = serializeStatuses(
+        VIEWS.find((view) => view.key === next)?.statuses ?? []
+      )
       return navigate({
         to: ".",
         search: (previous: Record<string, unknown>) => ({
@@ -168,5 +191,5 @@ export function useTrilhoNav(trilho: Pick<Trilho, "isAll" | "statuses">) {
     [navigate]
   )
 
-  return { openAll, openProject, openTask, closeTask, setStatuses }
+  return { openAll, openProject, openTask, closeTask, setView }
 }

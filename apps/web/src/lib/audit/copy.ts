@@ -49,6 +49,7 @@ const VERBS = {
   "member.leave": "saiu do workspace",
   "member.update": "mudou o cargo de",
   "member.access": "alterou o acesso de",
+  "member.projects": "alterou os projetos visíveis para",
   "member.remove": "removeu",
   "invitation.create": "convidou",
   "invitation.resend": "reenviou o convite para",

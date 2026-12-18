@@ -5,8 +5,11 @@ import {
   buildList,
   countByProject,
   countByStatus,
+  countByView,
   parseStatuses,
   serializeStatuses,
+  viewOf,
+  VIEWS,
 } from "@/lib/tasks/view"
 
 function row(
@@ -109,6 +112,41 @@ describe("buildList", () => {
       []
     )
     expect(view.rows).toHaveLength(4)
+  })
+})
+
+describe("views", () => {
+  test("every tab round-trips through the URL", () => {
+    for (const view of VIEWS) {
+      const search = serializeStatuses(view.statuses)
+      expect(viewOf(parseStatuses(search))).toBe(view.key)
+    }
+  })
+
+  test("the default URL is Ativas", () => {
+    expect(viewOf(parseStatuses(undefined))).toBe("active")
+    expect(serializeStatuses(VIEWS[0]?.statuses ?? [])).toBeUndefined()
+  })
+
+  test("an old mix of chips selects no tab but still parses", () => {
+    expect(viewOf(parseStatuses("todo,doing"))).toBeNull()
+  })
+
+  test("counts follow each tab's statuses", () => {
+    const counts = countByView({
+      todo: 3,
+      doing: 2,
+      review: 1,
+      approved: 4,
+      done: 5,
+    })
+    expect(counts).toEqual({
+      active: 6,
+      review: 1,
+      approved: 4,
+      done: 5,
+      all: 15,
+    })
   })
 })
 

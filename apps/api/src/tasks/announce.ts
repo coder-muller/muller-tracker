@@ -12,11 +12,29 @@ type Request = Parameters<typeof publishFromRequest>[0]
 export function announceTasks(
   c: Request,
   organizationId: string,
+  /** The projects of those tasks: only people who see one of them hear it. */
+  projectIds: readonly string[],
   taskIds: readonly string[],
   options: { counts?: boolean; audit?: boolean } = {}
 ) {
-  void publishFromRequest(c, organizationId, ["tasks"], "workspace", taskIds)
-  if (options.counts) void publishFromRequest(c, organizationId, ["projects"])
+  void publishFromRequest(
+    c,
+    organizationId,
+    ["tasks"],
+    "workspace",
+    taskIds,
+    projectIds
+  )
+  if (options.counts) {
+    void publishFromRequest(
+      c,
+      organizationId,
+      ["projects"],
+      "workspace",
+      undefined,
+      projectIds
+    )
+  }
   // Only writes that left an audit entry: a comment or a heartbeat did not.
   if (options.audit) void publishFromRequest(c, organizationId, ["audit"])
 }
@@ -24,6 +42,7 @@ export function announceTasks(
 /** The same, for writes with no browser request behind them (MCP, the sweep). */
 export function announceTasksFromAgent(
   organizationId: string,
+  projectIds: readonly string[],
   taskIds: readonly string[],
   options: { counts?: boolean; audit?: boolean } = {}
 ) {
@@ -31,9 +50,14 @@ export function announceTasksFromAgent(
     workspaceId: organizationId,
     topics: ["tasks"],
     targets: taskIds,
+    projectIds,
   })
   if (options.counts) {
-    void publishChange({ workspaceId: organizationId, topics: ["projects"] })
+    void publishChange({
+      workspaceId: organizationId,
+      topics: ["projects"],
+      projectIds,
+    })
   }
   if (options.audit) {
     void publishChange({ workspaceId: organizationId, topics: ["audit"] })

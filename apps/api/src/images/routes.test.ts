@@ -16,6 +16,7 @@ function appFor(permissions: PermissionMap) {
       memberId: "member-1",
       isOwner: false,
       permissions,
+      projectScope: null,
     }
     c.set("workspace", workspace)
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only the id and name are read before validation fails

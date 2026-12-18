@@ -30,6 +30,7 @@ export type SweepResult = {
  */
 export async function sweepExpiredLeases(): Promise<SweepResult> {
   const released = new Map<string, string[]>()
+  const releasedProjects = new Map<string, Set<string>>()
   const skipped = await getDb().transaction(async (tx) => {
     const [lock] = await tx.execute<{ locked: boolean }>(
       sql`select pg_try_advisory_xact_lock(${SWEEP_LOCK_KEY}) as locked`
@@ -40,6 +41,7 @@ export async function sweepExpiredLeases(): Promise<SweepResult> {
       .select({
         id: tasks.id,
         organizationId: tasks.organizationId,
+        projectId: tasks.projectId,
         holder: tasks.claimedByName,
       })
       .from(tasks)
@@ -104,12 +106,20 @@ export async function sweepExpiredLeases(): Promise<SweepResult> {
         ...(released.get(row.organizationId) ?? []),
         row.id,
       ])
+      const projects = releasedProjects.get(row.organizationId) ?? new Set()
+      projects.add(row.projectId)
+      releasedProjects.set(row.organizationId, projects)
     }
     return false
   })
 
   for (const [organizationId, ids] of released) {
-    announceTasksFromAgent(organizationId, ids, { counts: true, audit: true })
+    announceTasksFromAgent(
+      organizationId,
+      [...(releasedProjects.get(organizationId) ?? [])],
+      ids,
+      { counts: true, audit: true }
+    )
   }
   return { skipped, released }
 }

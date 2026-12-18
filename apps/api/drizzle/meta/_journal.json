@@ -50,6 +50,20 @@
       "when": 1797545697197,
       "tag": "0006_audit_agent_actor",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797547155951,
+      "tag": "0007_member_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797592459028,
+      "tag": "0008_member_agent_permission",
+      "breakpoints": true
     }
   ]
 }

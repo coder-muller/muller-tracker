@@ -1,4 +1,5 @@
 import { MAX_STREAMS, MAX_STREAMS_PER_USER } from "./constants"
+import type { ProjectScope } from "../workspaces/project-scope"
 import type { Notification, UserTopic, WorkspaceTopic } from "./message"
 
 /** What an open stream is told; the route turns each into an SSE frame. */
@@ -32,6 +33,11 @@ export type RoomSubscriber = (event: RoomEvent) => void
 type Entry = {
   userId: string
   workspaceId: string | null
+  /**
+   * The projects this person saw when the stream opened (null: every one). A
+   * change in access closes their streams, so a stream never outlives it.
+   */
+  projectScope: ProjectScope
   send: RoomSubscriber
 }
 
@@ -102,12 +108,13 @@ function drop(state: Rooms, userId: string) {
 export function subscribe(
   userId: string,
   workspaceId: string | null,
-  send: RoomSubscriber
+  send: RoomSubscriber,
+  projectScope: ProjectScope = null
 ): (() => void) | null {
   const state = rooms()
   if (state.count >= MAX_STREAMS || isUserAtCapacity(userId)) return null
 
-  const entry: Entry = { userId, workspaceId, send }
+  const entry: Entry = { userId, workspaceId, projectScope, send }
   let mine = state.byUser.get(userId)
   if (!mine) {
     mine = new Set()
@@ -205,6 +212,15 @@ function changeEvents(
     actorId !== undefined && entry.userId === actorId ? actor : others
 }
 
+/**
+ * Whether a stream limited to `scope` hears a change about `projects`: a
+ * change that names no project is for everyone.
+ */
+function reaches(scope: ProjectScope, projects: readonly string[] | undefined) {
+  if (scope === null || projects === undefined) return true
+  return projects.some((id) => scope.includes(id))
+}
+
 /** Routes one notification from Postgres to this process's streams. */
 export function dispatch(notification: Notification, now = Date.now()) {
   if (notification.kind === "ping") return
@@ -246,7 +262,11 @@ export function dispatch(notification: Notification, now = Date.now()) {
   if (!room) return
 
   const only = notification.userId
-  const wants = only === undefined ? undefined : (e: Entry) => e.userId === only
+  const projects =
+    notification.kind === "change" ? notification.projects : undefined
+  const wants = (e: Entry) =>
+    (only === undefined || e.userId === only) &&
+    reaches(e.projectScope, projects)
 
   if (notification.kind === "change") {
     const { actorId, origin, topics, targets } = notification

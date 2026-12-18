@@ -17,6 +17,7 @@ import { ApiError } from "../http/errors"
 import { parseImageKey } from "../images/policy"
 import { signedImageUrl } from "../images/service"
 import type { Executor } from "../workspaces/db"
+import { scopeCondition, type ProjectScope } from "../workspaces/project-scope"
 import { markOf, type WorkspaceMark } from "../workspaces/shared"
 import { isId } from "./ids"
 import {
@@ -70,7 +71,8 @@ function emptyCounts(): ProjectCounts {
  */
 async function countsByProject(
   executor: Executor,
-  organizationId: string
+  organizationId: string,
+  scope: ProjectScope
 ): Promise<Map<string, ProjectCounts>> {
   const rows = await executor
     .select({
@@ -79,7 +81,12 @@ async function countsByProject(
       count: sql<number>`count(*)::int`,
     })
     .from(tasks)
-    .where(eq(tasks.organizationId, organizationId))
+    .where(
+      and(
+        eq(tasks.organizationId, organizationId),
+        scopeCondition(tasks.projectId, scope)
+      )
+    )
     .groupBy(tasks.projectId, tasks.status)
   const byProject = new Map<string, ProjectCounts>()
   for (const row of rows) {
@@ -143,7 +150,8 @@ export function toWireProject(
 /** The workspace's projects that are not archived, oldest first, with their counts. */
 export async function listActiveProjects(
   executor: Executor,
-  organizationId: string
+  organizationId: string,
+  scope: ProjectScope
 ): Promise<WireProject[]> {
   const [rows, counts] = await Promise.all([
     executor
@@ -152,11 +160,12 @@ export async function listActiveProjects(
       .where(
         and(
           eq(projects.organizationId, organizationId),
-          isNull(projects.archivedAt)
+          isNull(projects.archivedAt),
+          scopeCondition(projects.id, scope)
         )
       )
       .orderBy(asc(projects.createdAt), asc(projects.id)),
-    countsByProject(executor, organizationId),
+    countsByProject(executor, organizationId, scope),
   ])
   return rows.map((row) => toWireProject(row, counts.get(row.id)))
 }
@@ -321,7 +330,8 @@ function jsonOf<T>(value: T | string | null | undefined): T | null {
 /** The projects a list over every project covers: all of them but the archived. */
 async function activeProjectScope(
   executor: Executor,
-  organizationId: string
+  organizationId: string,
+  scope: ProjectScope
 ): Promise<string[] | null> {
   const rows = await executor
     .select({
@@ -329,9 +339,14 @@ async function activeProjectScope(
       archived: sql<boolean>`${projects.archivedAt} is not null`,
     })
     .from(projects)
-    .where(eq(projects.organizationId, organizationId))
-  // No archived project: nothing to leave out, so no filter at all.
-  if (!rows.some((row) => row.archived)) return null
+    .where(
+      and(
+        eq(projects.organizationId, organizationId),
+        scopeCondition(projects.id, scope)
+      )
+    )
+  // Nothing archived and no limit: nothing to leave out, so no filter at all.
+  if (scope === null && !rows.some((row) => row.archived)) return null
   return rows.filter((row) => !row.archived).map((row) => row.id)
 }
 
@@ -339,6 +354,8 @@ export async function listTasksPage(
   executor: Executor,
   input: {
     organizationId: string
+    /** What the caller may see; every project id asked for is checked against it. */
+    scope: ProjectScope
     /** A project id, or "all". */
     project: string
     statuses: readonly TaskStatus[]
@@ -349,12 +366,12 @@ export async function listTasksPage(
   const all = input.project === "all"
   const [projectIds, counts] = await Promise.all([
     all
-      ? activeProjectScope(executor, input.organizationId)
+      ? activeProjectScope(executor, input.organizationId, input.scope)
       : Promise.resolve([input.project]),
     // Counts ride only on the first page: later pages are scrolling.
     input.cursor
       ? Promise.resolve(null)
-      : countsByProject(executor, input.organizationId),
+      : countsByProject(executor, input.organizationId, input.scope),
   ])
   const page = await listTasks(executor, {
     organizationId: input.organizationId,
@@ -392,7 +409,8 @@ export type TaskRef = {
 export async function resolveTask(
   executor: Executor,
   organizationId: string,
-  ref: string
+  ref: string,
+  scope: ProjectScope
 ): Promise<TaskRef> {
   const trimmed = ref.trim()
   const code = parseTaskCode(trimmed)
@@ -400,10 +418,15 @@ export async function resolveTask(
     ? and(
         eq(projects.organizationId, organizationId),
         eq(projects.key, code.key),
-        eq(tasks.number, code.number)
+        eq(tasks.number, code.number),
+        scopeCondition(tasks.projectId, scope)
       )
     : isId(trimmed)
-      ? and(eq(tasks.organizationId, organizationId), eq(tasks.id, trimmed))
+      ? and(
+          eq(tasks.organizationId, organizationId),
+          eq(tasks.id, trimmed),
+          scopeCondition(tasks.projectId, scope)
+        )
       : undefined
   if (!where) {
     throw new ApiError(
@@ -438,6 +461,7 @@ export async function resolveProject(
   executor: Executor,
   organizationId: string,
   ref: string,
+  scope: ProjectScope,
   { allowArchived = false }: { allowArchived?: boolean } = {}
 ) {
   const trimmed = ref.trim()
@@ -453,6 +477,7 @@ export async function resolveProject(
     .where(
       and(
         eq(projects.organizationId, organizationId),
+        scopeCondition(projects.id, scope),
         isId(trimmed) ? eq(projects.id, trimmed) : eq(projects.key, byKey)
       )
     )
@@ -471,12 +496,19 @@ export async function resolveProject(
 export async function assertTaskExists(
   executor: Executor,
   organizationId: string,
-  taskId: string
+  taskId: string,
+  scope: ProjectScope
 ) {
   const [row] = await executor
     .select({ id: tasks.id })
     .from(tasks)
-    .where(and(eq(tasks.id, taskId), eq(tasks.organizationId, organizationId)))
+    .where(
+      and(
+        eq(tasks.id, taskId),
+        eq(tasks.organizationId, organizationId),
+        scopeCondition(tasks.projectId, scope)
+      )
+    )
     .limit(1)
   if (!row) notFound()
 }
@@ -533,7 +565,8 @@ export async function signTaskImages(
 
 export async function loadTaskDetail(
   organizationId: string,
-  taskId: string
+  taskId: string,
+  scope: ProjectScope
 ): Promise<TaskDetail> {
   const db = getDb()
   const [[row], images, [latest]] = await Promise.all([
@@ -565,7 +598,11 @@ export async function loadTaskDetail(
       .from(tasks)
       .innerJoin(projects, eq(projects.id, tasks.projectId))
       .where(
-        and(eq(tasks.organizationId, organizationId), eq(tasks.id, taskId))
+        and(
+          eq(tasks.organizationId, organizationId),
+          eq(tasks.id, taskId),
+          scopeCondition(tasks.projectId, scope)
+        )
       )
       .limit(1),
     db

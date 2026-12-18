@@ -98,6 +98,8 @@ export const workspacesRoutes = new Hono<WorkspaceEnv>()
         memberId: workspace.memberId,
         isOwner: workspace.isOwner,
         permissions: workspace.permissions,
+        /** Whether they see every project (nothing limits them). */
+        seesAllProjects: workspace.projectScope === null,
       },
     })
   })

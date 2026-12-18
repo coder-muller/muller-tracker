@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
@@ -10,7 +10,7 @@ import {
   workspaceUpdateChanges,
 } from "../audit/record"
 import { getDb } from "../db"
-import { projects } from "../db/schema"
+import { memberProjects, projects } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
 import { finalizeBody, uploadUrlBody } from "../images/schema"
@@ -20,8 +20,9 @@ import {
   replaceValue,
   type ImageStore,
 } from "../images/service"
-import { publishFromRequest } from "../realtime/publish"
+import { publishFromRequest, publishRevoke } from "../realtime/publish"
 import { requirePermission, type WorkspaceEnv } from "../workspaces/context"
+import { scopeCondition, type ProjectScope } from "../workspaces/project-scope"
 import {
   defaultMarkFor,
   MARK_PALETTES,
@@ -80,12 +81,20 @@ function keyTaken() {
   )
 }
 
-async function loadProject(organizationId: string, id: string) {
+async function loadProject(
+  organizationId: string,
+  id: string,
+  scope: ProjectScope
+) {
   const [row] = await getDb()
     .select(projectColumns)
     .from(projects)
     .where(
-      and(eq(projects.id, id), eq(projects.organizationId, organizationId))
+      and(
+        eq(projects.id, id),
+        eq(projects.organizationId, organizationId),
+        scopeCondition(projects.id, scope)
+      )
     )
     .limit(1)
   if (!row) throw new ApiError(404, "NOT_FOUND", "Project not found")
@@ -105,13 +114,23 @@ function auditView(row: ProjectRow) {
 
 const announce = (
   c: Parameters<typeof publishFromRequest>[0],
-  organizationId: string
-) => void publishFromRequest(c, organizationId, ["projects", "audit"])
+  organizationId: string,
+  projectId: string
+) =>
+  void publishFromRequest(
+    c,
+    organizationId,
+    ["projects", "audit"],
+    "workspace",
+    undefined,
+    [projectId]
+  )
 
 /** The logo of a project: its row is locked while it changes, so audit entries chain. */
 function logoStore(
   organizationId: string,
   projectId: string,
+  scope: ProjectScope,
   actor: ReturnType<typeof actorOf>
 ): ImageStore {
   return {
@@ -125,7 +144,8 @@ function logoStore(
           .where(
             and(
               eq(projects.id, projectId),
-              eq(projects.organizationId, organizationId)
+              eq(projects.organizationId, organizationId),
+              scopeCondition(projects.id, scope)
             )
           )
           .for("update")
@@ -157,7 +177,8 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
     return c.json({
       projects: await listActiveProjects(
         getDb(),
-        c.var.workspace.organizationId
+        c.var.workspace.organizationId,
+        c.var.workspace.projectScope
       ),
     })
   })
@@ -225,6 +246,17 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
           markShape: mark.shape,
           markPalette: mark.palette,
         })
+        // Someone limited to some projects sees the one they just made: it
+        // would vanish from under them otherwise.
+        if (workspace.projectScope !== null) {
+          await tx
+            .update(memberProjects)
+            .set({
+              projectIds: sql`array_append(${memberProjects.projectIds}, ${id})`,
+              updatedAt: new Date(),
+            })
+            .where(eq(memberProjects.memberId, workspace.memberId))
+        }
         await recordAudit(tx, {
           organizationId,
           actor: actorOf(c),
@@ -245,9 +277,24 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
       if (isUniqueViolation(error)) throw keyTaken()
       throw error
     }
-    announce(c, organizationId)
+    announce(c, organizationId, id)
+    if (workspace.projectScope !== null) {
+      // Their open streams reconnect with the new limit, like a scope save.
+      void publishRevoke({
+        workspaceId: organizationId,
+        userId: c.var.user.id,
+      })
+    }
     return c.json(
-      { project: toWire(await loadProject(organizationId, id)) },
+      {
+        project: toWire(
+          await loadProject(
+            organizationId,
+            id,
+            workspace.projectScope && [...workspace.projectScope, id]
+          )
+        ),
+      },
       201
     )
   })
@@ -265,7 +312,11 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
         .select(projectColumns)
         .from(projects)
         .where(
-          and(eq(projects.id, id), eq(projects.organizationId, organizationId))
+          and(
+            eq(projects.id, id),
+            eq(projects.organizationId, organizationId),
+            scopeCondition(projects.id, workspace.projectScope)
+          )
         )
         .for("update")
       if (!current) throw new ApiError(404, "NOT_FOUND", "Project not found")
@@ -304,8 +355,12 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
         snapshot: snapshotDelta(auditView(current), auditView(next)),
       })
     })
-    announce(c, organizationId)
-    return c.json({ project: toWire(await loadProject(organizationId, id)) })
+    announce(c, organizationId, id)
+    return c.json({
+      project: toWire(
+        await loadProject(organizationId, id, workspace.projectScope)
+      ),
+    })
   })
 
   // Archiving hides the project; its tasks and their codes stay.
@@ -322,7 +377,8 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
           and(
             eq(projects.id, id),
             eq(projects.organizationId, organizationId),
-            isNull(projects.archivedAt)
+            isNull(projects.archivedAt),
+            scopeCondition(projects.id, workspace.projectScope)
           )
         )
         .returning(projectColumns)
@@ -338,14 +394,18 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
         snapshot: { before: snapshotOf(auditView(archived)) },
       })
     })
-    announce(c, organizationId)
+    announce(c, organizationId, id)
     return c.json({ archived: true })
   })
 
   .post("/:id/logo/upload-url", jsonBody(uploadUrlBody), async (c) => {
     requirePermission(c.var.workspace, { project: ["update"] })
     const { organizationId } = c.var.workspace
-    await loadProject(organizationId, c.req.param("id"))
+    await loadProject(
+      organizationId,
+      c.req.param("id"),
+      c.var.workspace.projectScope
+    )
     const { contentType, size } = c.req.valid("json")
     return c.json(
       await createUploadUrl({
@@ -364,20 +424,21 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
     const id = c.req.param("id")
     const { key } = c.req.valid("json")
     const { image, previousKey } = await finalizeUpload(
-      logoStore(organizationId, id, actorOf(c)),
+      logoStore(organizationId, id, c.var.workspace.projectScope, actorOf(c)),
       key
     )
-    announce(c, organizationId)
+    announce(c, organizationId, id)
     return c.json({ logo: image, previousKey })
   })
 
   .delete("/:id/logo", async (c) => {
     requirePermission(c.var.workspace, { project: ["update"] })
     const { organizationId } = c.var.workspace
+    const id = c.req.param("id")
     const { previousKey } = await replaceValue(
-      logoStore(organizationId, c.req.param("id"), actorOf(c)),
+      logoStore(organizationId, id, c.var.workspace.projectScope, actorOf(c)),
       null
     )
-    announce(c, organizationId)
+    announce(c, organizationId, id)
     return c.json({ logo: null, previousKey })
   })

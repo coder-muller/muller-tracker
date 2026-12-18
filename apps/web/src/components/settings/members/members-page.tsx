@@ -72,6 +72,7 @@ export function MembersPage() {
   const viewer: Viewer | null = me
     ? {
         isOwner: me.isOwner,
+        seesAllProjects: me.seesAllProjects,
         permissions: me.permissions,
       }
     : null
