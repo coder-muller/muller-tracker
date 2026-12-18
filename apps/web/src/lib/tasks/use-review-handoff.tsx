@@ -49,7 +49,7 @@ export function useReviewHandoff() {
   }
 
   /** On to the next task in "Para revisar", or out of the task when none is left. */
-  function moveOn(project: Project, next: TaskRow | undefined) {
+  function moveOn(project: Project, next: TaskRow | null | undefined) {
     const search = readTrilhoSearch(router.state.location.search)
     const keep = keepTrilhoSearch(search)
     if (next) {
