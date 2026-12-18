@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useState, type FormEvent } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react"
 import { IconExternalLink, IconGitPullRequest } from "@tabler/icons-react"
 import type { MergeMethod } from "api/github-shared"
 
@@ -13,6 +19,8 @@ import {
   leadBlocker,
   mergeAccess,
   readReviewAction,
+  SHORTCUT_LOCK_MS,
+  shortcutIntent,
   storeReviewAction,
   type ReviewAction,
 } from "@/lib/github/review"
@@ -43,6 +51,14 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
   const access = mergeAccess(status)
   const merging = useMergeReview({ onReconnect: () => setConnectOpen(true) })
   const canAct = task.status === "review" || task.status === "approved"
+  // An approve, a complete or a merge is on its way: nothing else may be decided.
+  const busy = merging.pending || review.approving || complete.isPending
+  // A second press right after a decision is not a new decision (an approval
+  // flips the footer to "merge" before the person can have looked at it).
+  const lockedUntil = useRef(0)
+  function lock() {
+    lockedUntil.current = Date.now() + SHORTCUT_LOCK_MS
+  }
   // The method chosen in the menu is for this merge only: gone with the task.
   const method = picked?.taskId === task.id ? picked.method : null
   // Without merge rights the main button can only approve.
@@ -56,47 +72,66 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
 
   /** Approve (and finish) on GitHub, or ask to connect first. */
   async function mergeNow(approve: boolean) {
-    if (!status || merging.pending) return
+    if (!status || busy) return
     if (access.kind === "ready" && access.connect) {
       setConnectOpen(true)
       return
     }
     if (access.kind !== "ready") return
+    lock()
     await merging.merge({ task, status, method, approve })
   }
 
+  function approveNow() {
+    if (busy) return
+    lock()
+    review.approve(task)
+  }
+
+  function completeNow() {
+    if (busy) return
+    lock()
+    complete.mutate({ id: task.id })
+  }
+
   function run() {
+    if (busy) return
     if (task.status === "approved") void mergeNow(false)
     else if (action === "merge") void mergeNow(true)
-    else review.approve(task)
+    else approveNow()
   }
 
   // ⌘↵ approves, ⌘⇧↵ approves and merges: from anywhere on the task except
   // where text is being typed.
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return
-    if (event.defaultPrevented || event.repeat || returning) return
     const target = event.target
-    if (
-      target instanceof HTMLElement &&
-      target.closest(
-        "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']"
-      )
-    ) {
-      return
-    }
-    if (task.status === "approved") {
-      if (access.kind !== "ready") return
-      event.preventDefault()
-      void mergeNow(false)
-    } else if (event.shiftKey) {
-      if (access.kind !== "ready") return
-      event.preventDefault()
-      void mergeNow(true)
-    } else {
-      event.preventDefault()
-      review.approve(task)
-    }
+    const intent = shortcutIntent({
+      key: event.key,
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      shiftKey: event.shiftKey,
+      repeat: event.repeat,
+      defaultPrevented: event.defaultPrevented,
+      composing: event.isComposing,
+      editable:
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.closest(
+            "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']"
+          ) !== null),
+      returning,
+      busy,
+      locked: Date.now() < lockedUntil.current,
+      status:
+        task.status === "review" || task.status === "approved"
+          ? task.status
+          : "other",
+      mergeReady: access.kind === "ready",
+    })
+    if (!intent) return
+    event.preventDefault()
+    if (intent === "merge") void mergeNow(task.status !== "approved")
+    else approveNow()
   })
   useEffect(() => {
     if (!canAct) return undefined
@@ -120,8 +155,9 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
         method={method}
         onMethodChange={(next) => setPicked({ taskId: task.id, method: next })}
         busy={merging.pending}
+        locked={busy}
         onRun={run}
-        onCompleteWithoutMerge={() => complete.mutate({ id: task.id })}
+        onCompleteWithoutMerge={completeNow}
       />
     ) : null
   const dialog = (
@@ -152,10 +188,7 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
         )}
         {reason}
         {split ?? (
-          <Button
-            className="max-sm:h-11"
-            onClick={() => complete.mutate({ id: task.id })}
-          >
+          <Button className="max-sm:h-11" disabled={busy} onClick={completeNow}>
             Marcar como concluída
           </Button>
         )}
@@ -230,7 +263,7 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
           <Button
             variant="outline"
             className="max-sm:h-11 max-sm:flex-1"
-            disabled={merging.pending}
+            disabled={busy}
             onClick={() => setReturning(true)}
           >
             Devolver
@@ -238,7 +271,8 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
           {split ?? (
             <Button
               className="max-sm:h-11 max-sm:flex-1"
-              onClick={() => review.approve(task)}
+              disabled={busy}
+              onClick={approveNow}
             >
               Aprovar
               <Kbd

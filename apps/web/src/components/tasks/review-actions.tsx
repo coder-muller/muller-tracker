@@ -97,6 +97,7 @@ export function ReviewSplit({
   method,
   onMethodChange,
   busy,
+  locked,
   onRun,
   onCompleteWithoutMerge,
 }: {
@@ -109,7 +110,10 @@ export function ReviewSplit({
   /** The method picked for this merge; null uses the workspace's. */
   method: MergeMethod | null
   onMethodChange: (method: MergeMethod) => void
+  /** A merge is on its way (the main button says so). */
   busy: boolean
+  /** Any review action is on its way: nothing is clickable until it settles. */
+  locked: boolean
   onRun: () => void
   onCompleteWithoutMerge: () => void
 }) {
@@ -123,7 +127,7 @@ export function ReviewSplit({
         ? NO_PERMISSION
         : null
   const mergeBlocked = mergeReason !== null
-  const mainDisabled = busy || (merges && mergeBlocked)
+  const mainDisabled = locked || (merges && mergeBlocked)
   const label = mainLabel({ approved, action })
   const mergeDetail =
     mergeReason ??
@@ -164,7 +168,7 @@ export function ReviewSplit({
       </button>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger
-          disabled={busy}
+          disabled={locked}
           aria-label="Mais opções de revisão"
           className={cn(
             buttonVariants(),

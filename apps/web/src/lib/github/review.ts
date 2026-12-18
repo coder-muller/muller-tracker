@@ -143,6 +143,51 @@ export function mergeAccess(status: PrStatus | null): MergeAccess {
   }
 }
 
+/** What a key press on the review footer asks for. */
+export type ShortcutIntent = "approve" | "merge"
+
+/** How long after a review action the shortcuts stay quiet (a second press is not a new decision). */
+export const SHORTCUT_LOCK_MS = 800
+
+export type ShortcutInput = {
+  key: string
+  metaKey: boolean
+  ctrlKey: boolean
+  shiftKey: boolean
+  repeat: boolean
+  defaultPrevented: boolean
+  /** An IME is composing: Enter belongs to it. */
+  composing: boolean
+  /** The press happened where text is typed, or inside a dialog or menu. */
+  editable: boolean
+  returning: boolean
+  /** An approve, complete or merge is still on its way. */
+  busy: boolean
+  /** Within {@link SHORTCUT_LOCK_MS} of the last review action. */
+  locked: boolean
+  status: "review" | "approved" | "other"
+  mergeReady: boolean
+}
+
+/**
+ * ⌘↵ approves, ⌘⇧↵ approves and merges (an approved task merges on either);
+ * null when the press is not for the footer or must wait. Never anything
+ * while an action is pending, so a repeated press cannot merge what a first
+ * one only approved.
+ */
+export function shortcutIntent(input: ShortcutInput): ShortcutIntent | null {
+  if (input.key !== "Enter" || !(input.metaKey || input.ctrlKey)) return null
+  if (input.defaultPrevented || input.repeat || input.composing) return null
+  if (input.editable || input.returning || input.busy || input.locked) {
+    return null
+  }
+  if (input.status === "other") return null
+  if (input.status === "approved" || input.shiftKey) {
+    return input.mergeReady ? "merge" : null
+  }
+  return "approve"
+}
+
 /** The merge method a merge would use: the person's pick when allowed, else the default. */
 export function methodFor(
   status: Pick<PrStatus, "allowedMethods" | "defaultMethod">,

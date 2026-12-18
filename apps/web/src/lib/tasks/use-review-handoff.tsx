@@ -151,6 +151,8 @@ export function useReviewHandoff() {
         approveTask.mutate({ id: task.id, code })
       ),
     merged,
+    /** An approval is on its way: nothing else may be decided yet. */
+    approving: approveTask.isPending,
     giveBack: (task: TaskRow, comment: string) =>
       handoff(task, "devolvida", (code) =>
         returnTask.mutate({ id: task.id, comment, code })

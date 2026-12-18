@@ -11,6 +11,8 @@ import {
   mergeAccess,
   methodFor,
   readReviewAction,
+  shortcutIntent,
+  type ShortcutInput,
   storeReviewAction,
   type PrBlockerOfPr,
 } from "@/lib/github/review"
@@ -130,6 +132,56 @@ describe("mergeAccess", () => {
       connect: true,
     })
     expect(mergeAccess(status([]))).toEqual({ kind: "ready", connect: false })
+  })
+})
+
+describe("shortcutIntent", () => {
+  const press: ShortcutInput = {
+    key: "Enter",
+    metaKey: true,
+    ctrlKey: false,
+    shiftKey: false,
+    repeat: false,
+    defaultPrevented: false,
+    composing: false,
+    editable: false,
+    returning: false,
+    busy: false,
+    locked: false,
+    status: "review",
+    mergeReady: true,
+  }
+  const intent = (over: Partial<ShortcutInput>) =>
+    shortcutIntent({ ...press, ...over })
+
+  test("⌘↵ approves and ⌘⇧↵ merges; an approved task merges on either", () => {
+    expect(intent({})).toBe("approve")
+    expect(intent({ ctrlKey: true, metaKey: false })).toBe("approve")
+    expect(intent({ shiftKey: true })).toBe("merge")
+    expect(intent({ status: "approved" })).toBe("merge")
+  })
+
+  test("merging needs the merge to be open", () => {
+    expect(intent({ shiftKey: true, mergeReady: false })).toBeNull()
+    expect(intent({ status: "approved", mergeReady: false })).toBeNull()
+    expect(intent({ mergeReady: false })).toBe("approve")
+  })
+
+  test("nothing while an action is pending or right after one: no second press merges", () => {
+    expect(intent({ busy: true })).toBeNull()
+    expect(intent({ busy: true, status: "approved" })).toBeNull()
+    expect(intent({ locked: true, status: "approved" })).toBeNull()
+  })
+
+  test("keeps out of typing, composition, repeats and other keys", () => {
+    expect(intent({ editable: true })).toBeNull()
+    expect(intent({ composing: true })).toBeNull()
+    expect(intent({ repeat: true })).toBeNull()
+    expect(intent({ returning: true })).toBeNull()
+    expect(intent({ defaultPrevented: true })).toBeNull()
+    expect(intent({ key: "a" })).toBeNull()
+    expect(intent({ metaKey: false })).toBeNull()
+    expect(intent({ status: "other" })).toBeNull()
   })
 })
 
