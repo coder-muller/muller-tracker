@@ -16,6 +16,7 @@ import {
   STATUS_LABEL,
   taskCode,
   type Priority,
+  type TaskEventData,
   type TaskStatus,
   type WireTaskEvent,
 } from "./shared"
@@ -212,25 +213,75 @@ export type TaskPatch = {
   prUrl?: string | null | undefined
 }
 
-/** Applies a person's edit and writes what changed to the history. */
+export type UpdateTaskResult = {
+  taskId: string
+  changed: boolean
+  /** The task fields the edit changed: "title", "description", "priority". */
+  fields: string[]
+}
+
+/**
+ * An agent edits a task only while it is still open for work: not in review,
+ * approved or done, and not while another agent holds a live lease on it.
+ * People edit freely.
+ */
+function refuseAgentEdit(
+  current: {
+    status: TaskStatus
+    claimedByKeyId: string | null
+    claimedByName: string | null
+    leaseExpiresAt: Date | null
+  },
+  actor: AgentActor
+) {
+  if (
+    current.status === "review" ||
+    current.status === "approved" ||
+    current.status === "done"
+  ) {
+    throw new ApiError(
+      409,
+      "NOT_EDITABLE",
+      `You cannot edit this task: it is "${STATUS_LABEL[current.status]}" and a person has the final word on its text. Use comment to suggest a change.`
+    )
+  }
+  if (
+    current.status === "doing" &&
+    current.claimedByKeyId !== null &&
+    current.claimedByKeyId !== actor.keyId &&
+    current.leaseExpiresAt !== null &&
+    current.leaseExpiresAt > new Date()
+  ) {
+    throw new ApiError(
+      409,
+      "NOT_EDITABLE",
+      `You cannot edit this task: ${current.claimedByName ?? "another agent"} holds it now. Use comment to tell them or the people what should change.`
+    )
+  }
+}
+
+/** Applies an edit and writes what changed to the history. */
 export async function updateTask(input: {
   organizationId: string
   taskId: string
   actor: Actor
   patch: TaskPatch
-}) {
+}): Promise<UpdateTaskResult> {
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
   return getDb().transaction(async (tx) => {
     const current = await lockTask(tx, scope)
+    if (input.actor.type === "agent") refuseAgentEdit(current, input.actor)
     const { patch } = input
     const set: Partial<typeof tasks.$inferInsert> = {}
     const events: NewEvent[] = []
     const fields: string[] = []
+    const previous: NonNullable<TaskEventData["previous"]> = {}
     const changes: AuditChange[] = []
     let moved: AuditChange | null = null
 
     if (patch.title !== undefined && patch.title !== current.title) {
       set.title = patch.title
+      previous.title = current.title
       fields.push("title")
       changes.push({ field: "title", from: current.title, to: patch.title })
     }
@@ -239,6 +290,7 @@ export async function updateTask(input: {
       patch.description !== current.description
     ) {
       set.description = patch.description
+      previous.description = current.description
       fields.push("description")
       changes.push({ field: "description" })
     }
@@ -251,7 +303,14 @@ export async function updateTask(input: {
         to: patch.priority,
       })
     }
-    if (fields.length > 0) events.push({ kind: "edited", data: { fields } })
+    if (fields.length > 0) {
+      const hasPrevious =
+        previous.title !== undefined || previous.description !== undefined
+      events.push({
+        kind: "edited",
+        data: hasPrevious ? { fields, previous } : { fields },
+      })
+    }
 
     // A link is its own entry; clearing one is an edit.
     let linked: AuditChange | null = null
@@ -294,7 +353,8 @@ export async function updateTask(input: {
       moved = statusChange(current.status, patch.status)
     }
 
-    if (events.length === 0) return { taskId: input.taskId, changed: false }
+    if (events.length === 0)
+      return { taskId: input.taskId, changed: false, fields: [] }
 
     set.updatedAt = new Date()
     await tx.update(tasks).set(set).where(eq(tasks.id, input.taskId))
@@ -314,7 +374,7 @@ export async function updateTask(input: {
             : "task.move"
       await recordTaskAudit(tx, audited, action, [moved])
     }
-    return { taskId: input.taskId, changed: true }
+    return { taskId: input.taskId, changed: true, fields }
   })
 }
 

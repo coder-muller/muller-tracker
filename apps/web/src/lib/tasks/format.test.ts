@@ -53,6 +53,17 @@ describe("describeEvent", () => {
 
   test("names the status moved to", () => {
     expect(describeEvent(base)).toBe("moveu para Para revisar")
+    const edit = { ...base, kind: "edited" as const }
+    expect(describeEvent({ ...edit, data: null })).toBe("editou a tarefa")
+    expect(
+      describeEvent({
+        ...edit,
+        data: {
+          fields: ["title", "description"],
+          previous: { title: "Antigo" },
+        },
+      })
+    ).toBe('editou o título (era "Antigo"), a descrição')
   })
 
   test("a task created with prints says how many", () => {

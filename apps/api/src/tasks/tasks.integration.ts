@@ -138,6 +138,36 @@ describe("creating tasks", () => {
     expect(missing.status).toBe(404)
   })
 
+  test("a title is a single line", async () => {
+    for (const title of ["a\nb", "a\rb", "a\u0000b"]) {
+      const res = await ws.call("POST", "/workspaces/tasks", {
+        projectId: project.id,
+        title,
+      })
+      expect(res.status).toBe(400)
+    }
+    const { task } = await createTask("Linha única")
+    const patch = await ws.call("PATCH", `/workspaces/tasks/${task.id}`, {
+      title: "duas\nlinhas",
+    })
+    expect(patch.status).toBe(400)
+  })
+
+  test("a 20k-character CJK description is accepted, and 20k+1 is a validation error, not a 413", async () => {
+    const ok = await ws.call("POST", "/workspaces/tasks", {
+      projectId: project.id,
+      title: "Longa",
+      description: "漢".repeat(20_000),
+    })
+    expect(ok.status).toBe(201)
+    const tooLong = await ws.call("POST", "/workspaces/tasks", {
+      projectId: project.id,
+      title: "Longa demais",
+      description: "漢".repeat(20_001),
+    })
+    expect(tooLong.status).toBe(400)
+  })
+
   test("the detail carries the history and the creator", async () => {
     const { task } = await createTask("Com detalhe", {
       description: "## Passos\n1. Abrir",

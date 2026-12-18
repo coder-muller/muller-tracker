@@ -40,12 +40,19 @@ import {
   TASK_LIST_MAX_LIMIT,
   TASK_STATUSES,
   TITLE_MAX,
+  TITLE_SINGLE_LINE,
+  TITLE_SINGLE_LINE_MESSAGE,
   type TaskImage,
   type TaskRow,
   type TaskStatus,
 } from "./shared"
 
-const title = z.string().trim().min(1).max(TITLE_MAX)
+const title = z
+  .string()
+  .trim()
+  .min(1)
+  .max(TITLE_MAX)
+  .regex(TITLE_SINGLE_LINE, TITLE_SINGLE_LINE_MESSAGE)
 const description = z.string().max(DESCRIPTION_MAX)
 const priority = z.enum(PRIORITIES)
 const status = z.enum(TASK_STATUSES)
