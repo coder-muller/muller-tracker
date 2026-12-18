@@ -71,7 +71,9 @@ describe("mergeFailure", () => {
       "GITHUB_REFUSED",
       "Required status check is expected."
     )
-    expect(failure.message).toBe("Required status check is expected.")
+    expect(failure.message).toBe(
+      "O GitHub recusou o merge: Required status check is expected."
+    )
     expect(failure.openPr).toBe(true)
   })
 

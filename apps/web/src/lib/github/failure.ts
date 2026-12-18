@@ -20,7 +20,9 @@ export function mergeFailure(code: string, message: string): MergeFailure {
     case "NOT_MERGEABLE":
       return {
         ...base,
-        message: message || "O GitHub recusou o merge.",
+        message: message
+          ? `O GitHub recusou o merge: ${message}`
+          : "O GitHub recusou o merge.",
         refresh: true,
       }
     case "HEAD_MOVED":
