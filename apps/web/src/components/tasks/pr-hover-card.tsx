@@ -3,9 +3,13 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react"
-import { PreviewCard } from "@base-ui/react/preview-card"
 import type { PrState, PrStatus } from "api/github-shared"
 
+import {
+  PreviewCard,
+  PreviewCardContent,
+  PreviewCardTrigger,
+} from "@workspace/ui/components/preview-card"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { CheckGlyph, PrGlyph } from "@/components/tasks/pr-glyphs"
@@ -136,7 +140,7 @@ export function PrHoverCard({
   children: ReactNode
 }) {
   return (
-    <PreviewCard.Root
+    <PreviewCard
       {...(open === undefined ? {} : { open })}
       onOpenChange={(next) => {
         if (next) warmed()
@@ -145,32 +149,17 @@ export function PrHoverCard({
       }}
     >
       {children}
-      <PreviewCard.Portal>
-        <PreviewCard.Positioner
-          side="bottom"
-          align="start"
-          sideOffset={6}
-          collisionPadding={8}
-          className="isolate z-50"
-        >
-          <PreviewCard.Popup
-            className={cn(
-              "w-[340px] max-w-[calc(100vw-16px)] origin-(--transform-origin) rounded-xl bg-popover p-3.5 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-hidden duration-150 ease-(--ease-out-strong)",
-              "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 motion-reduce:data-open:zoom-in-100 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-97"
-            )}
-          >
-            <PrCardBody status={status} />
-          </PreviewCard.Popup>
-        </PreviewCard.Positioner>
-      </PreviewCard.Portal>
-    </PreviewCard.Root>
+      <PreviewCardContent className="w-[340px] max-w-[calc(100vw-16px)]">
+        <PrCardBody status={status} />
+      </PreviewCardContent>
+    </PreviewCard>
   )
 }
 
 /** The element that opens the card: an `<a>` (the chip) or any element passed as `render`. */
 export function PrCardTrigger(
-  props: ComponentProps<typeof PreviewCard.Trigger>
+  props: ComponentProps<typeof PreviewCardTrigger>
 ) {
   const delay = useOpenDelay()
-  return <PreviewCard.Trigger delay={delay} closeDelay={120} {...props} />
+  return <PreviewCardTrigger delay={delay} closeDelay={120} {...props} />
 }
