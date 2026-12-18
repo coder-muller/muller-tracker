@@ -8,6 +8,7 @@ import {
   ALL_PERMISSIONS,
   canGrant,
   diffPermissions,
+  presetOf,
   sanitizePermissions,
   type MemberAccess,
   type PermissionMap,
@@ -133,7 +134,8 @@ export async function loadOneMemberAccess(
 /**
  * Replaces a member's stored access. Call inside a transaction that holds the
  * member's row lock, so two saves of one member take turns. A basic access
- * removes the row, so the member reads as "Básico" again.
+ * removes the row, so the member reads as "Básico" again. An access with
+ * nothing at all is NOT basic (Básico holds the agent keys): it keeps a row.
  */
 export async function writeMemberAccess(
   tx: Executor,
@@ -142,7 +144,7 @@ export async function writeMemberAccess(
   access: MemberAccess
 ) {
   const { permissions } = access
-  if (Object.keys(permissions).length === 0) {
+  if (presetOf(access) === "basic") {
     await tx.delete(memberAccess).where(eq(memberAccess.memberId, memberId))
     return
   }

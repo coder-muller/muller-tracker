@@ -25,6 +25,9 @@ export const statement = {
   // Every member creates, edits, reviews and comments on tasks; removing one
   // for good is the only task action that needs access.
   task: ["delete"],
+  // Agent keys: connecting an AI agent to the workspace. A key works only
+  // while its owner holds this, and sees what its owner sees.
+  agent: ["create"],
 } as const
 
 export type PermissionResource = keyof typeof statement
@@ -37,6 +40,7 @@ export const PERMISSION_RESOURCES = [
   "audit",
   "project",
   "task",
+  "agent",
 ] as const satisfies readonly PermissionResource[]
 
 export type PermissionAction<
@@ -58,6 +62,7 @@ export const ALL_PERMISSIONS: PermissionMap = {
   audit: [...statement.audit],
   project: [...statement.project],
   task: [...statement.task],
+  agent: [...statement.agent],
 }
 
 /**
@@ -178,6 +183,18 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
       },
     ],
   },
+  {
+    resource: "agent",
+    label: "Agentes",
+    actions: [
+      {
+        action: "create",
+        label: "Criar chaves de agente",
+        description:
+          "Conectar agentes de IA ao workspace com chaves próprias. Se for desligado, as chaves que a pessoa já criou deixam de funcionar. Uma chave vê só os projetos que a pessoa vê.",
+      },
+    ],
+  },
 ]
 
 export const INVITATION_EXPIRES_IN_DAYS = 7
@@ -260,18 +277,29 @@ export function presetOrBasic(value: unknown): AccessPresetKey {
   return isAccessPreset(value) ? value : "basic"
 }
 
-/** Básico: no permissions. Acesso total: every permission. */
+/**
+ * Básico: what everyone starts with (agent keys). Acesso total: every
+ * permission. A member with no stored access reads as Básico.
+ */
 export const ACCESS_PRESETS: Readonly<Record<AccessPresetKey, MemberAccess>> = {
-  basic: { permissions: {} },
+  basic: { permissions: { agent: ["create"] } },
   full: { permissions: ALL_PERMISSIONS },
 }
 
 export type AccessPresetLabel = AccessPresetKey | "custom"
 
+function isSameEntries(a: readonly string[], b: readonly string[]) {
+  return a.length === b.length && a.every((entry) => b.includes(entry))
+}
+
 /** Which preset an access equals, or "custom". Permissions compare by content. */
 export function presetOf(access: MemberAccess): AccessPresetLabel {
   const held = permissionEntries(sanitizePermissions(access.permissions))
-  if (held.length === 0) return "basic"
+  if (
+    isSameEntries(held, permissionEntries(ACCESS_PRESETS.basic.permissions))
+  ) {
+    return "basic"
+  }
   return held.length === permissionEntries(ALL_PERMISSIONS).length
     ? "full"
     : "custom"

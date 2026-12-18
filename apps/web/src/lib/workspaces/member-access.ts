@@ -37,7 +37,7 @@ export const PRESET_LABEL: Record<Preset, string> = {
 }
 
 export const PRESET_HINT: Record<AccessPresetKey, string> = {
-  basic: "Sem permissões extras. Não muda nada do workspace.",
+  basic: "Só pode criar chaves de agente. Não muda nada do workspace.",
   full: "Pode tudo, menos excluir o workspace ou transferi-lo.",
 }
 

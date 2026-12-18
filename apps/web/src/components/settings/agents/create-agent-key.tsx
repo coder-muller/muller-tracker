@@ -16,6 +16,7 @@ import { AgentAppearance } from "@/components/agents/agent-avatar-picker"
 import { SettingsSection } from "@/components/workspaces/settings-section"
 import { apiErrorMessage } from "@/lib/api"
 import { useCreateAgentKey } from "@/lib/agents/queries"
+import { useCan } from "@/lib/workspaces/queries"
 import { toast } from "@/lib/toast"
 
 function claudeCodeCommand(origin: string, key: string) {
@@ -83,6 +84,7 @@ function Snippet({ title, text }: { title: string; text: string }) {
  * leaving the page) is the last time it can be copied.
  */
 export function CreateAgentKey() {
+  const allowed = useCan("agent", "create")
   const create = useCreateAgentKey()
   const [name, setName] = useState("")
   // What the person picked; until then the look follows the name.
@@ -120,6 +122,17 @@ export function CreateAgentKey() {
 
   const origin = window.location.origin
 
+  if (!allowed) {
+    return (
+      <SettingsSection heading="Nova chave" title="Conecte um agente">
+        <p className="px-4 py-4 text-[13px] text-pretty text-muted-foreground sm:px-5">
+          Você não tem permissão para criar chaves de agente. Peça a quem
+          administra o workspace.
+        </p>
+      </SettingsSection>
+    )
+  }
+
   return (
     <SettingsSection heading="Nova chave" title="Conecte um agente">
       <form onSubmit={submit} className="flex flex-col gap-3 px-4 py-4 sm:px-5">
@@ -142,7 +155,8 @@ export function CreateAgentKey() {
           </Button>
         </div>
         <p id="agent-name-help" className="text-xs text-muted-foreground">
-          O nome e a aparência aparecem no histórico das tarefas.
+          O nome e a aparência aparecem no histórico das tarefas. A chave vê só
+          os projetos que você vê.
         </p>
         <AgentAppearance
           name={trimmed}
