@@ -12,6 +12,7 @@ import {
   deliveryUploadId,
   discardPrepared,
   prepareDeliveryImages,
+  recordUploadSlot,
   releasePreparedTmp,
 } from "../tasks/deliveries"
 import { createUploadUrl } from "../images/service"
@@ -330,7 +331,7 @@ export function createMcpServer(context: McpContext) {
         // The files are checked and moved first (they live in R2, not in the
         // transaction); the rows follow, or the copies are dropped again.
         const prepared = await prepareDeliveryImages(
-          organizationId,
+          { organizationId, taskId: ref.id, actor },
           images ?? []
         )
         let result: Awaited<ReturnType<typeof submitForReview>>
@@ -381,8 +382,15 @@ export function createMcpServer(context: McpContext) {
           size,
         })
         const id = deliveryUploadId(upload.key)
+        await recordUploadSlot({
+          organizationId,
+          taskId: ref.id,
+          actor,
+          id,
+          key: upload.key,
+        })
         return text(
-          `Upload slot for ${ref.code} (${contentType}, ${size} bytes). The URL works for 5 minutes and accepts exactly this type and size.\n\n` +
+          `Upload slot for ${ref.code} (${contentType}, ${size} bytes). The URL works for 5 minutes and only accepts a file of exactly this size. Send it with this Content-Type: the type is checked after the upload, and a different one is refused.\n\n` +
             `id: ${id}\n` +
             `url: ${upload.url}\n` +
             `headers: Content-Type: ${contentType}\n\n` +
@@ -404,7 +412,10 @@ export function createMcpServer(context: McpContext) {
     ({ task, images }) =>
       guarded(async () => {
         const ref = await resolveTask(db, organizationId, task, projectScope)
-        const prepared = await prepareDeliveryImages(organizationId, images)
+        const prepared = await prepareDeliveryImages(
+          { organizationId, taskId: ref.id, actor },
+          images
+        )
         let result: Awaited<ReturnType<typeof attachDeliveryImages>>
         try {
           result = await attachDeliveryImages({

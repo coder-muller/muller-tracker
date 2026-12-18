@@ -1,14 +1,16 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm"
 
 import { getDb } from "../db"
 import {
   taskDeliveries,
   taskDeliveryImages,
+  taskDeliveryUploads,
   taskEvents,
   tasks,
 } from "../db/schema"
 import { ApiError } from "../http/errors"
 import {
+  buildImageKey,
   contentTypeForExtension,
   parseImageKey,
   tmpKeyFor,
@@ -38,6 +40,8 @@ export type DeliveryImageRef = { id: string; caption: string }
 
 /** An upload already checked and moved to its final key, ready for a row. */
 export type PreparedImage = {
+  /** The upload id the agent passed: the pending upload this image consumes. */
+  uploadId: string
   key: string
   contentType: string
   bytes: number
@@ -71,46 +75,127 @@ function invalidUpload(id: string) {
   )
 }
 
+function alreadyAttached(id: string) {
+  return new ApiError(
+    409,
+    "IMAGE_ALREADY_ATTACHED",
+    `Image ${id.slice(0, 80)} is already attached to a delivery (an id works once). Call upload_delivery_image again, PUT the file and pass the new id.`
+  )
+}
+
+/** What the agent can act on when the file it sent was refused. */
+function refusedUpload(id: string, error: ApiError) {
+  switch (error.code) {
+    case "IMAGE_NOT_FOUND":
+      return new ApiError(
+        404,
+        "IMAGE_NOT_FOUND",
+        `Image ${id} was not uploaded (or the URL expired). PUT the file to the URL from upload_delivery_image within 5 minutes, then pass its id.`
+      )
+    case "IMAGE_TYPE":
+      return new ApiError(
+        400,
+        "IMAGE_TYPE",
+        `Image ${id} was sent with a Content-Type that is not the one you declared. Call upload_delivery_image again and PUT the file with exactly that Content-Type (for example image/png).`
+      )
+    case "IMAGE_INVALID":
+      return new ApiError(
+        400,
+        "IMAGE_INVALID",
+        `Image ${id} is not a valid PNG, JPEG or WebP (it is empty, damaged or has no size). Upload the real image file again with upload_delivery_image.`
+      )
+    case "IMAGE_TOO_LARGE":
+      return new ApiError(
+        400,
+        "IMAGE_TOO_LARGE",
+        `Image ${id} is over the 10 MB limit. Shrink or crop it and upload it again with upload_delivery_image.`
+      )
+    default:
+      return error
+  }
+}
+
 /**
- * Checks each upload (it must have been PUT with the signed URL, be a real
- * image of the allowed type and size) and moves it to its final key. Run before
- * the transaction: it talks to R2. Whoever calls it discards the result with
+ * Checks each upload (it was issued to this agent key for this task, has not
+ * been attached, was PUT with the signed URL and is a real image of the
+ * allowed type and size) and moves it to its final key. Run before the
+ * transaction: it talks to R2. Whoever calls it discards the result with
  * `discardPrepared` when the write that follows fails.
  */
 export async function prepareDeliveryImages(
-  organizationId: string,
+  scope: { organizationId: string; taskId: string; actor: AgentActor },
   refs: readonly DeliveryImageRef[]
 ): Promise<PreparedImage[]> {
   const prepared: PreparedImage[] = []
   try {
+    const seen = new Set<string>()
     // One after the other: the first failure stops the rest, and leaves little to clean.
     for (const ref of refs) {
       const match = UPLOAD_ID.exec(ref.id)
       if (!match?.[1] || !match[2]) throw invalidUpload(ref.id)
+      if (seen.has(ref.id)) {
+        throw new ApiError(
+          400,
+          "IMAGE_INVALID",
+          `Image ${ref.id} is listed twice. Pass each id once, each with its own caption.`
+        )
+      }
+      seen.add(ref.id)
       const extension =
         match[2] === "jpg" || match[2] === "png" ? match[2] : "webp"
-      const tmpKey = tmpKeyFor({
+      const image = {
         slot: "delivery",
-        ownerId: organizationId,
+        ownerId: scope.organizationId,
         objectId: match[1],
         extension,
-      })
+      } as const
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const [pending] = await getDb()
+        .select({
+          actorKeyId: taskDeliveryUploads.actorKeyId,
+          taskId: taskDeliveryUploads.taskId,
+        })
+        .from(taskDeliveryUploads)
+        .where(
+          and(
+            eq(taskDeliveryUploads.id, ref.id),
+            eq(taskDeliveryUploads.organizationId, scope.organizationId)
+          )
+        )
+      if (!pending) {
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        const [used] = await getDb()
+          .select({ id: taskDeliveryImages.id })
+          .from(taskDeliveryImages)
+          .where(eq(taskDeliveryImages.key, buildImageKey(image)))
+          .limit(1)
+        if (used) throw alreadyAttached(ref.id)
+        throw new ApiError(
+          404,
+          "IMAGE_NOT_FOUND",
+          `Image ${ref.id} was not uploaded (no slot was issued for it). Call upload_delivery_image for this task, PUT the file to the URL, then pass its id.`
+        )
+      }
+      if (
+        pending.taskId !== scope.taskId ||
+        pending.actorKeyId !== scope.actor.keyId
+      ) {
+        throw new ApiError(
+          400,
+          "IMAGE_INVALID",
+          `Image ${ref.id} was not issued to you for this task. Call upload_delivery_image for this task and use the id it returns.`
+        )
+      }
       // oxlint-disable-next-line eslint/no-await-in-loop
       const promoted = await promoteUpload(
-        { slot: "delivery", ownerId: organizationId, measure: true },
-        tmpKey
+        { slot: "delivery", ownerId: scope.organizationId, measure: true },
+        tmpKeyFor(image)
       ).catch((error: unknown) => {
-        if (error instanceof ApiError && error.code === "IMAGE_NOT_FOUND") {
-          throw new ApiError(
-            404,
-            "IMAGE_NOT_FOUND",
-            `Image ${ref.id} was not uploaded (or was already attached). PUT the file to the URL from upload_delivery_image, then pass its id.`
-          )
-        }
-        throw error
+        throw error instanceof ApiError ? refusedUpload(ref.id, error) : error
       })
       if (!promoted.meta) throw invalidUpload(ref.id)
       prepared.push({
+        uploadId: ref.id,
         key: promoted.finalKey,
         contentType: contentTypeForExtension(extension),
         bytes: promoted.meta.bytes,
@@ -126,9 +211,24 @@ export async function prepareDeliveryImages(
   return prepared
 }
 
-/** Removes the final copies of uploads that never got a row (best effort). */
-export function discardPrepared(images: readonly PreparedImage[]) {
-  return discardPromoted(images.map((image) => image.key))
+/**
+ * Removes the final copies of uploads that never got a row (best effort). A
+ * key some row already uses is never touched: a call that lost a race for the
+ * same id must not delete what the winner attached.
+ */
+export async function discardPrepared(images: readonly PreparedImage[]) {
+  if (images.length === 0) return
+  const keys = images.map((image) => image.key)
+  const used = await getDb()
+    .select({ key: taskDeliveryImages.key })
+    .from(taskDeliveryImages)
+    .where(inArray(taskDeliveryImages.key, keys))
+    .catch(() => null)
+  // If the check itself fails, keep the files: the lifecycle rule has no
+  // reach over final keys, but a stray copy costs less than a lost screenshot.
+  if (!used) return
+  const inUse = new Set(used.map((row) => row.key))
+  await discardPromoted(keys.filter((key) => !inUse.has(key)))
 }
 
 /** Once the rows exist the tmp objects have nothing left to do. */
@@ -171,6 +271,8 @@ export async function insertDelivery(
   const id = newId()
   await tx.insert(taskDeliveries).values({
     id,
+    // The app clock, after the status change was stamped: attach compares them.
+    createdAt: new Date(),
     organizationId: scope.organizationId,
     taskId: scope.taskId,
     round,
@@ -183,32 +285,99 @@ export async function insertDelivery(
     notVerified: content.notVerified,
     notes: content.notes,
   })
-  await insertImages(tx, scope.organizationId, id, 0, content.images)
+  await insertImages(tx, scope, id, 0, content.images)
   return { id, round }
 }
 
+function isUniqueViolation(error: unknown): boolean {
+  const cause: unknown =
+    error && typeof error === "object" && "cause" in error ? error.cause : error
+  return (
+    cause !== null &&
+    typeof cause === "object" &&
+    "code" in cause &&
+    cause.code === "23505"
+  )
+}
+
+/**
+ * Consumes the pending uploads (an id works once; a second call with the same
+ * id finds nothing left, after waiting for the first to commit) and writes the rows.
+ */
 async function insertImages(
   tx: Executor,
-  organizationId: string,
+  scope: { organizationId: string; taskId: string; actor: AgentActor },
   deliveryId: string,
   from: number,
   images: readonly PreparedImage[]
 ) {
   if (images.length === 0) return
-  await tx.insert(taskDeliveryImages).values(
-    images.map((image, index) => ({
-      id: newId(),
-      organizationId,
-      deliveryId,
-      key: image.key,
-      contentType: image.contentType,
-      bytes: image.bytes,
-      width: image.width,
-      height: image.height,
-      caption: image.caption,
-      position: from + index,
-    }))
-  )
+  const consumed = await tx
+    .delete(taskDeliveryUploads)
+    .where(
+      and(
+        inArray(
+          taskDeliveryUploads.id,
+          images.map((image) => image.uploadId)
+        ),
+        eq(taskDeliveryUploads.organizationId, scope.organizationId),
+        eq(taskDeliveryUploads.taskId, scope.taskId),
+        eq(taskDeliveryUploads.actorKeyId, scope.actor.keyId)
+      )
+    )
+    .returning({ id: taskDeliveryUploads.id })
+  if (consumed.length !== images.length) {
+    const left = new Set(consumed.map((row) => row.id))
+    throw alreadyAttached(
+      images.find((image) => !left.has(image.uploadId))?.uploadId ?? ""
+    )
+  }
+  try {
+    await tx.insert(taskDeliveryImages).values(
+      images.map((image, index) => ({
+        id: newId(),
+        organizationId: scope.organizationId,
+        deliveryId,
+        key: image.key,
+        contentType: image.contentType,
+        bytes: image.bytes,
+        width: image.width,
+        height: image.height,
+        caption: image.caption,
+        position: from + index,
+      }))
+    )
+  } catch (error) {
+    if (isUniqueViolation(error))
+      throw alreadyAttached(images[0]?.uploadId ?? "")
+    throw error
+  }
+}
+
+/** Issued slots nobody used for a day are forgotten (their tmp files expire on their own). */
+export async function recordUploadSlot(input: {
+  organizationId: string
+  taskId: string
+  actor: AgentActor
+  id: string
+  key: string
+}) {
+  const db = getDb()
+  await db
+    .delete(taskDeliveryUploads)
+    .where(
+      and(
+        eq(taskDeliveryUploads.taskId, input.taskId),
+        lt(taskDeliveryUploads.createdAt, new Date(Date.now() - 86_400_000))
+      )
+    )
+  await db.insert(taskDeliveryUploads).values({
+    id: input.id,
+    organizationId: input.organizationId,
+    taskId: input.taskId,
+    actorKeyId: input.actor.keyId,
+    key: input.key,
+  })
 }
 
 /**
@@ -224,7 +393,7 @@ export async function attachDeliveryImages(input: {
 }) {
   return getDb().transaction(async (tx) => {
     const [task] = await tx
-      .select({ status: tasks.status })
+      .select({ status: tasks.status, statusChangedAt: tasks.statusChangedAt })
       .from(tasks)
       .where(
         and(
@@ -246,6 +415,7 @@ export async function attachDeliveryImages(input: {
         id: taskDeliveries.id,
         round: taskDeliveries.round,
         actorKeyId: taskDeliveries.actorKeyId,
+        createdAt: taskDeliveries.createdAt,
       })
       .from(taskDeliveries)
       .where(eq(taskDeliveries.taskId, input.taskId))
@@ -272,11 +442,19 @@ export async function attachDeliveryImages(input: {
         "This task has no delivery to add screenshots to. Submit it with submit_for_review first."
       )
     }
+    // A delivery older than the move into review belongs to an earlier round.
+    if (delivery.createdAt < task.statusChangedAt) {
+      throw new ApiError(
+        409,
+        "NO_DELIVERY",
+        "The current review has no delivery of its own (the latest one is from an earlier round), so there is nothing to add screenshots to. Use comment to talk to the reviewer."
+      )
+    }
     if (delivery.actorKeyId !== input.actor.keyId) {
       throw new ApiError(
         409,
         "NOT_YOURS",
-        "That delivery was sent by another agent, so you cannot add to it."
+        "That delivery was sent by another agent, so you cannot add to it. Use comment to tell the reviewer anything you want to add."
       )
     }
     if (delivery.count + input.images.length > DELIVERY_IMAGES_MAX) {
@@ -286,13 +464,7 @@ export async function attachDeliveryImages(input: {
         `A delivery holds up to ${DELIVERY_IMAGES_MAX} screenshots and this one already has ${delivery.count}.`
       )
     }
-    await insertImages(
-      tx,
-      input.organizationId,
-      delivery.id,
-      delivery.next,
-      input.images
-    )
+    await insertImages(tx, input, delivery.id, delivery.next, input.images)
     await tx
       .update(tasks)
       .set({ updatedAt: new Date() })

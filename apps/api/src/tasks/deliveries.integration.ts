@@ -8,7 +8,11 @@ import {
   test,
 } from "bun:test"
 
+import { eq } from "drizzle-orm"
+
 import { app } from "../app"
+import { getDb } from "../db"
+import { tasks } from "../db/schema"
 import { deleteObjectsWithPrefix } from "../images/objects"
 import { workspacePrefixes } from "../images/policy"
 import {
@@ -362,6 +366,148 @@ describe("a delivery without screenshots", () => {
     })
     expect(extra.isError).toBe(true)
     expect(extra.text).toContain("up to 6")
+  })
+})
+
+describe("upload ids", () => {
+  test("two concurrent calls with the same id attach it once and keep the file", async () => {
+    const code = await newTask(alpha, "Corrida")
+    await working(agent.key, code)
+    await tool(agent.key, "submit_for_review", { task: code, summary: "Ok" })
+    const id = await upload(agent.key, code)
+
+    const calls = await Promise.all(
+      [0, 1, 2].map((index) =>
+        tool(agent.key, "attach_delivery_images", {
+          task: code,
+          images: [{ id, caption: `Chamada ${index}` }],
+        })
+      )
+    )
+    const won = calls.filter((call) => !call.isError)
+    const lost = calls.filter((call) => call.isError)
+    expect(won).toHaveLength(1)
+    expect(lost).toHaveLength(2)
+    for (const call of lost) {
+      expect(call.text).toContain("already attached")
+    }
+
+    const images = (await detail(code)).delivery?.images ?? []
+    expect(images).toHaveLength(1)
+    // The loser's cleanup did not delete the attached object.
+    expect((await fetch(images[0]?.url ?? "")).status).toBe(200)
+  })
+
+  test("an id already attached is refused, and the attached image stays", async () => {
+    const code = await newTask(alpha, "Reenvio")
+    await working(agent.key, code)
+    await tool(agent.key, "submit_for_review", { task: code, summary: "Ok" })
+    const id = await upload(agent.key, code)
+    expect(
+      (
+        await tool(agent.key, "attach_delivery_images", {
+          task: code,
+          images: [{ id, caption: "Primeira" }],
+        })
+      ).isError
+    ).toBe(false)
+
+    const again = await tool(agent.key, "attach_delivery_images", {
+      task: code,
+      images: [{ id, caption: "De novo" }],
+    })
+    expect(again.isError).toBe(true)
+    expect(again.text).toContain("already attached")
+    expect(again.text).toContain("upload_delivery_image")
+
+    const images = (await detail(code)).delivery?.images ?? []
+    expect(images).toHaveLength(1)
+    expect((await fetch(images[0]?.url ?? "")).status).toBe(200)
+  })
+
+  test("an id works only for the key and the task it was issued to", async () => {
+    const code = await newTask(alpha, "Dono do id")
+    const elsewhere = await newTask(alpha, "Outra tarefa")
+    await working(agent.key, code)
+    await working(agent.key, elsewhere)
+    await tool(agent.key, "submit_for_review", { task: code, summary: "Ok" })
+    const id = await upload(agent.key, code)
+
+    // Another task of the same agent.
+    await tool(agent.key, "submit_for_review", {
+      task: elsewhere,
+      summary: "Ok",
+    })
+    const wrongTask = await tool(agent.key, "attach_delivery_images", {
+      task: elsewhere,
+      images: [{ id, caption: "Troca" }],
+    })
+    expect(wrongTask.isError).toBe(true)
+    expect(wrongTask.text).toContain("was not issued to you for this task")
+
+    // Another agent key on the same task.
+    const wrongKey = await tool(other.key, "attach_delivery_images", {
+      task: code,
+      images: [{ id, caption: "Roubo" }],
+    })
+    expect(wrongKey.isError).toBe(true)
+
+    // The owner still can.
+    expect(
+      (
+        await tool(agent.key, "attach_delivery_images", {
+          task: code,
+          images: [{ id, caption: "Meu" }],
+        })
+      ).isError
+    ).toBe(false)
+  })
+
+  test("a file of the wrong type gets a message that says what to do", async () => {
+    const code = await newTask(alpha, "Tipo errado")
+    await working(agent.key, code)
+    const slot = await tool(agent.key, "upload_delivery_image", {
+      task: code,
+      contentType: "image/png",
+      size: PNG.byteLength,
+    })
+    const id = /^id: (\S+)$/m.exec(slot.text)?.[1] ?? ""
+    const url = /^url: (\S+)$/m.exec(slot.text)?.[1] ?? ""
+    expect(slot.text).not.toContain("accepts exactly this type")
+    const put = await fetch(url, {
+      method: "PUT",
+      headers: { "content-type": "application/octet-stream" },
+      body: PNG,
+    })
+    expect(put.status).toBe(200)
+
+    const refused = await tool(agent.key, "submit_for_review", {
+      task: code,
+      summary: "Pronto",
+      images: [{ id, caption: "x" }],
+    })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toContain("Content-Type")
+    expect(refused.text).toContain("upload_delivery_image")
+    expect(refused.text).not.toContain("The file type does not match")
+  })
+
+  test("a delivery from an earlier round takes no screenshots", async () => {
+    const code = await newTask(alpha, "Rodada antiga")
+    await working(agent.key, code)
+    await tool(agent.key, "submit_for_review", { task: code, summary: "Ok" })
+    // The task entered review again without a delivery of its own.
+    await getDb()
+      .update(tasks)
+      .set({ statusChangedAt: new Date(Date.now() + 60_000) })
+      .where(eq(tasks.id, (await detail(code)).id))
+    const late = await tool(agent.key, "attach_delivery_images", {
+      task: code,
+      images: [{ id: await upload(agent.key, code), caption: "Rodada nova" }],
+    })
+    expect(late.isError).toBe(true)
+    expect(late.text).toContain("earlier round")
+    expect((await detail(code)).delivery?.images).toHaveLength(0)
   })
 })
 
