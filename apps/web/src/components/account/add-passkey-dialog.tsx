@@ -1,6 +1,5 @@
 import { ConfirmWithCodeDialog } from "@/components/workspaces/confirm-with-code-dialog"
 import { usePasskeyGrant, useAddPasskey } from "@/lib/account/passkey-mutations"
-import { toast } from "@/lib/toast"
 
 /**
  * Adds a passkey in two steps: confirm it is you (an e-mailed code for the
@@ -34,7 +33,6 @@ export function AddPasskeyDialog({
         label: "Criar passkey",
         run: async () => {
           const created = await add.mutateAsync(undefined)
-          if (created) toast.success("Passkey adicionado.")
           return created
         },
       }}

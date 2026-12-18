@@ -38,7 +38,6 @@ export function AgentRowEditor({
     if (!valid || update.isPending) return
     try {
       await update.mutateAsync({ id: agent.id, name: trimmed, avatar })
-      toast.success("Agente atualizado")
       onDone()
     } catch (error) {
       toast.error(
