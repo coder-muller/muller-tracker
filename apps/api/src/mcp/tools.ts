@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { ZodError } from "zod"
 
-import { ALL_PROJECTS } from "../workspaces/project-scope"
+import type { ProjectScope } from "../workspaces/project-scope"
 import { getDb } from "../db"
 import { ApiError } from "../http/errors"
 import type { Actor } from "../tasks/actor"
@@ -48,6 +48,11 @@ import { statusesOf, toolInputs } from "./schemas"
 export type McpContext = {
   organizationId: string
   actor: Extract<Actor, { type: "agent" }>
+  /**
+   * The projects the key's owner sees: a key never sees more than the person
+   * who made it (null for every project). A hidden task answers as missing.
+   */
+  projectScope: ProjectScope
 }
 
 const HISTORY_ENTRIES = 20
@@ -86,7 +91,7 @@ const writes = {
 
 /** The MCP server for one request: stateless, so it is built and dropped each time. */
 export function createMcpServer(context: McpContext) {
-  const { organizationId, actor } = context
+  const { organizationId, actor, projectScope } = context
   const db = getDb()
   const server = new McpServer(
     { name: "muller-tracker", version: "1.0.0" },
@@ -116,7 +121,7 @@ export function createMcpServer(context: McpContext) {
       guarded(async () =>
         text(
           formatProjects(
-            await listActiveProjects(db, organizationId, ALL_PROJECTS)
+            await listActiveProjects(db, organizationId, projectScope)
           )
         )
       )
@@ -135,10 +140,10 @@ export function createMcpServer(context: McpContext) {
         const projects = await listActiveProjects(
           db,
           organizationId,
-          ALL_PROJECTS
+          projectScope
         )
         const wanted = project
-          ? await resolveProject(db, organizationId, project, ALL_PROJECTS)
+          ? await resolveProject(db, organizationId, project, projectScope)
           : null
         const keys = new Map(projects.map((row) => [row.id, row.key]))
         const statuses = statusesOf(status)
@@ -170,9 +175,9 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
+        const ref = await resolveTask(db, organizationId, task, projectScope)
         const [detail, history, feedback, prints] = await Promise.all([
-          loadTaskDetail(organizationId, ref.id, ALL_PROJECTS),
+          loadTaskDetail(organizationId, ref.id, projectScope),
           listEvents(db, {
             organizationId,
             taskId: ref.id,
@@ -209,7 +214,7 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
+        const ref = await resolveTask(db, organizationId, task, projectScope)
         const claim = await claimTask({
           organizationId,
           taskId: ref.id,
@@ -234,7 +239,7 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, note }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
+        const ref = await resolveTask(db, organizationId, task, projectScope)
         const result = await heartbeat({
           organizationId,
           taskId: ref.id,
@@ -258,7 +263,7 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, body }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
+        const ref = await resolveTask(db, organizationId, task, projectScope)
         const { leaseEnded } = await addComment({
           organizationId,
           taskId: ref.id,
@@ -284,7 +289,7 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, url }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
+        const ref = await resolveTask(db, organizationId, task, projectScope)
         const result = await linkPr({
           organizationId,
           taskId: ref.id,
@@ -308,7 +313,7 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, prUrl, summary }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
+        const ref = await resolveTask(db, organizationId, task, projectScope)
         const result = await submitForReview({
           organizationId,
           taskId: ref.id,
@@ -334,7 +339,7 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, reason }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
+        const ref = await resolveTask(db, organizationId, task, projectScope)
         await releaseTask({ organizationId, taskId: ref.id, actor, reason })
         announce(ref, true, true)
         return text(
@@ -357,12 +362,12 @@ export function createMcpServer(context: McpContext) {
           db,
           organizationId,
           project,
-          ALL_PROJECTS
+          projectScope
         )
         const created = await createTask({
           organizationId,
           projectId: found.id,
-          scope: ALL_PROJECTS,
+          scope: projectScope,
           title,
           description,
           priority,
@@ -385,7 +390,7 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task, title, description, priority }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
+        const ref = await resolveTask(db, organizationId, task, projectScope)
         const result = await updateTask({
           organizationId,
           taskId: ref.id,
@@ -414,7 +419,7 @@ export function createMcpServer(context: McpContext) {
     },
     ({ task }) =>
       guarded(async () => {
-        const ref = await resolveTask(db, organizationId, task, ALL_PROJECTS)
+        const ref = await resolveTask(db, organizationId, task, projectScope)
         await completeAsAgent({ organizationId, taskId: ref.id, actor })
         announce(ref, true, true)
         return text(`${ref.code} is now ${statusText("done")}.`)

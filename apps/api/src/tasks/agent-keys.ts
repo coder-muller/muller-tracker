@@ -6,6 +6,9 @@ import { auth } from "../auth/server"
 import { getDb } from "../db"
 import { apikeys, members, users } from "../db/schema"
 import { ApiError } from "../http/errors"
+import { resolveMemberContext } from "../workspaces/context"
+import type { ProjectScope } from "../workspaces/project-scope"
+import { canGrant } from "../workspaces/shared"
 import {
   AGENT_KEY_NAME_MAX,
   AGENT_KEY_NAME_MIN,
@@ -369,6 +372,8 @@ export type VerifiedKey = {
   workspaceId: string
   /** The person who made the key. */
   userId: string
+  /** What that person sees: the key sees no more (null for every project). */
+  projectScope: ProjectScope
 }
 
 export type KeyRejection = {
@@ -423,7 +428,7 @@ export async function verifyAgentKey(
   const { workspaceId } = metadata
 
   const [member] = await getDb()
-    .select({ id: members.id })
+    .select({ id: members.id, role: members.role })
     .from(members)
     .where(
       and(
@@ -441,6 +446,18 @@ export async function verifyAgentKey(
     }
   }
 
+  // A key lives off its owner's access: it needs agent.create and sees the
+  // projects the owner sees. Read on every call, so a change applies at once.
+  const access = await resolveMemberContext(getDb(), workspaceId, member)
+  if (!canGrant(access.permissions, { agent: ["create"] })) {
+    return {
+      status: 403,
+      code: "AGENT_KEYS_DISABLED",
+      message:
+        "The person who made this key no longer has permission to use agent keys",
+    }
+  }
+
   const name = result.key.name ?? "Agente"
   return {
     keyId: result.key.id,
@@ -452,5 +469,6 @@ export async function verifyAgentKey(
     clientSeenAt: metadata.lastClient?.seenAt ?? null,
     workspaceId,
     userId: result.key.referenceId,
+    projectScope: access.projectScope,
   }
 }

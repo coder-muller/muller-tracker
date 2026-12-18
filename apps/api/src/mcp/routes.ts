@@ -121,6 +121,7 @@ export const mcpRoutes = new Hono().all("/", async (c) => {
 
   const server = createMcpServer({
     organizationId: verified.workspaceId,
+    projectScope: verified.projectScope,
     actor: {
       type: "agent",
       keyId: verified.keyId,
