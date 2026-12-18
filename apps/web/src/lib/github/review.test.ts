@@ -15,13 +15,40 @@ import {
   type PrBlockerOfPr,
 } from "@/lib/github/review"
 
-function status(blockers: PrBlocker[], state: PrStatus["state"] = "open") {
+function status(
+  blockers: PrBlocker[],
+  state: PrStatus["state"] = "open"
+): PrStatus {
   return {
+    url: "https://github.com/o/r/pull/1",
+    owner: "o",
+    repo: "r",
+    number: 1,
+    title: "t",
     state,
-    blockers,
+    headRef: "feat",
+    baseRef: "main",
+    headSha: "abc1234",
+    additions: 1,
+    deletions: 1,
+    checks: [],
+    checksState: "none",
+    mergeable: true,
     allowedMethods: ["merge", "squash"],
     defaultMethod: "squash",
-  } as unknown as PrStatus
+    reviewedSha: null,
+    blockers,
+    fetchedAt: "2026-12-18T00:00:00Z",
+  }
+}
+
+function memory(initial?: string) {
+  const values = new Map<string, string>()
+  if (initial) values.set("tracker.review-action", initial)
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  }
 }
 
 describe("blockerLabel", () => {
@@ -148,15 +175,6 @@ describe("checks", () => {
 })
 
 describe("the remembered action", () => {
-  function memory(initial?: string) {
-    const values = new Map<string, string>()
-    if (initial) values.set("tracker.review-action", initial)
-    return {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => void values.set(key, value),
-    }
-  }
-
   test("defaults to merge", () => {
     expect(readReviewAction(memory())).toBe("merge")
   })

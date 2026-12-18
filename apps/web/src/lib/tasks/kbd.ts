@@ -20,8 +20,8 @@ export function parseKeys(text: string): string[][] {
       const caps: string[] = []
       let rest = group
       while (rest !== "") {
-        const first = [...rest][0]
-        if (first === undefined || !SYMBOL_KEYS.has(first)) break
+        const first = rest.charAt(0)
+        if (!SYMBOL_KEYS.has(first)) break
         caps.push(first)
         rest = rest.slice(first.length)
       }

@@ -85,7 +85,7 @@ export function blockerLabel(blocker: PrBlockerOfPr): string {
       return `Conflito com ${blocker.base}`
     case "head_moved":
       return "PR mudou"
-    case "draft":
+    default:
       return "Rascunho"
   }
 }
@@ -107,7 +107,7 @@ export function blockerText(blocker: PrBlockerOfPr): string {
       return `O PR tem conflitos com ${blocker.base}. Resolva no PR antes do merge.`
     case "head_moved":
       return `O PR recebeu commits depois da revisão (${shortSha(blocker.reviewedSha)} → ${shortSha(blocker.headSha)}). Revise de novo antes do merge.`
-    case "draft":
+    default:
       return "O PR ainda é um rascunho. Marque como pronto para revisão no GitHub."
   }
 }
@@ -203,8 +203,7 @@ export function checkTone(state: CheckState): CheckTone {
       return "run"
     case "failure":
       return "fail"
-    case "neutral":
-    case "skipped":
+    default:
       return "idle"
   }
 }

@@ -1,0 +1,291 @@
+import { useState, type ReactNode } from "react"
+import { IconChevronDown } from "@tabler/icons-react"
+import type { MergeMethod, PrStatus } from "api/github-shared"
+
+import { buttonVariants } from "@workspace/ui/components/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
+import { Spinner } from "@workspace/ui/components/spinner"
+import { cn } from "@workspace/ui/lib/utils"
+
+import { Kbd } from "@/components/tasks/glyphs"
+import { CheckGlyph } from "@/components/tasks/pr-glyphs"
+import { PrCardTrigger, PrHoverCard } from "@/components/tasks/pr-hover-card"
+import {
+  blockerLabel,
+  blockerText,
+  mainLabel,
+  methodFor,
+  methodLabel,
+  type MergeAccess,
+  type PrBlockerOfPr,
+  type ReviewAction,
+} from "@/lib/github/review"
+
+const METHOD_HELP: Record<MergeMethod, string> = {
+  merge: "Todos os commits entram, com um commit de merge.",
+  squash: "Um commit só, com o título do PR.",
+  rebase: "Os commits entram em linha, sem commit de merge.",
+}
+
+const NO_PERMISSION = "Você não tem permissão para fazer merge."
+
+const FOCUS =
+  "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+
+/** A label that fades in when it changes, never on first render. */
+function SwapLabel({ text }: { text: string }) {
+  const [first] = useState(text)
+  return (
+    <span key={text} className={cn(text !== first && "animate-quiet-fade")}>
+      {text}
+    </span>
+  )
+}
+
+/** One line of the menu: what it does, why it cannot, and its key. */
+function MenuLine({
+  title,
+  detail,
+  keys,
+}: {
+  title: ReactNode
+  detail?: ReactNode
+  keys?: string
+}) {
+  return (
+    <>
+      <span className="flex min-w-0 flex-1 flex-col gap-px">
+        <span className="font-medium">{title}</span>
+        {detail ? (
+          <span className="text-xs leading-snug text-pretty text-muted-foreground">
+            {detail}
+          </span>
+        ) : null}
+      </span>
+      {keys ? (
+        <Kbd className="mt-px shrink-0 max-sm:hidden pointer-coarse:hidden">
+          {keys}
+        </Kbd>
+      ) : null}
+    </>
+  )
+}
+
+const ITEM = "items-start gap-2.5 rounded-lg py-2 pr-9 pl-2.5"
+
+/**
+ * The review's main action with its menu: "Aprovar" or "Aprovar e fazer merge"
+ * (and, once approved, "Fazer merge e concluir"), the merge method, and
+ * "Concluir sem merge". The main button shows the last action chosen.
+ */
+export function ReviewSplit({
+  approved,
+  action,
+  onActionChange,
+  access,
+  status,
+  method,
+  onMethodChange,
+  busy,
+  onRun,
+  onCompleteWithoutMerge,
+}: {
+  approved: boolean
+  /** What the main button does now (already forced to "approve" without merge access). */
+  action: ReviewAction
+  onActionChange: (action: ReviewAction) => void
+  access: MergeAccess
+  status: PrStatus
+  /** The method picked for this merge; null uses the workspace's. */
+  method: MergeMethod | null
+  onMethodChange: (method: MergeMethod) => void
+  busy: boolean
+  onRun: () => void
+  onCompleteWithoutMerge: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const merges = approved || action === "merge"
+  const used = methodFor(status, method)
+  const mergeReason =
+    access.kind === "blocked"
+      ? blockerText(access.blocker)
+      : access.kind === "no_permission"
+        ? NO_PERMISSION
+        : null
+  const mergeBlocked = mergeReason !== null
+  const mainDisabled = busy || (merges && mergeBlocked)
+  const label = mainLabel({ approved, action })
+  const mergeDetail =
+    mergeReason ??
+    (used
+      ? `${approved ? "Faz" : "Aprova, faz"} merge com ${methodLabel(used).toLowerCase()} e conclui${approved ? " a tarefa" : ""}.`
+      : "O repositório não permite nenhum método de merge.")
+
+  return (
+    <div
+      data-busy={busy || undefined}
+      className="inline-flex max-sm:flex-1 max-sm:*:first:flex-1"
+    >
+      <button
+        type="button"
+        disabled={mainDisabled}
+        onClick={onRun}
+        title={merges && mergeReason ? mergeReason : undefined}
+        className={cn(
+          buttonVariants(),
+          "h-9 gap-2 rounded-r-none px-3 data-[busy]:cursor-progress max-sm:h-11",
+          FOCUS
+        )}
+        data-busy={busy || undefined}
+      >
+        {busy ? (
+          <>
+            <Spinner className="size-3.5" />
+            <span>Fazendo merge…</span>
+          </>
+        ) : (
+          <>
+            <SwapLabel text={label} />
+            <Kbd tone="primary" className="max-sm:hidden pointer-coarse:hidden">
+              {merges ? "⌘⇧↵" : "⌘↵"}
+            </Kbd>
+          </>
+        )}
+      </button>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger
+          disabled={busy}
+          aria-label="Mais opções de revisão"
+          className={cn(
+            buttonVariants(),
+            "h-9 w-8 rounded-l-none px-0 shadow-[inset_1px_0_0_color-mix(in_oklch,var(--primary-foreground)_22%,transparent)] max-sm:h-11 max-sm:w-10",
+            FOCUS
+          )}
+        >
+          <IconChevronDown aria-hidden className="size-3.5" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          side="top"
+          sideOffset={8}
+          className="w-[min(18.5rem,calc(100vw-1.5rem))] rounded-xl p-1"
+        >
+          <DropdownMenuRadioGroup
+            value={action}
+            onValueChange={(value) =>
+              onActionChange(value === "approve" ? "approve" : "merge")
+            }
+          >
+            {approved ? null : (
+              <DropdownMenuRadioItem value="approve" className={ITEM}>
+                <MenuLine
+                  title="Aprovar"
+                  detail="Só aprova. O merge fica para depois."
+                  keys="⌘↵"
+                />
+              </DropdownMenuRadioItem>
+            )}
+            <DropdownMenuRadioItem
+              value="merge"
+              disabled={mergeBlocked}
+              className={ITEM}
+            >
+              <MenuLine
+                title={
+                  approved ? "Fazer merge e concluir" : "Aprovar e fazer merge"
+                }
+                detail={mergeDetail}
+                keys="⌘⇧↵"
+              />
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          {approved ? (
+            <DropdownMenuItem
+              className={cn(ITEM, "pr-2.5")}
+              onClick={onCompleteWithoutMerge}
+            >
+              <MenuLine
+                title="Concluir sem merge"
+                detail="Para quando o merge já foi feito no GitHub."
+              />
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="px-2.5 py-1.5">
+              Método de merge
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={used ?? ""}
+              onValueChange={(value) => {
+                const next = status.allowedMethods.find(
+                  (candidate) => candidate === value
+                )
+                if (next) onMethodChange(next)
+              }}
+            >
+              {status.allowedMethods.map((candidate) => (
+                <DropdownMenuRadioItem
+                  key={candidate}
+                  value={candidate}
+                  closeOnClick={false}
+                  className={ITEM}
+                >
+                  <MenuLine
+                    title={methodLabel(candidate)}
+                    detail={METHOD_HELP[candidate]}
+                  />
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
+}
+
+/**
+ * Why the merge waits, in two words, beside the buttons. It opens the same
+ * card as the chip: the checks and the sentence that says what to do.
+ */
+export function ReasonButton({
+  status,
+  blocker,
+}: {
+  status: PrStatus
+  blocker: PrBlockerOfPr
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <PrHoverCard status={status} open={open} onOpenChange={setOpen}>
+      <PrCardTrigger
+        render={
+          <button
+            type="button"
+            onClick={() => setOpen((value) => !value)}
+            className={cn(
+              "flex h-9 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground transition-[background-color,color] duration-150 hover:bg-muted hover:text-foreground max-sm:h-11 max-sm:w-full max-sm:justify-start",
+              FOCUS
+            )}
+          >
+            <CheckGlyph
+              tone={blocker.code === "checks_pending" ? "run" : "fail"}
+            />
+            {blockerLabel(blocker)}
+          </button>
+        }
+      />
+    </PrHoverCard>
+  )
+}

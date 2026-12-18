@@ -7,8 +7,12 @@ import { useApproveTask, useReturnTask } from "@/lib/tasks/mutations"
 import { nextReviewTask } from "@/lib/tasks/next-review"
 import { keepTrilhoSearch, readTrilhoSearch } from "@/lib/tasks/search"
 import { taskCode, type Project, type TaskRow } from "@/lib/tasks/shared"
+import { MergedGlyph } from "@/components/tasks/pr-glyphs"
 import { toast } from "@/lib/toast"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
+
+/** How long the finished task stays on screen before the detail moves on. */
+const MERGED_BEAT_MS = 700
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -32,19 +36,45 @@ export function useReviewHandoff() {
   const approveTask = useApproveTask()
   const returnTask = useReturnTask()
 
-  function handoff(
-    task: TaskRow,
-    outcome: "aprovada" | "devolvida",
-    start: (code: string | undefined) => void
-  ) {
+  /** The task's project, its code and the next task waiting for review there. */
+  function context(task: TaskRow) {
     const rows =
       queryClient.getQueryData<TaskRow[]>(queryKeys.taskRows(workspaceId)) ?? []
     const projects =
       queryClient.getQueryData<Project[]>(queryKeys.projects(workspaceId)) ?? []
     const project = projects.find((item) => item.id === task.projectId)
     const code = project ? taskCode(project.key, task.number) : undefined
-
     const next = nextReviewTask(rows, projects, task.projectId, task.id)
+    return { project, code, next }
+  }
+
+  /** On to the next task in "Para revisar", or out of the task when none is left. */
+  function moveOn(project: Project, next: TaskRow | undefined) {
+    const search = readTrilhoSearch(router.state.location.search)
+    const keep = keepTrilhoSearch(search)
+    if (next) {
+      markHandoff(next.id)
+      void router.navigate({
+        to: "/projects/$key/$number",
+        params: { key: project.key, number: String(next.number) },
+        search: keep,
+      })
+    } else {
+      void router.navigate({
+        to: "/projects/$key",
+        params: { key: project.key },
+        search: keep,
+        state: { reviewDone: project.id },
+      })
+    }
+  }
+
+  function handoff(
+    task: TaskRow,
+    outcome: "aprovada" | "devolvida",
+    start: (code: string | undefined) => void
+  ) {
+    const { project, code, next } = context(task)
     start(code)
     if (!project) return
 
@@ -52,21 +82,7 @@ export function useReviewHandoff() {
     const params = { key: project.key }
     const keep = keepTrilhoSearch(search)
 
-    if (next) {
-      markHandoff(next.id)
-      void router.navigate({
-        to: "/projects/$key/$number",
-        params: { ...params, number: String(next.number) },
-        search: keep,
-      })
-    } else {
-      void router.navigate({
-        to: "/projects/$key",
-        params,
-        search: keep,
-        state: { reviewDone: project.id },
-      })
-    }
+    moveOn(project, next)
 
     toast(
       <span>
@@ -90,11 +106,51 @@ export function useReviewHandoff() {
     )
   }
 
+  /**
+   * After a merge went through. A merge is not optimistic (it waits for
+   * GitHub), so the person watches the chip turn merged and the status flip
+   * for a beat, and only then, if they are still on this task and it came
+   * from "Para revisar", the detail moves on like any other review.
+   */
+  function merged(
+    task: TaskRow,
+    result: { number: number; url: string },
+    options: { jump: boolean }
+  ) {
+    const { project, code, next } = context(task)
+    if (options.jump && project) {
+      const here = `/projects/${project.key}/${task.number}`
+      window.setTimeout(() => {
+        if (router.state.location.pathname === here) moveOn(project, next)
+      }, MERGED_BEAT_MS)
+    }
+    toast.withAction(
+      <span className="inline-flex items-center gap-1.5">
+        <MergedGlyph className="text-merged size-3.5 shrink-0" />
+        <span>
+          <span className="font-mono text-[13px]">{code}</span> concluída, PR{" "}
+          <span className="font-mono text-[13px]">#{result.number}</span>{" "}
+          mergeado
+        </span>
+      </span>,
+      {
+        id: handoffToastId(task.id),
+        duration: 8000,
+        action: {
+          label: "Ver no GitHub",
+          onClick: () =>
+            window.open(result.url, "_blank", "noopener,noreferrer"),
+        },
+      }
+    )
+  }
+
   return {
     approve: (task: TaskRow) =>
       handoff(task, "aprovada", (code) =>
         approveTask.mutate({ id: task.id, code })
       ),
+    merged,
     giveBack: (task: TaskRow, comment: string) =>
       handoff(task, "devolvida", (code) =>
         returnTask.mutate({ id: task.id, comment, code })

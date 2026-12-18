@@ -1,9 +1,22 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react"
 import { IconExternalLink, IconGitPullRequest } from "@tabler/icons-react"
+import type { MergeMethod } from "api/github-shared"
 
 import { Button } from "@workspace/ui/components/button"
 import { Textarea } from "@workspace/ui/components/textarea"
 
+import { Kbd } from "@/components/tasks/glyphs"
+import { ConnectGithubDialog } from "@/components/tasks/connect-github-dialog"
+import { ReasonButton, ReviewSplit } from "@/components/tasks/review-actions"
+import { prStatusOf, useTaskPr } from "@/lib/github/queries"
+import {
+  leadBlocker,
+  mergeAccess,
+  readReviewAction,
+  storeReviewAction,
+  type ReviewAction,
+} from "@/lib/github/review"
+import { useMergeReview } from "@/lib/github/use-merge"
 import { prNumber } from "@/lib/tasks/format"
 import { useCompleteTask } from "@/lib/tasks/mutations"
 import type { TaskRow } from "@/lib/tasks/shared"
@@ -19,11 +32,106 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
   const complete = useCompleteTask()
   const [returning, setReturning] = useState(false)
   const [comment, setComment] = useState("")
+  const [connectOpen, setConnectOpen] = useState(false)
+  const [chosen, setChosen] = useState<ReviewAction>(() => readReviewAction())
+  const [picked, setPicked] = useState<{
+    taskId: string
+    method: MergeMethod
+  } | null>(null)
+  const prQuery = useTaskPr(task.id, task.prUrl !== null)
+  const status = prStatusOf(prQuery.data)
+  const access = mergeAccess(status)
+  const merging = useMergeReview({ onReconnect: () => setConnectOpen(true) })
+  const canAct = task.status === "review" || task.status === "approved"
+  // The method chosen in the menu is for this merge only: gone with the task.
+  const method = picked?.taskId === task.id ? picked.method : null
+  // Without merge rights the main button can only approve.
+  const action: ReviewAction =
+    access.kind === "ready" || access.kind === "blocked" ? chosen : "approve"
+
+  function chooseAction(next: ReviewAction) {
+    setChosen(next)
+    storeReviewAction(next)
+  }
+
+  /** Approve (and finish) on GitHub, or ask to connect first. */
+  async function mergeNow(approve: boolean) {
+    if (!status || merging.pending) return
+    if (access.kind === "ready" && access.connect) {
+      setConnectOpen(true)
+      return
+    }
+    if (access.kind !== "ready") return
+    await merging.merge({ task, status, method, approve })
+  }
+
+  function run() {
+    if (task.status === "approved") void mergeNow(false)
+    else if (action === "merge") void mergeNow(true)
+    else review.approve(task)
+  }
+
+  // ⌘↵ approves, ⌘⇧↵ approves and merges: from anywhere on the task except
+  // where text is being typed.
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return
+    if (event.defaultPrevented || event.repeat || returning) return
+    const target = event.target
+    if (
+      target instanceof HTMLElement &&
+      target.closest(
+        "input, textarea, select, [contenteditable='true'], [role='dialog'], [role='menu']"
+      )
+    ) {
+      return
+    }
+    if (task.status === "approved") {
+      if (access.kind !== "ready") return
+      event.preventDefault()
+      void mergeNow(false)
+    } else if (event.shiftKey) {
+      if (access.kind !== "ready") return
+      event.preventDefault()
+      void mergeNow(true)
+    } else {
+      event.preventDefault()
+      review.approve(task)
+    }
+  })
+  useEffect(() => {
+    if (!canAct) return undefined
+    window.addEventListener("keydown", onShortcut)
+    return () => window.removeEventListener("keydown", onShortcut)
+  }, [canAct])
+
+  const lead = status ? leadBlocker(status.blockers) : null
+  const reason =
+    status && lead && access.kind === "blocked" ? (
+      <ReasonButton status={status} blocker={lead} />
+    ) : null
+  const split =
+    status && access.kind !== "unavailable" ? (
+      <ReviewSplit
+        approved={task.status === "approved"}
+        action={action}
+        onActionChange={chooseAction}
+        access={access}
+        status={status}
+        method={method}
+        onMethodChange={(next) => setPicked({ taskId: task.id, method: next })}
+        busy={merging.pending}
+        onRun={run}
+        onCompleteWithoutMerge={() => complete.mutate({ id: task.id })}
+      />
+    ) : null
+  const dialog = (
+    <ConnectGithubDialog open={connectOpen} onOpenChange={setConnectOpen} />
+  )
 
   if (task.status === "approved") {
     const number = task.prUrl ? prNumber(task.prUrl) : null
     return (
-      <footer className="flex shrink-0 items-center gap-2 border-t bg-background px-3 py-2.5 pb-[max(env(safe-area-inset-bottom),10px)] md:px-6">
+      <footer className="flex shrink-0 items-center gap-2 border-t bg-background px-3 py-2.5 pb-[max(env(safe-area-inset-bottom),10px)] max-sm:flex-wrap md:px-6">
         {task.prUrl ? (
           <a
             href={task.prUrl}
@@ -42,12 +150,16 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
             Aprovada. Faça o merge e conclua.
           </span>
         )}
-        <Button
-          className="max-sm:h-11"
-          onClick={() => complete.mutate({ id: task.id })}
-        >
-          Marcar como concluída
-        </Button>
+        {reason}
+        {split ?? (
+          <Button
+            className="max-sm:h-11"
+            onClick={() => complete.mutate({ id: task.id })}
+          >
+            Marcar como concluída
+          </Button>
+        )}
+        {dialog}
       </footer>
     )
   }
@@ -110,25 +222,36 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
           </div>
         </form>
       ) : (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-sm:flex-wrap">
           <span className="mr-auto text-[13px] text-muted-foreground max-sm:hidden">
             O agente terminou. Revise e decida.
           </span>
+          {reason}
           <Button
             variant="outline"
             className="max-sm:h-11 max-sm:flex-1"
+            disabled={merging.pending}
             onClick={() => setReturning(true)}
           >
             Devolver
           </Button>
-          <Button
-            className="max-sm:h-11 max-sm:flex-1"
-            onClick={() => review.approve(task)}
-          >
-            Aprovar
-          </Button>
+          {split ?? (
+            <Button
+              className="max-sm:h-11 max-sm:flex-1"
+              onClick={() => review.approve(task)}
+            >
+              Aprovar
+              <Kbd
+                tone="primary"
+                className="max-sm:hidden pointer-coarse:hidden"
+              >
+                ⌘↵
+              </Kbd>
+            </Button>
+          )}
         </div>
       )}
+      {dialog}
     </footer>
   )
 }
