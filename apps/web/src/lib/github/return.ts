@@ -20,6 +20,8 @@ const ERROR: Record<string, string> = {
   app_already_configured: "O app do GitHub já foi criado.",
   installation_not_visible:
     "Sua conta não enxerga essa instalação. Peça acesso ao dono da organização.",
+  installation_already_linked:
+    "Essa instalação já está vinculada a outro workspace.",
   not_connected: "Conecte sua conta do GitHub primeiro.",
   github_unavailable:
     "Não foi possível falar com o GitHub agora. Tente de novo em instantes.",

@@ -58,7 +58,8 @@ const { privateKey: PEM } = generateKeyPairSync("rsa", {
   publicKeyEncoding: { type: "spki", format: "pem" },
 })
 
-const INSTALLATION_ID = 4242
+// Random per run: an installation belongs to one workspace of the shared dev database.
+const INSTALLATION_ID = 1_000_000 + Math.floor(Math.random() * 1_000_000_000)
 const GITHUB_USER = {
   id: 777,
   login: "octo-dev",
@@ -581,6 +582,26 @@ describe("installing on a workspace", () => {
         manageUrl: `https://github.com/organizations/acme/settings/installations/${INSTALLATION_ID}`,
       },
     })
+  })
+
+  test("an installation already linked to another workspace is refused", async () => {
+    const rival = await createTestWorkspace("ghdup")
+    try {
+      expect((await connect(rival)).status).toBe(302)
+      const state = await installUrlState(rival)
+      const res = await navigate(
+        rival.cookie,
+        `/github/install/callback?installation_id=${INSTALLATION_ID}&setup_action=install&state=${encodeURIComponent(state)}`
+      )
+      expect(reasonOf(res)).toBe("installation_already_linked")
+      const rows = await getDb()
+        .select()
+        .from(githubInstallations)
+        .where(eq(githubInstallations.installationId, INSTALLATION_ID))
+      expect(rows.map((row) => row.organizationId)).toEqual([ws.workspaceId])
+    } finally {
+      await rival.cleanup()
+    }
   })
 
   test("the merge method is a setting of those who manage the workspace", async () => {

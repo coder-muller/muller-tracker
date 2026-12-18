@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono"
-import { sql } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 
 import { ADMIN_ROLE } from "../admin/shared"
 import { getDb } from "../db"
@@ -188,6 +188,19 @@ export const githubCallbackRoutes = new Hono<SessionEnv>()
           409,
           "INSTALLATION_NOT_VISIBLE",
           "Your GitHub account cannot see that installation"
+        )
+      }
+      // One installation serves one workspace: another one holding it would read its repositories.
+      const [holder] = await getDb()
+        .select({ organizationId: githubInstallations.organizationId })
+        .from(githubInstallations)
+        .where(eq(githubInstallations.installationId, found.id))
+        .limit(1)
+      if (holder && holder.organizationId !== organizationId) {
+        throw new ApiError(
+          409,
+          "INSTALLATION_ALREADY_LINKED",
+          "That installation is already linked to another workspace"
         )
       }
       await getDb()
