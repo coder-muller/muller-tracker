@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
@@ -10,7 +10,7 @@ import {
   workspaceUpdateChanges,
 } from "../audit/record"
 import { getDb } from "../db"
-import { projects } from "../db/schema"
+import { memberProjects, projects } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
 import { finalizeBody, uploadUrlBody } from "../images/schema"
@@ -20,7 +20,7 @@ import {
   replaceValue,
   type ImageStore,
 } from "../images/service"
-import { publishFromRequest } from "../realtime/publish"
+import { publishFromRequest, publishRevoke } from "../realtime/publish"
 import { requirePermission, type WorkspaceEnv } from "../workspaces/context"
 import { scopeCondition, type ProjectScope } from "../workspaces/project-scope"
 import {
@@ -246,6 +246,17 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
           markShape: mark.shape,
           markPalette: mark.palette,
         })
+        // Someone limited to some projects sees the one they just made: it
+        // would vanish from under them otherwise.
+        if (workspace.projectScope !== null) {
+          await tx
+            .update(memberProjects)
+            .set({
+              projectIds: sql`array_append(${memberProjects.projectIds}, ${id})`,
+              updatedAt: new Date(),
+            })
+            .where(eq(memberProjects.memberId, workspace.memberId))
+        }
         await recordAudit(tx, {
           organizationId,
           actor: actorOf(c),
@@ -267,10 +278,21 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
       throw error
     }
     announce(c, organizationId, id)
+    if (workspace.projectScope !== null) {
+      // Their open streams reconnect with the new limit, like a scope save.
+      void publishRevoke({
+        workspaceId: organizationId,
+        userId: c.var.user.id,
+      })
+    }
     return c.json(
       {
         project: toWire(
-          await loadProject(organizationId, id, workspace.projectScope)
+          await loadProject(
+            organizationId,
+            id,
+            workspace.projectScope && [...workspace.projectScope, id]
+          )
         ),
       },
       201
