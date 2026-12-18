@@ -84,12 +84,14 @@ export function PrChip({
   // Set when the menu asks to swap the link: the field opens once the menu
   // has finished closing, so focus is not fought over.
   const swapAfterClose = useRef(false)
-  const refocus = useRef(false)
+  // The url the chip will show once the field has closed; set when focus
+  // should go back to it (the save lands a moment after the field closes).
+  const refocus = useRef<{ url: string | null } | null>(null)
 
   function commit(next: string | null) {
     const before = url
     // From the field, focus goes back to the chip it became.
-    refocus.current = editing
+    refocus.current = editing ? { url: next } : null
     setEditing(false)
     setInvalid(false)
     if (next === before) return
@@ -126,7 +128,7 @@ export function PrChip({
   }
 
   function close(returnFocus: boolean) {
-    refocus.current = returnFocus
+    refocus.current = returnFocus ? { url } : null
     setEditing(false)
     setInvalid(false)
     setDraft("")
@@ -171,10 +173,10 @@ export function PrChip({
 
   // After the field closes by keyboard, focus goes back to the chip.
   useEffect(() => {
-    if (editing || !refocus.current) return
-    refocus.current = false
+    if (editing || refocus.current?.url !== url) return
+    refocus.current = null
     root.current?.querySelector<HTMLElement>("a, button")?.focus()
-  }, [editing])
+  }, [editing, url])
 
   // Paste a PR anywhere in the task, except where text is being typed.
   const linkPasted = useEffectEvent((next: string) => commit(next))
