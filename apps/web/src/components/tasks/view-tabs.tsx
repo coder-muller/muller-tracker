@@ -147,7 +147,7 @@ export const ViewTabs = memo(function ViewTabs({
                 <span>{view.label}</span>
               </span>
               {count > 0 ? (
-                <span className="font-normal text-muted-foreground/75 tabular-nums">
+                <span className="font-normal text-muted-foreground tabular-nums">
                   {count}
                 </span>
               ) : null}

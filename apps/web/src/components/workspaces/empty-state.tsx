@@ -58,7 +58,12 @@ export function EmptyState({
           </EmptyDescription>
         ) : null}
       </EmptyHeader>
-      {action ? <EmptyContent>{action}</EmptyContent> : null}
+      {action ? (
+        // A thumb needs more than the compact desktop button.
+        <EmptyContent className="max-md:[&_a]:h-10 max-md:[&_button]:h-10 max-md:[&_button]:px-4">
+          {action}
+        </EmptyContent>
+      ) : null}
     </Empty>
   )
 }

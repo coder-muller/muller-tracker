@@ -165,6 +165,7 @@ export function PhoneStack({
         ) : (
           <NoTaskSelected
             missing={trilho.ready && trilho.number !== null}
+            quiet={trilho.view.rows.length === 0}
             onBack={() => void nav.closeTask(trilho.key)}
           />
         )}
