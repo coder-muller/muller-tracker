@@ -62,6 +62,12 @@ function useTaskWrite<
   mutationFn: (variables: V) => Promise<TaskDetail>
   optimistic: (variables: V) => Partial<TaskDetail>
   failure: string
+  /** After the server saved it, for what only this write knows to refresh. */
+  saved?: (context: {
+    queryClient: ReturnType<typeof useQueryClient>
+    workspaceId: string | null
+    variables: V
+  }) => void
 }) {
   const queryClient = useQueryClient()
   const workspaceId = useActiveWorkspaceId()
@@ -92,7 +98,8 @@ function useTaskWrite<
         variables.code && message ? `${variables.code}: ${message}` : message
       )
     },
-    onSuccess: async (detail) => {
+    onSuccess: async (detail, variables) => {
+      options.saved?.({ queryClient, workspaceId, variables })
       settleTask(queryClient, workspaceId, detail)
       await refreshEventsHead(queryClient, workspaceId, detail.id)
       // What I just did is not news to me.
@@ -115,6 +122,14 @@ export function useUpdateTask() {
       ...(patch.status !== undefined ? statusPatch(patch.status) : {}),
     }),
     failure: "Não foi possível salvar a mudança. Tente novamente.",
+    // A swapped or removed PR leaves no status, footer or "Abrir PR" of the old one behind.
+    saved: ({ queryClient, workspaceId, variables }) => {
+      if (variables.patch.prUrl === undefined) return
+      queryClient.removeQueries({
+        queryKey: queryKeys.taskPrs(workspaceId, variables.id),
+        predicate: (query) => query.queryKey.at(-1) !== variables.patch.prUrl,
+      })
+    },
   })
 }
 

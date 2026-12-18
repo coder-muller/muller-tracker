@@ -97,6 +97,8 @@ describe("pull request urls", () => {
     expect(isPrUrl("https://github.com.evil.com/a/b/pull/1")).toBe(false)
     expect(isPrUrl(`${url}/files`)).toBe(false)
     expect(isPrUrl(null)).toBe(false)
+    expect(isPrUrl("https://github.com/../b/pull/1")).toBe(false)
+    expect(isPrUrl("https://github.com/a/./pull/1")).toBe(false)
   })
 
   test("normalize cleans up what a person pastes", () => {
@@ -119,6 +121,9 @@ describe("pull request urls", () => {
     "https://github.com/a/b/pull/12abc",
     "javascript:alert(1)//github.com/a/b/pull/1",
     "https://github.com/a b/c/pull/1",
+    "https://github.com/../b/pull/1",
+    "https://github.com/a/../pull/1",
+    "https://github.com/./b/pull/1",
   ])("normalize refuses %j", (value) => {
     expect(normalizePrUrl(value)).toBeNull()
   })

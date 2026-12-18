@@ -42,7 +42,9 @@ export function AppToaster() {
       position="bottom-right"
       duration={TOAST_DURATION}
       visibleToasts={3}
-      offset={{ bottom: 24, right: 24 }}
+      // Above the review footer (36px buttons, 10px padding), so a toast never
+      // covers Devolver or Aprovar right after one of them is pressed.
+      offset={{ bottom: 72, right: 24 }}
       // On a phone the action footer (44px buttons, 10px padding) sits at the
       // bottom: a toast there would cover the button pressed again next.
       mobileOffset={{

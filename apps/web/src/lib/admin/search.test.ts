@@ -10,6 +10,10 @@ describe("parseAdminSearch", () => {
     })
   })
 
+  test("keeps the GitHub tab", () => {
+    expect(parseAdminSearch({ tab: "github" })).toEqual({ tab: "github" })
+  })
+
   test("the default period is not written to the URL", () => {
     // Otherwise every visit would carry ?range=7d and defaults would leak.
     expect(parseAdminSearch({ tab: "activity", range: "7d" })).toEqual({

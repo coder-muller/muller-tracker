@@ -391,7 +391,9 @@ export const TaskDetail = memo(function TaskDetail({
               ) : null}
               <PrChip
                 key={row.id}
+                taskId={row.id}
                 url={row.prUrl}
+                canReview={row.status === "review" || row.status === "approved"}
                 disabled={pending}
                 onSave={(prUrl) => save({ prUrl })}
               />

@@ -43,6 +43,12 @@
   --color-risk-medium: var(--risk-medium);
   --color-risk-high: var(--risk-high);
   --color-mark: var(--mark);
+  --color-pr-open: var(--pr-open);
+  --color-pr-merged: var(--pr-merged);
+  --color-pr-closed: var(--pr-closed);
+  --color-check-pass: var(--check-pass);
+  --color-check-run: var(--check-run);
+  --color-check-fail: var(--check-fail);
   /* Funnel: one family in two cuts. Sans carries the interface; Display, drawn
      tighter for large sizes, sets page titles and big figures only. */
   --font-sans: "Funnel Sans Variable", sans-serif;
@@ -85,6 +91,14 @@
   /* A strip that drifts sideways forever: its content is doubled, so moving
      by half its width lands on an identical frame. Constant motion, linear. */
   --animate-marquee: marquee 48s linear infinite;
+  /* Checks still running: a slow breath on the dot (used behind motion-safe). */
+  --animate-breathe: breathe 1.4s ease-in-out infinite;
+
+  @keyframes breathe {
+    50% {
+      opacity: 0.35;
+    }
+  }
 
   @keyframes marquee {
     to {
@@ -287,6 +301,13 @@
   --risk-high: oklch(0.66 0.12 25);
   /* The soft yellow behind what a search matched. */
   --mark: color-mix(in oklch, oklch(0.85 0.15 90) 55%, transparent);
+  /* A pull request's state and its checks: the only colour a PR chip carries. */
+  --pr-open: oklch(0.6 0.15 150);
+  --pr-merged: oklch(0.56 0.2 295);
+  --pr-closed: oklch(0.6 0.19 25);
+  --check-pass: oklch(0.6 0.15 150);
+  --check-run: oklch(0.74 0.15 70);
+  --check-fail: oklch(0.6 0.19 25);
   --border: oklch(0.94 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -318,6 +339,12 @@
   --risk-medium: oklch(0.76 0.075 80);
   --risk-high: oklch(0.74 0.11 25);
   --mark: color-mix(in oklch, oklch(0.75 0.14 90) 35%, transparent);
+  --pr-open: oklch(0.7 0.15 150);
+  --pr-merged: oklch(0.68 0.17 295);
+  --pr-closed: oklch(0.68 0.18 25);
+  --check-pass: oklch(0.7 0.15 150);
+  --check-run: oklch(0.78 0.14 70);
+  --check-fail: oklch(0.68 0.18 25);
   --border: oklch(0.27 0 0);
   --input: oklch(0.33 0 0);
   --ring: oklch(0.556 0 0);

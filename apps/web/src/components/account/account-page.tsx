@@ -1,3 +1,4 @@
+import { GithubSection } from "@/components/account/github-section"
 import { DangerSection } from "@/components/account/danger-section"
 import { PasskeysSection } from "@/components/account/passkeys-section"
 import { PasswordSection } from "@/components/account/password-section"
@@ -43,6 +44,9 @@ export function AccountPage() {
       </div>
       <div id="sessoes" className="scroll-mt-24 empty:hidden">
         <SessionsSection />
+      </div>
+      <div id="github" className="scroll-mt-24 empty:hidden">
+        <GithubSection />
       </div>
       <div id="excluir-conta" className="scroll-mt-24 empty:hidden">
         <DangerSection />

@@ -23,8 +23,8 @@ export const statement = {
   // renaming and archiving them needs project access.
   project: ["create", "update", "archive"],
   // Every member creates, edits, reviews and comments on tasks; removing one
-  // for good is the only task action that needs access.
-  task: ["delete"],
+  // for good and merging its pull request on GitHub need access.
+  task: ["delete", "merge"],
   // Agent keys: connecting an AI agent to the workspace. A key works only
   // while its owner holds this, and sees what its owner sees.
   agent: ["create"],
@@ -180,6 +180,12 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
         label: "Excluir tarefas",
         description:
           "Apagar uma tarefa e todo o seu histórico. Criar, editar, comentar e revisar tarefas não precisa de acesso.",
+      },
+      {
+        action: "merge",
+        label: "Fazer merge",
+        description:
+          "Fazer o merge do pull request da tarefa no GitHub, com a conta GitHub da própria pessoa, e concluir a tarefa.",
       },
     ],
   },

@@ -3,6 +3,7 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
 import { AppProviders } from "@/components/providers/app-providers"
 import { safeNext } from "@/lib/auth/safe-next"
 import { getActiveWorkspaceId } from "@/lib/auth/session"
+import { useGithubReturn } from "@/lib/github/use-return"
 import { RealtimeProvider } from "@/lib/realtime/realtime-provider"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
 import { resolveWorkspaceGate } from "@/lib/workspaces/gate"
@@ -71,6 +72,7 @@ function AuthedLayout() {
     <AppProviders>
       <RealtimeProvider workspaceId={workspaceId}>
         <WorkspaceChangedRefresh />
+        <GithubReturn />
         <Outlet />
       </RealtimeProvider>
     </AppProviders>
@@ -80,5 +82,11 @@ function AuthedLayout() {
 /** A 409 WORKSPACE_CHANGED from any workspace call refreshes the workspaces. */
 function WorkspaceChangedRefresh() {
   useWorkspaceChangedRefresh()
+  return null
+}
+
+/** Where GitHub's callbacks land: say what happened and clean the address. */
+function GithubReturn() {
+  useGithubReturn()
   return null
 }

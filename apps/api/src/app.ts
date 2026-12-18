@@ -6,6 +6,9 @@ import { accountRoutes } from "./account/routes"
 import { adminRoutes } from "./admin/routes"
 import { maskOtpStatus } from "./auth/mask-otp-status"
 import { auth } from "./auth/server"
+import { githubAccountRoutes } from "./github/account-routes"
+import { githubAdminRoutes } from "./github/admin-routes"
+import { githubCallbackRoutes } from "./github/callback-routes"
 import { handleError } from "./http/errors"
 import { writeRateLimit } from "./http/write-rate-limit"
 import { imageRoutes } from "./images/routes"
@@ -79,6 +82,7 @@ export const app = new Hono()
   .use("/workspaces/*", noStore)
   .use("/admin/*", noStore)
   .use("/realtime/*", noStore)
+  .use("/github/*", noStore)
   .use("/mcp", noStore)
   .get("/me", async (c) => {
     const result = await auth.api.getSession({ headers: c.req.raw.headers })
@@ -96,6 +100,10 @@ export const app = new Hono()
   .route("/workspaces", workspacesRoutes)
   .route("/account", accountRoutes)
   .route("/admin", adminRoutes)
+  .route("/admin/github", githubAdminRoutes)
+  // GitHub's redirects land here as browser navigations (see github/callback-routes.ts).
+  .route("/github", githubCallbackRoutes)
+  .route("/account/github", githubAccountRoutes)
   .route("/realtime", realtimeRoutes)
   .route("/images", imageRoutes)
   // Agents: a bearer key, no session or cookie (see mcp/routes.ts).

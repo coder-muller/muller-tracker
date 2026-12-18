@@ -38,6 +38,9 @@ export const envSchema = z
     R2_ACCESS_KEY_ID: z.string().min(1),
     R2_SECRET_ACCESS_KEY: z.string().min(1),
     R2_BUCKET: z.string().min(1),
+    /** Only for tests and GitHub Enterprise: where the GitHub API and web live. */
+    GITHUB_API_URL: z.url().optional(),
+    GITHUB_WEB_URL: z.url().optional(),
   })
   .transform(({ EMAIL_DELIVERY, ...env }) => ({
     ...env,
@@ -106,6 +109,8 @@ function readProcessEnv() {
     R2_ACCESS_KEY_ID: source.R2_ACCESS_KEY_ID,
     R2_SECRET_ACCESS_KEY: source.R2_SECRET_ACCESS_KEY,
     R2_BUCKET: source.R2_BUCKET,
+    GITHUB_API_URL: source.GITHUB_API_URL || undefined,
+    GITHUB_WEB_URL: source.GITHUB_WEB_URL || undefined,
   }
 }
 

@@ -1,5 +1,4 @@
 import { and, count, desc, eq, gt, ilike, inArray, ne, sql } from "drizzle-orm"
-import { createMiddleware } from "hono/factory"
 import { Hono } from "hono"
 import { z } from "zod"
 
@@ -33,6 +32,7 @@ import { deleteWorkspace } from "../workspaces/ownership"
 import { hasOwnerRole } from "../workspaces/permissions"
 import { presetOf } from "../workspaces/shared"
 import { loadActivity } from "./activity"
+import { requireAdmin } from "./require-admin"
 import {
   ACTIVITY_METRICS,
   ACTIVITY_RANGES,
@@ -58,18 +58,6 @@ function escapeLike(term: string) {
 
 const MAX_QUERY_LENGTH = 120
 const MAX_OFFSET = 10_000
-
-/**
- * Admins only. A signed-in non-admin gets 404, never 403, so probing
- * /api/admin tells nothing; without a session it is the usual 401 of every
- * custom route.
- */
-const requireAdmin = createMiddleware<SessionEnv>(async (c, next) => {
-  if (c.var.user.role !== ADMIN_ROLE) {
-    throw new ApiError(404, "NOT_FOUND", "Not found")
-  }
-  await next()
-})
 
 const listQuery = z.object({
   q: z.string().trim().max(MAX_QUERY_LENGTH).optional(),

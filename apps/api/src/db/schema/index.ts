@@ -5,5 +5,6 @@ export * from "./audit"
 export * from "./member-access"
 export * from "./member-projects"
 export * from "./tasks"
+export * from "./github"
 // Hand-written constraints of the auth tables; after ./auth on purpose.
 import "./constraints"

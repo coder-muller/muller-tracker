@@ -30,7 +30,7 @@ export async function recordTaskAudit(
   scope: TaskAuditScope,
   action: AuditAction,
   changes: AuditChange[] = [],
-  extra: Pick<AuditDetails, "count" | "holder"> = {}
+  extra: Pick<AuditDetails, "count" | "holder" | "merge"> = {}
 ) {
   const [row] = await tx
     .select({

@@ -43,6 +43,15 @@ export const queryKeys = {
   /** A task's history (an infinite list, newest first). */
   taskEvents: (workspaceId: string | null, taskId: string) =>
     ["workspace", workspaceId, "tasks", "events", taskId] as const,
+  /** A task's pull request on GitHub: state, checks and what blocks the merge. */
+  taskPr: (workspaceId: string | null, taskId: string, prUrl: string | null) =>
+    ["workspace", workspaceId, "tasks", "pr", taskId, prUrl] as const,
+  /** Every status a task's pull request ever had here (one per linked URL). */
+  taskPrs: (workspaceId: string | null, taskId: string) =>
+    ["workspace", workspaceId, "tasks", "pr", taskId] as const,
+  /** The workspace's GitHub installation and merge method. */
+  workspaceGithub: (workspaceId: string | null) =>
+    ["workspace", workspaceId, "github"] as const,
   /** The API keys of agents I created in this workspace. */
   agentKeys: (workspaceId: string | null) =>
     ["workspace", workspaceId, "agent-keys"] as const,
@@ -56,6 +65,10 @@ export const queryKeys = {
 
   ownedWorkspaces: ["account", "owned-workspaces"] as const,
   sessions: ["account", "sessions"] as const,
+  /** My GitHub connection (the account that merges in my name). */
+  accountGithub: ["account", "github"] as const,
+  /** The platform's GitHub App (/admin). */
+  adminGithub: ["admin", "github"] as const,
   /** My registered passkeys (better-auth `passkey.listUserPasskeys`). */
   passkeys: ["account", "passkeys"] as const,
 
