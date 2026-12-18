@@ -1104,3 +1104,40 @@ export async function completeMergedTask(input: {
     return { from: current.status, to: finalStatus }
   })
 }
+
+/**
+ * A person looked at what was pushed after the review: the task's reviewed
+ * head becomes `headSha` (the caller read it fresh from GitHub), so the
+ * "the PR changed" blocker lifts. Only while the task waits for review or
+ * for its merge. History and audit say who did it.
+ */
+export async function acceptReviewedHead(input: {
+  organizationId: string
+  taskId: string
+  actor: Actor
+  headSha: string
+  prNumber: number
+}) {
+  const scope = { organizationId: input.organizationId, taskId: input.taskId }
+  return getDb().transaction(async (tx) => {
+    const current = await lockTask(tx, scope)
+    if (current.status !== "review" && current.status !== "approved") {
+      invalidStatus(
+        `The task is "${STATUS_LABEL[current.status]}": only a task "Para revisar" or "Aprovado" has a reviewed head`
+      )
+    }
+    const audited = { ...scope, actor: input.actor }
+    await tx
+      .update(tasks)
+      .set({ reviewHeadSha: input.headSha, updatedAt: new Date() })
+      .where(eq(tasks.id, input.taskId))
+    await insertEvents(tx, audited, [
+      {
+        kind: "comment",
+        body: `revisou as mudanças novas do PR #${input.prNumber}`,
+      },
+    ])
+    await recordTaskAudit(tx, audited, "task.review_head")
+    return { taskId: input.taskId }
+  })
+}

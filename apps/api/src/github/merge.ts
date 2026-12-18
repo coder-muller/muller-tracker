@@ -30,7 +30,7 @@ export type MergedPr = {
   url: string
 }
 
-function refuse(
+export function refuse(
   status: 409 | 502,
   code: string,
   message: string,
@@ -87,6 +87,23 @@ function checkMergeable(input: {
   return { method, blockers }
 }
 
+/** The pull request as GitHub has it right now, or the refusal that says why not. */
+export async function loadFreshPr(organizationId: string, ref: PrRef) {
+  const loaded = await loadPr(organizationId, ref, { fresh: true })
+  if (loaded.ok) return loaded
+  if (loaded.reason === "app_not_configured") {
+    refuse(409, "APP_NOT_CONFIGURED", "The GitHub App is not set up")
+  }
+  if (loaded.reason === "not_installed") {
+    refuse(
+      409,
+      "NOT_INSTALLED",
+      "The GitHub App is not installed on this repository"
+    )
+  }
+  return refuse(502, "GITHUB_UNAVAILABLE", "GitHub is not answering: try again")
+}
+
 /**
  * Merges the task's pull request on GitHub with the person's own token (so
  * GitHub shows who did it and applies their permissions and the branch
@@ -104,20 +121,7 @@ export async function mergePullRequest(input: {
   if (!ref) refuse(409, "NO_PR", "The task has no pull request linked")
   const token = await userToken(input.userId)
 
-  const loaded = await loadPr(input.organizationId, ref, { fresh: true })
-  if (!loaded.ok) {
-    if (loaded.reason === "app_not_configured") {
-      refuse(409, "APP_NOT_CONFIGURED", "The GitHub App is not set up")
-    }
-    if (loaded.reason === "not_installed") {
-      refuse(
-        409,
-        "NOT_INSTALLED",
-        "The GitHub App is not installed on this repository"
-      )
-    }
-    refuse(502, "GITHUB_UNAVAILABLE", "GitHub is not answering: try again")
-  }
+  const loaded = await loadFreshPr(input.organizationId, ref)
   const { data, installation } = loaded
   // Merged on GitHub already (by hand, or by an earlier attempt that was cut short):
   // there is nothing to send, only the task to close.

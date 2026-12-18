@@ -9,12 +9,12 @@ import { jsonBody, queryParams } from "../http/validate"
 import { userActor } from "../tasks/actor"
 import { announceTasks } from "../tasks/announce"
 import { loadTaskDetail, resolveTask } from "../tasks/queries"
-import { completeMergedTask } from "../tasks/service"
+import { acceptReviewedHead, completeMergedTask } from "../tasks/service"
 import { canApprove, canComplete, STATUS_LABEL } from "../tasks/shared"
 import { requirePermission, type WorkspaceEnv } from "../workspaces/context"
 import { canGrant, type PermissionMap } from "../workspaces/shared"
 import { readConnection } from "./connection"
-import { mergePullRequest } from "./merge"
+import { loadFreshPr, mergePullRequest, refuse } from "./merge"
 import { MERGE_METHODS, type PrStatusResponse } from "./shared"
 import { loadPr, parsePrUrl, toPrStatus } from "./status"
 
@@ -30,6 +30,10 @@ const mergeBody = z.strictObject({
   expectedHeadSha: z.string().min(7).max(64).regex(/^\S+$/),
   method: z.enum(MERGE_METHODS).optional(),
   approve: z.boolean(),
+})
+
+const reviewHeadBody = z.strictObject({
+  headSha: z.string().min(7).max(64).regex(/^\S+$/),
 })
 
 async function taskPr(organizationId: string, taskId: string) {
@@ -130,5 +134,54 @@ export const githubTaskRoutes = new Hono<WorkspaceEnv>()
         number: merged.number,
         url: merged.url,
       },
+    })
+  })
+
+  // "Já revisei": the person looked at what was pushed after the review.
+  .post("/:id/review-head", jsonBody(reviewHeadBody), async (c) => {
+    const workspace = c.var.workspace
+    const { organizationId, projectScope } = workspace
+    const ref = await resolveTask(
+      getDb(),
+      organizationId,
+      c.req.param("id"),
+      projectScope
+    )
+    requirePermission(workspace, MERGE)
+    const task = await taskPr(organizationId, ref.id)
+    if (task.status !== "review" && task.status !== "approved") {
+      throw new ApiError(
+        409,
+        "INVALID_STATUS",
+        `The task is "${STATUS_LABEL[task.status]}": only a task "Para revisar" or "Aprovado" has a reviewed head`
+      )
+    }
+    const pr = parsePrUrl(task.prUrl)
+    if (!pr) refuse(409, "NO_PR", "The task has no pull request linked")
+    // Only what GitHub says now: the person cannot vouch for a head that moved again.
+    const { data } = await loadFreshPr(organizationId, pr)
+    if (data.state === "merged" || data.state === "closed") {
+      refuse(409, "NOT_MERGEABLE", `The pull request is ${data.state}`)
+    }
+    if (data.headSha !== c.req.valid("json").headSha) {
+      refuse(
+        409,
+        "HEAD_MOVED",
+        "The pull request changed again: review it once more",
+        { headSha: data.headSha }
+      )
+    }
+    await acceptReviewedHead({
+      organizationId,
+      taskId: ref.id,
+      actor: userActor(c),
+      headSha: data.headSha,
+      prNumber: pr.number,
+    })
+    announceTasks(c, organizationId, [ref.projectId], [ref.id], {
+      audit: true,
+    })
+    return c.json({
+      task: await loadTaskDetail(organizationId, ref.id, projectScope),
     })
   })

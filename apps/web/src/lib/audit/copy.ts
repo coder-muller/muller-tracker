@@ -70,6 +70,7 @@ const VERBS = {
   "task.complete": "concluiu a tarefa",
   "task.merge": "fez merge do PR e concluiu a tarefa",
   "task.pr": "vinculou um PR à tarefa",
+  "task.review_head": "revisou as mudanças novas do PR da tarefa",
   "task.image_add": "adicionou um print à tarefa",
   "task.image_remove": "removeu um print da tarefa",
   "task.delivery_image_add": "adicionou prints à entrega da tarefa",

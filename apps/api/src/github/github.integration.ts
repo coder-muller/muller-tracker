@@ -255,6 +255,8 @@ let ws: TestWorkspace
 let merger: TestMember
 /** A member who may not merge. */
 let plain: TestMember
+/** Creates the tasks: writes are capped per person, so the many a run makes are spread. */
+let maker: TestMember
 /** A member limited to a project other than the task's. */
 let scoped: TestMember
 let project: WireProject
@@ -290,6 +292,7 @@ beforeAll(async () => {
     permissions: { task: ["merge"] },
   })
   plain = await addTestMember(ws, "plain", { permissions: {} })
+  maker = await addTestMember(ws, "maker", { full: true })
   scoped = await addTestMember(ws, "scoped", {
     permissions: { task: ["merge"] },
     projectIds: [otherProject.id],
@@ -307,7 +310,7 @@ afterAll(async () => {
   clearPrCache()
   clearInstallationTokens()
   await listener.end({ timeout: 1 })
-  await removeTestMembers(merger, plain, scoped)
+  await removeTestMembers(merger, plain, scoped, maker)
   await ws.cleanup()
   const db = getDb()
   await db.delete(githubApp)
@@ -698,14 +701,14 @@ async function makeTask(
 ): Promise<MadeTask> {
   const pr = nextPr++
   github.prs.set(pr, fake)
-  const created = await ws.call("POST", "/workspaces/tasks", {
+  const created = await maker.call("POST", "/workspaces/tasks", {
     projectId,
     title: `Task for PR ${pr}`,
   })
   const { task, code } = await read<{ task: { id: string }; code: string }>(
     created
   )
-  const patch = await ws.call("PATCH", `/workspaces/tasks/${task.id}`, {
+  const patch = await maker.call("PATCH", `/workspaces/tasks/${task.id}`, {
     prUrl: `https://github.com/acme/app/pull/${pr}`,
     status: status === "todo" ? undefined : status,
   })
@@ -1273,9 +1276,12 @@ describe("merging", () => {
       )?.details.merge
     ).toMatchObject({ method: null, sha: "landedcommit123" })
     await Bun.sleep(150)
-    expect(heard.some((note) => (note.targets ?? []).includes(task.id))).toBe(
-      true
-    )
+    expect(
+      heard.some(
+        (note) =>
+          note.kind === "change" && (note.targets ?? []).includes(task.id)
+      )
+    ).toBe(true)
   })
 
   test("a merge call cut off is checked again: merged completes the task, otherwise 502", async () => {
@@ -1385,6 +1391,91 @@ describe("merging", () => {
     const res = await ws.call("POST", `/workspaces/tasks/${task.id}/complete`)
     expect(res.status).toBe(200)
     expect((await read<{ task: TaskDetail }>(res)).task.status).toBe("done")
+  })
+})
+
+describe("reviewing the new changes (já revisei)", () => {
+  function reviewHead(
+    person: { call: TestWorkspace["call"] },
+    task: MadeTask,
+    headSha: string
+  ) {
+    return person.call("POST", `/workspaces/tasks/${task.id}/review-head`, {
+      headSha,
+    })
+  }
+
+  test("accepts the current head, lifts the blocker and records who did it", async () => {
+    heard.length = 0
+    const task = await makeTask({ head: "sha-rev-old1", runs: GREEN })
+    const fake = github.prs.get(task.pr)
+    if (fake) fake.head = "sha-rev-new1"
+    expect((await statusOf(ws, task)).status?.blockers).toContainEqual({
+      code: "head_moved",
+      reviewedSha: "sha-rev-old1",
+      headSha: "sha-rev-new1",
+    })
+
+    const res = await reviewHead(ws, task, "sha-rev-new1")
+    expect(res.status).toBe(200)
+    expect((await dbTask(task.id))?.reviewHeadSha).toBe("sha-rev-new1")
+    expect((await statusOf(ws, task)).status?.blockers).toEqual([])
+
+    const events = await read<{ items: { body: string | null }[] }>(
+      await ws.call("GET", `/workspaces/tasks/${task.id}/events`)
+    )
+    expect(events.items.map((event) => event.body)).toContain(
+      `revisou as mudanças novas do PR #${task.pr}`
+    )
+    const audit = await read<{ entries: WireAuditEntry[] }>(
+      await ws.call("GET", "/workspaces/audit?domain=task")
+    )
+    expect(
+      audit.entries.some(
+        (item) =>
+          item.action === "task.review_head" && item.target?.id === task.id
+      )
+    ).toBe(true)
+    await Bun.sleep(150)
+    expect(
+      heard.some(
+        (note) =>
+          note.kind === "change" && (note.targets ?? []).includes(task.id)
+      )
+    ).toBe(true)
+  })
+
+  test("refuses a head that is not the current one, and a PR no longer open", async () => {
+    const task = await makeTask({ head: "sha-rev-old2", runs: GREEN })
+    const fake = github.prs.get(task.pr)
+    if (fake) fake.head = "sha-rev-new2"
+    expect(
+      await refusal(await reviewHead(ws, task, "sha-rev-old2"))
+    ).toMatchObject({
+      status: 409,
+      code: "HEAD_MOVED",
+      headSha: "sha-rev-new2",
+    })
+    expect((await dbTask(task.id))?.reviewHeadSha).toBe("sha-rev-old2")
+    if (fake) fake.state = "closed"
+    expect(
+      await refusal(await reviewHead(ws, task, "sha-rev-new2"))
+    ).toMatchObject({ status: 409, code: "NOT_MERGEABLE" })
+  })
+
+  test("needs task.merge and the project, and a task in review or approved", async () => {
+    const task = await makeTask({ head: "sha-rev-old3", runs: GREEN })
+    expect((await reviewHead(plain, task, "sha-rev-old3")).status).toBe(403)
+    expect((await reviewHead(scoped, task, "sha-rev-old3")).status).toBe(404)
+    const todo = await makeTask({ head: "sha-rev-todo", runs: GREEN }, "todo")
+    expect(
+      await refusal(await reviewHead(ws, todo, "sha-rev-todo"))
+    ).toMatchObject({ status: 409, code: "INVALID_STATUS" })
+    const approved = await makeTask(
+      { head: "sha-rev-appr", runs: GREEN },
+      "approved"
+    )
+    expect((await reviewHead(ws, approved, "sha-rev-appr")).status).toBe(200)
   })
 })
 

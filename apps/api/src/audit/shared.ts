@@ -50,6 +50,7 @@ export const AUDIT_ACTIONS = {
   "task.complete": { risk: "low" },
   "task.merge": { risk: "high" },
   "task.pr": { risk: "low" },
+  "task.review_head": { risk: "medium" },
   "task.image_add": { risk: "low" },
   "task.image_remove": { risk: "low" },
   "task.delivery_image_add": { risk: "low" },
