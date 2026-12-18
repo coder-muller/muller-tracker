@@ -9,6 +9,7 @@ import {
   LazyPasskeyNudge,
   preloadPasskeyNudge,
 } from "@/components/shell/lazy-passkey-nudge"
+import { useSettingsShortcut } from "@/components/shell/settings-shortcut"
 import { preloadAuthClient } from "@/lib/auth/lazy-client"
 import { whenIdle } from "@/lib/idle"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
@@ -28,6 +29,7 @@ export function AppShell() {
     select: (location) => location.pathname.startsWith("/projects"),
   })
   useWorkspaceRecovery()
+  useSettingsShortcut()
   // Sign-out, switching workspaces and the like call the auth client, which is
   // not on the first-paint path: it loads once the page is idle.
   useEffect(() => whenIdle(preloadAuthClient, 3000), [])

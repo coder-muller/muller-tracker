@@ -36,7 +36,11 @@ export function keysForWorkspaceTopics(
     } else if (topic === "audit") {
       // Every filtered view of the log, under one prefix; `flush` reads only
       // the first page of the ones on screen.
-      keys.push(queryKeys.auditLogs(workspaceId))
+      // The agents of its "who" filter change with it: a first action shows up.
+      keys.push(
+        queryKeys.auditLogs(workspaceId),
+        queryKeys.auditAgents(workspaceId)
+      )
     } else if (topic === "projects") {
       keys.push(queryKeys.projects(workspaceId))
     } else if (topic === "tasks") {
@@ -94,6 +98,7 @@ export function allKeys(workspaceId: string | null): QueryKey[] {
           queryKeys.current(workspaceId),
           queryKeys.members(workspaceId),
           queryKeys.auditLogs(workspaceId),
+          queryKeys.auditAgents(workspaceId),
           queryKeys.projects(workspaceId),
           queryKeys.tasks(workspaceId),
         ]

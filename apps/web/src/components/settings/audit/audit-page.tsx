@@ -13,7 +13,7 @@ import { EmptyState } from "@/components/workspaces/empty-state"
 import { PageContainer } from "@/components/workspaces/page-container"
 import { PageHeader } from "@/components/workspaces/page-header"
 import { apiErrorMessage } from "@/lib/api"
-import { useAuditLog } from "@/lib/audit/queries"
+import { useAuditAgents, useAuditLog } from "@/lib/audit/queries"
 import type { AuditSearch } from "@/lib/audit/search"
 import { useSessionUser } from "@/lib/auth/use-session-user"
 import { useWorkspaceMembers } from "@/lib/workspaces/queries"
@@ -37,6 +37,7 @@ export function AuditPage() {
   const workspaceId = useActiveWorkspaceId()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const members = useWorkspaceMembers().data?.members
+  const agents = useAuditAgents().data
 
   const log = useAuditLog(search)
   const { fetchNextPage } = log
@@ -89,6 +90,7 @@ export function AuditPage() {
           <AuditFilters
             search={search}
             members={members}
+            agents={agents}
             headingRef={headingRef}
             onChange={change}
             onClear={clear}

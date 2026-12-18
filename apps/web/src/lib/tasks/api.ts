@@ -118,8 +118,14 @@ export function createPrintUploadUrl(
   )
 }
 
-export function attachPrint(id: string, key: string) {
-  return unwrap(tasks[":id"].images.$put({ param: { id }, json: { key } }))
+/** `creation`: the print was sent along with creating the task (one history entry, not two). */
+export function attachPrint(id: string, key: string, creation = false) {
+  return unwrap(
+    tasks[":id"].images.$put({
+      param: { id },
+      json: creation ? { key, creation } : { key },
+    })
+  )
 }
 
 export async function createProject(json: {

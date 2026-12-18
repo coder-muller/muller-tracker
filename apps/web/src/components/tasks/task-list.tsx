@@ -1,4 +1,11 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -84,6 +91,20 @@ export function TaskList({
     [projects]
   )
   const rowCount = view.rows.length
+  // One width for every code column in the list, so groups line up too.
+  const codeChars = useMemo(() => {
+    let longest = 0
+    for (const row of view.rows) {
+      const project = byId.get(row.projectId)
+      if (project && row.number > 0) {
+        longest = Math.max(longest, taskCode(project.key, row.number).length)
+      }
+    }
+    return longest
+  }, [view.rows, byId])
+  const codeStyle: CSSProperties & Record<"--code-chars", number> = {
+    "--code-chars": codeChars,
+  }
   const virtual = rowCount > VIRTUALIZE_AFTER
 
   const renderRow = (row: Row) => {
@@ -167,6 +188,7 @@ export function TaskList({
   return (
     <div
       ref={setScroller}
+      style={codeStyle}
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
     >
       {body}

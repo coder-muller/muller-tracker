@@ -143,7 +143,6 @@ function LookDialogBody({
       } else if (logoDropped) {
         await logoOps.remove?.()
       }
-      toast.success("Logo atualizado")
       onClose()
     } catch (failure) {
       toast.error(

@@ -5,6 +5,7 @@ import type { WireAuditEntry } from "api/audit-shared"
 
 import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 
+import { AgentAvatar } from "@/components/agents/agent-avatar"
 import { EntryDetails } from "@/components/settings/audit/audit-details"
 import { RiskBadge } from "@/components/settings/audit/risk-mark"
 import { MemberAvatar } from "@/components/workspaces/member-avatar"
@@ -20,6 +21,11 @@ const CLOSE_SECONDS = 0.14
 const ARRIVE_SECONDS = 0.22
 
 function ActorFace({ actor }: { actor: WireAuditEntry["actor"] }) {
+  if (actor?.agent) {
+    return (
+      <AgentAvatar name={actor.name} avatar={actor.agent.avatar} size={32} />
+    )
+  }
   if (actor) return <MemberAvatar name={actor.name} image={actor.image} />
   return (
     <Avatar>
