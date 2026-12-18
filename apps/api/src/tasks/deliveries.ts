@@ -241,18 +241,30 @@ export async function attachDeliveryImages(input: {
         'Screenshots can only be added to a delivery while the task is "Para revisar". Read it with get_task to see where it stands.'
       )
     }
-    const [delivery] = await tx
+    const [latest] = await tx
       .select({
         id: taskDeliveries.id,
         round: taskDeliveries.round,
         actorKeyId: taskDeliveries.actorKeyId,
-        count: sql<number>`(select count(*)::int from ${taskDeliveryImages} where ${taskDeliveryImages.deliveryId} = ${taskDeliveries.id})`,
-        next: sql<number>`(select coalesce(max(${taskDeliveryImages.position}) + 1, 0)::int from ${taskDeliveryImages} where ${taskDeliveryImages.deliveryId} = ${taskDeliveries.id})`,
       })
       .from(taskDeliveries)
       .where(eq(taskDeliveries.taskId, input.taskId))
       .orderBy(desc(taskDeliveries.round))
       .limit(1)
+    const [counted] = latest
+      ? await tx
+          .select({
+            count: sql<number>`count(*)::int`,
+            next: sql<number>`coalesce(max(${taskDeliveryImages.position}) + 1, 0)::int`,
+          })
+          .from(taskDeliveryImages)
+          .where(eq(taskDeliveryImages.deliveryId, latest.id))
+      : []
+    const delivery = latest && {
+      ...latest,
+      count: counted?.count ?? 0,
+      next: counted?.next ?? 0,
+    }
     if (!delivery) {
       throw new ApiError(
         409,
