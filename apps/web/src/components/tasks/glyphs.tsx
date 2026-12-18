@@ -1,7 +1,8 @@
-import type { ReactNode } from "react"
+import { Fragment, type ReactNode } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { isSymbolKey, parseKeys } from "@/lib/tasks/kbd"
 import type { TaskPriority, TaskStatus } from "@/lib/tasks/shared"
 
 /** Every pane header shares this height, so their hairlines meet across columns. */
@@ -186,22 +187,91 @@ export function PriorityIcon({
   )
 }
 
-export function Kbd({
+const KEY_CAP =
+  "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border px-[5px] font-sans text-[11px] leading-none font-medium tabular-nums"
+
+/** `default` sits on the page; `primary` on the solid button (reads as the button's own ink, not as a faded string). */
+const KEY_TONE = {
+  default:
+    "bg-muted/60 text-muted-foreground shadow-[inset_0_-1px_0_color-mix(in_oklch,var(--foreground)_9%,transparent)]",
+  primary:
+    "border-transparent bg-[color-mix(in_oklch,var(--primary-foreground)_16%,transparent)] text-[color-mix(in_oklch,var(--primary-foreground)_72%,transparent)] shadow-[inset_0_-1px_0_color-mix(in_oklch,var(--primary-foreground)_18%,transparent)]",
+} as const
+
+/** The symbols are drawn a hair larger so they weigh the same as a letter. */
+const SYMBOL_CAP = "px-0 text-[12px]"
+
+function KeyCap({
   children,
+  tone,
   className,
 }: {
   children: ReactNode
-  className?: string
+  tone: keyof typeof KEY_TONE
+  className?: string | undefined
 }) {
+  const symbol = typeof children === "string" && isSymbolKey(children)
   return (
     <kbd
-      className={cn(
-        "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border bg-muted/60 px-1 font-sans text-[11px] leading-none font-medium text-muted-foreground",
-        className
-      )}
+      className={cn(KEY_CAP, KEY_TONE[tone], symbol && SYMBOL_CAP, className)}
     >
       {children}
     </kbd>
+  )
+}
+
+/**
+ * A shortcut as key caps: `⌘⇧↵` is one cap per key, 2px apart, and `J / K`
+ * is two groups. A single key is just one cap. `className` goes on the outer
+ * element, so a hint hides or fades as one piece.
+ */
+export function Kbd({
+  children,
+  tone = "default",
+  className,
+}: {
+  children: ReactNode
+  tone?: keyof typeof KEY_TONE
+  className?: string
+}) {
+  if (typeof children !== "string") {
+    return (
+      <KeyCap tone={tone} className={className}>
+        {children}
+      </KeyCap>
+    )
+  }
+  const groups = parseKeys(children)
+  if (groups.length === 1 && groups[0]?.length === 1) {
+    return (
+      <KeyCap tone={tone} className={className}>
+        {groups[0][0]}
+      </KeyCap>
+    )
+  }
+  return (
+    <span
+      className={cn("inline-flex items-center gap-1 align-middle", className)}
+    >
+      {groups.map((caps, index) => (
+        // oxlint-disable-next-line react/no-array-index-key -- the groups never reorder
+        <Fragment key={index}>
+          {index > 0 ? (
+            <span aria-hidden className="text-[11px] text-muted-foreground/60">
+              /
+            </span>
+          ) : null}
+          <kbd className="inline-flex items-center gap-[2px]">
+            {caps.map((cap, capIndex) => (
+              // oxlint-disable-next-line react/no-array-index-key -- the caps never reorder
+              <KeyCap key={capIndex} tone={tone}>
+                {cap}
+              </KeyCap>
+            ))}
+          </kbd>
+        </Fragment>
+      ))}
+    </span>
   )
 }
 

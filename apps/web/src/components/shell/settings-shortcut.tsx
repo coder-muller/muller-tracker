@@ -58,7 +58,7 @@ export function SettingsShortcutHint() {
   return (
     <span
       aria-hidden
-      className="ml-auto hidden items-center gap-0.5 sm:inline-flex pointer-coarse:hidden"
+      className="ml-auto hidden items-center gap-[2px] sm:inline-flex pointer-coarse:hidden"
     >
       <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd>
       <Kbd>{mac ? "⇧" : "Shift"}</Kbd>
