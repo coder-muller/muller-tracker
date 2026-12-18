@@ -22,6 +22,7 @@ import { Route as AuthedOnboardingRouteImport } from './routes/_authed.onboardin
 import { Route as InviteIdRouteImport } from './routes/invite.$id'
 import { Route as AuthedShellAccountRouteImport } from './routes/_authed._shell.account'
 import { Route as AuthedShellInboxRouteImport } from './routes/_authed._shell.inbox'
+import { Route as AuthedShellInvitationsRouteImport } from './routes/_authed._shell.invitations'
 import { Route as AuthedShellProjectsRouteImport } from './routes/_authed._shell.projects'
 import { Route as AuthedShellSettingsRouteImport } from './routes/_authed._shell.settings'
 import { Route as AuthedShellProjectsIndexRouteImport } from './routes/_authed._shell.projects.index'
@@ -96,6 +97,11 @@ const AuthedShellAccountRoute = AuthedShellAccountRouteImport.update({
 const AuthedShellInboxRoute = AuthedShellInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => AuthedShellRoute,
+} as any)
+const AuthedShellInvitationsRoute = AuthedShellInvitationsRouteImport.update({
+  id: '/invitations',
+  path: '/invitations',
   getParentRoute: () => AuthedShellRoute,
 } as any)
 const AuthedShellProjectsRoute = AuthedShellProjectsRouteImport.update({
@@ -185,6 +191,7 @@ export interface FileRoutesByFullPath {
   '/invite/$id': typeof InviteIdRoute
   '/account': typeof AuthedShellAccountRoute
   '/inbox': typeof AuthedShellInboxRoute
+  '/invitations': typeof AuthedShellInvitationsRoute
   '/projects': typeof AuthedShellProjectsRouteWithChildren
   '/settings': typeof AuthedShellSettingsRouteWithChildren
   '/projects/$key': typeof AuthedShellProjectsKeyRouteWithChildren
@@ -210,6 +217,7 @@ export interface FileRoutesByTo {
   '/invite/$id': typeof InviteIdRoute
   '/account': typeof AuthedShellAccountRoute
   '/inbox': typeof AuthedShellInboxRoute
+  '/invitations': typeof AuthedShellInvitationsRoute
   '/projects/$key': typeof AuthedShellProjectsKeyRouteWithChildren
   '/settings/account': typeof AuthedShellSettingsAccountRoute
   '/settings/agents': typeof AuthedShellSettingsAgentsRoute
@@ -237,6 +245,7 @@ export interface FileRoutesById {
   '/invite/$id': typeof InviteIdRoute
   '/_authed/_shell/account': typeof AuthedShellAccountRoute
   '/_authed/_shell/inbox': typeof AuthedShellInboxRoute
+  '/_authed/_shell/invitations': typeof AuthedShellInvitationsRoute
   '/_authed/_shell/projects': typeof AuthedShellProjectsRouteWithChildren
   '/_authed/_shell/settings': typeof AuthedShellSettingsRouteWithChildren
   '/_authed/_shell/projects/$key': typeof AuthedShellProjectsKeyRouteWithChildren
@@ -264,6 +273,7 @@ export interface FileRouteTypes {
     | '/invite/$id'
     | '/account'
     | '/inbox'
+    | '/invitations'
     | '/projects'
     | '/settings'
     | '/projects/$key'
@@ -289,6 +299,7 @@ export interface FileRouteTypes {
     | '/invite/$id'
     | '/account'
     | '/inbox'
+    | '/invitations'
     | '/projects/$key'
     | '/settings/account'
     | '/settings/agents'
@@ -315,6 +326,7 @@ export interface FileRouteTypes {
     | '/invite/$id'
     | '/_authed/_shell/account'
     | '/_authed/_shell/inbox'
+    | '/_authed/_shell/invitations'
     | '/_authed/_shell/projects'
     | '/_authed/_shell/settings'
     | '/_authed/_shell/projects/$key'
@@ -428,6 +440,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof AuthedShellInboxRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
+    '/_authed/_shell/invitations': {
+      id: '/_authed/_shell/invitations'
+      path: '/invitations'
+      fullPath: '/invitations'
+      preLoaderRoute: typeof AuthedShellInvitationsRouteImport
       parentRoute: typeof AuthedShellRoute
     }
     '/_authed/_shell/projects': {
@@ -595,6 +614,7 @@ const AuthedShellSettingsRouteWithChildren =
 interface AuthedShellRouteChildren {
   AuthedShellAccountRoute: typeof AuthedShellAccountRoute
   AuthedShellInboxRoute: typeof AuthedShellInboxRoute
+  AuthedShellInvitationsRoute: typeof AuthedShellInvitationsRoute
   AuthedShellProjectsRoute: typeof AuthedShellProjectsRouteWithChildren
   AuthedShellSettingsRoute: typeof AuthedShellSettingsRouteWithChildren
 }
@@ -602,6 +622,7 @@ interface AuthedShellRouteChildren {
 const AuthedShellRouteChildren: AuthedShellRouteChildren = {
   AuthedShellAccountRoute: AuthedShellAccountRoute,
   AuthedShellInboxRoute: AuthedShellInboxRoute,
+  AuthedShellInvitationsRoute: AuthedShellInvitationsRoute,
   AuthedShellProjectsRoute: AuthedShellProjectsRouteWithChildren,
   AuthedShellSettingsRoute: AuthedShellSettingsRouteWithChildren,
 }

@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { useNavigate } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { IconMailOpened } from "@tabler/icons-react"
@@ -12,6 +13,10 @@ import { WorkspaceLogo } from "@/components/workspaces/workspace-logo"
 import { apiErrorMessage } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { useMyInvitations } from "@/lib/workspaces/queries"
+import {
+  isPendingInvitation,
+  withArrivals,
+} from "@/lib/workspaces/pending-invitations"
 import { PRESET_LABEL } from "@/lib/workspaces/member-access"
 import type { MyInvitation } from "@/lib/workspaces/types"
 import {
@@ -36,14 +41,31 @@ export function InvitationsList() {
   )
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
   const [busy, setBusy] = useState<string | null>(null)
+  const statusRefs = useRef(new Map<string, HTMLSpanElement>())
   const accept = useAcceptInvitation()
   const reject = useRejectInvitation()
   const open = useSetActiveWorkspace()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  // The clock expiry is checked against. It ticks once a minute, so an
+  // invitation that runs out while the page is open leaves on its own.
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
-  // Take the first answer as the list; later refetches do not reshuffle it.
-  if (frozen === null && query.data) setFrozen(query.data)
+  // Take the first answer as the list. Later refetches do not reshuffle it: an
+  // invitation that arrives while the page is open joins the top, and one the
+  // server drops (revoked, expired) leaves unless it was answered here.
+  if (query.data) {
+    const next = withArrivals(
+      frozen,
+      query.data,
+      (id) => outcomes[id] !== undefined || id === busy
+    )
+    if (next !== frozen) setFrozen([...next])
+  }
 
   async function answer(invitation: MyInvitation, outcome: Outcome) {
     setBusy(invitation.id)
@@ -53,7 +75,12 @@ export function InvitationsList() {
       } else {
         await reject.mutateAsync({ invitationId: invitation.id })
       }
-      setOutcomes((current) => ({ ...current, [invitation.id]: outcome }))
+      // The answered row swaps its buttons out, so move focus to its status
+      // text before the buttons (and the focus on them) go away.
+      flushSync(() => {
+        setOutcomes((current) => ({ ...current, [invitation.id]: outcome }))
+      })
+      statusRefs.current.get(invitation.id)?.focus()
       // The invite page behind the e-mailed link now says something else.
       void queryClient.invalidateQueries({
         queryKey: queryKeys.invitation(invitation.id),
@@ -110,11 +137,19 @@ export function InvitationsList() {
     )
   }
 
-  if (frozen.length === 0) {
+  // An unanswered invitation that has expired while the page is open is hidden
+  // once the clock below catches up; the answered ones stay until the page is left.
+  const visible = frozen.filter(
+    (invitation) =>
+      outcomes[invitation.id] !== undefined ||
+      isPendingInvitation(invitation, now)
+  )
+
+  if (visible.length === 0) {
     return (
       <EmptyState
         icon={IconMailOpened}
-        title="Nenhum convite por enquanto"
+        title="Nenhum convite pendente"
         description="Quando alguém convidar você para um workspace, o convite aparece aqui."
       />
     )
@@ -124,7 +159,7 @@ export function InvitationsList() {
     // One card of rows, like the rest of the settings, so the invitations
     // stand off the page instead of sitting on it.
     <ul className="divide-y overflow-hidden rounded-xl border bg-card text-card-foreground">
-      {frozen.map((invitation) => {
+      {visible.map((invitation) => {
         const outcome = outcomes[invitation.id]
         const isBusy = busy === invitation.id
 
@@ -143,13 +178,27 @@ export function InvitationsList() {
               <span className="truncate text-sm font-medium">
                 {invitation.workspace.name}
               </span>
-              <span className="truncate text-xs text-muted-foreground">
+              <span
+                ref={(element) => {
+                  if (element) statusRefs.current.set(invitation.id, element)
+                  else statusRefs.current.delete(invitation.id)
+                }}
+                tabIndex={-1}
+                className="truncate text-xs text-muted-foreground outline-none"
+              >
                 {outcome === "accepted"
                   ? "Você entrou neste workspace."
                   : outcome === "rejected"
                     ? "Convite recusado."
-                    : `${PRESET_LABEL[invitation.preset]} · de ${invitation.inviterName} · expira em ${DAY.format(new Date(invitation.expiresAt))}`}
+                    : `${PRESET_LABEL[invitation.preset]} · de ${invitation.inviterName}`}
               </span>
+              {outcome === undefined ? (
+                // Its own line and never cut, so a long inviter name cannot hide
+                // the date on a narrow screen.
+                <span className="text-xs whitespace-nowrap text-muted-foreground">
+                  expira em {DAY.format(new Date(invitation.expiresAt))}
+                </span>
+              ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
               {outcome === "accepted" ? (
@@ -157,6 +206,7 @@ export function InvitationsList() {
                   size="sm"
                   className="max-md:h-11 max-sm:flex-1"
                   disabled={isBusy}
+                  aria-label={`Abrir workspace ${invitation.workspace.name}`}
                   onClick={() => void openWorkspace(invitation)}
                 >
                   Abrir workspace
@@ -168,6 +218,7 @@ export function InvitationsList() {
                     size="sm"
                     className="max-md:h-11 max-sm:flex-1"
                     disabled={isBusy}
+                    aria-label={`Recusar convite para ${invitation.workspace.name}`}
                     onClick={() => void answer(invitation, "rejected")}
                   >
                     Recusar
@@ -176,6 +227,7 @@ export function InvitationsList() {
                     size="sm"
                     className="max-md:h-11 max-sm:flex-1"
                     disabled={isBusy}
+                    aria-label={`Aceitar convite para ${invitation.workspace.name}`}
                     onClick={() => void answer(invitation, "accepted")}
                   >
                     Aceitar

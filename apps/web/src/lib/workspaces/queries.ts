@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query"
 import { api, unwrap } from "@/lib/api"
 import type { authClient } from "@/lib/auth/client"
 import { queryKeys } from "@/lib/query-keys"
+import { isPendingInvitation } from "@/lib/workspaces/pending-invitations"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
 import type {
   CurrentWorkspace,
@@ -71,10 +72,12 @@ export function useMyInvitations() {
       const { invitations } = await unwrap(api.api.account.invitations.$get())
       return invitations
     },
-    select: (invitations) =>
-      invitations.filter(
-        (invitation) => new Date(invitation.expiresAt).getTime() > Date.now()
-      ),
+    select: (invitations) => {
+      const now = Date.now()
+      return invitations.filter((invitation) =>
+        isPendingInvitation(invitation, now)
+      )
+    },
   })
 }
 
