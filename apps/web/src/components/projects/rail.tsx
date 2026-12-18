@@ -201,6 +201,11 @@ export function Rail({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
+        {projects?.length === 0 && !compact ? (
+          <p className="px-2 py-1.5 text-xs text-muted-foreground">
+            Nenhum projeto ainda
+          </p>
+        ) : null}
         {projects
           ? projects.map((project, index) => (
               <RailItem

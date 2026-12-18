@@ -1,5 +1,11 @@
-import { IconChevronRight, IconPlus, IconStack2 } from "@tabler/icons-react"
+import {
+  IconChevronRight,
+  IconFolderPlus,
+  IconPlus,
+  IconStack2,
+} from "@tabler/icons-react"
 
+import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import {
   ContextMenu,
@@ -12,6 +18,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { ProjectLogo } from "@/components/projects/project-logo"
 import { PANE_HEADER, ReviewDot } from "@/components/tasks/glyphs"
+import { EmptyState } from "@/components/workspaces/empty-state"
 import type { Project } from "@/lib/tasks/shared"
 import type { ProjectCount } from "@/lib/tasks/view"
 
@@ -51,7 +58,12 @@ export function ProjectsScreen({
           <ReviewDot count={counts.get("all")?.review ?? 0} />
         </button>
       </div>
-      <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
+      <ul
+        className={cn(
+          "flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2",
+          projects?.length === 0 && "hidden"
+        )}
+      >
         {projects
           ? projects.map((project) => {
               const button = (
@@ -103,13 +115,29 @@ export function ProjectsScreen({
                 <Skeleton className="h-4 w-32" />
               </li>
             ))}
-        {projects?.length === 0 ? (
-          <li className="px-4 py-12 text-center text-sm text-muted-foreground">
-            Nenhum projeto ainda.
-          </li>
-        ) : null}
       </ul>
-      {canCreate ? (
+      {projects?.length === 0 ? (
+        <EmptyState
+          variant="plain"
+          icon={IconFolderPlus}
+          title={
+            canCreate ? "Crie seu primeiro projeto" : "Nenhum projeto ainda"
+          }
+          description={
+            canCreate
+              ? "Projetos agrupam as tarefas e dão o código delas, como CAL-14."
+              : "Peça a alguém com acesso para criar o primeiro projeto."
+          }
+          action={
+            canCreate ? (
+              <Button size="sm" onClick={onCreate}>
+                Novo projeto
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : null}
+      {canCreate && projects?.length !== 0 ? (
         <div className="shrink-0 border-t bg-background px-4 pt-3 pb-[max(env(safe-area-inset-bottom),12px)]">
           <button
             type="button"
