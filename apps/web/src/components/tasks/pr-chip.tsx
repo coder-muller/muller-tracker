@@ -1,25 +1,69 @@
-import { useState, type FormEvent } from "react"
 import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ClipboardEvent as ReactClipboardEvent,
+  type FormEvent,
+  type ReactNode,
+} from "react"
+import {
+  IconCopy,
   IconExternalLink,
   IconGitPullRequest,
+  IconLinkOff,
   IconPencil,
 } from "@tabler/icons-react"
 
-import { Button } from "@workspace/ui/components/button"
-import { Input } from "@workspace/ui/components/input"
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@workspace/ui/components/popover"
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@workspace/ui/components/context-menu"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { PROP_CHIP } from "@/components/tasks/glyphs"
-import { normalizePrUrl, prNumber } from "@/lib/tasks/format"
+import { Kbd, PROP_CHIP } from "@/components/tasks/glyphs"
+import { copyText } from "@/components/tasks/task-menus"
+import { parsePr, prParts } from "@/lib/tasks/links"
+import { toast } from "@/lib/toast"
+
+const INVALID = "Isso não parece um PR do GitHub"
+
+/** The field's shake when what was typed is not a PR (WAAPI: it restarts at once). */
+function shake(element: HTMLElement | null) {
+  if (!element) return
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  element.animate(
+    [
+      { transform: "translateX(0)" },
+      { transform: "translateX(-3px)", offset: 0.2 },
+      { transform: "translateX(3px)", offset: 0.4 },
+      { transform: "translateX(-2px)", offset: 0.6 },
+      { transform: "translateX(1px)", offset: 0.8 },
+      { transform: "translateX(0)" },
+    ],
+    { duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+  )
+}
+
+function Mono({ children }: { children: ReactNode }) {
+  return <span className="font-mono text-xs">{children}</span>
+}
+
+/** "owner/repo #14" for the toast; the chip itself shows the repo only. */
+function prLabel(url: string) {
+  const parts = prParts(url)
+  return parts ? `${parts.owner}/${parts.repo} #${parts.number}` : url
+}
 
 /**
- * The task's PR: a link when there is one, and a way to paste or replace it
- * (the agent links it too). An empty field removes the link.
+ * The task's PR, with no editor beside it. With none, a quiet "Vincular PR"
+ * turns into a field in place; with one, a link to GitHub whose right-click
+ * menu opens it, copies it, swaps it or removes it. Pasting a PR link
+ * anywhere in the open task links it at once. Every change says so in a
+ * toast with "Desfazer".
  */
 export function PrChip({
   url,
@@ -30,114 +74,262 @@ export function PrChip({
   onSave: (url: string | null) => void
   disabled?: boolean
 }) {
-  const [open, setOpen] = useState(false)
-  const [value, setValue] = useState("")
-  const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState("")
+  const [invalid, setInvalid] = useState(false)
+  const [fresh, setFresh] = useState(false)
+  const root = useRef<HTMLSpanElement>(null)
+  const field = useRef<HTMLFormElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  // Set when the menu asks to swap the link: the field opens once the menu
+  // has finished closing, so focus is not fought over.
+  const swapAfterClose = useRef(false)
+  const refocus = useRef(false)
+
+  function commit(next: string | null) {
+    const before = url
+    // From the field, focus goes back to the chip it became.
+    refocus.current = editing
+    setEditing(false)
+    setInvalid(false)
+    if (next === before) return
+    onSave(next)
+    setFresh(next !== null)
+    const message =
+      next === null ? (
+        "Vínculo removido"
+      ) : before ? (
+        <span>
+          PR trocado: <Mono>{prLabel(next)}</Mono>
+        </span>
+      ) : (
+        <span>
+          PR vinculado: <Mono>{prLabel(next)}</Mono>
+        </span>
+      )
+    toast(message, {
+      duration: 6000,
+      action: {
+        label: "Desfazer",
+        onClick: () => {
+          setFresh(false)
+          onSave(before)
+        },
+      },
+    })
+  }
+
+  function open(initial: string) {
+    setDraft(initial)
+    setInvalid(false)
+    setEditing(true)
+  }
+
+  function close(returnFocus: boolean) {
+    refocus.current = returnFocus
+    setEditing(false)
+    setInvalid(false)
+    setDraft("")
+  }
+
+  function reject() {
+    setDraft("")
+    setInvalid(true)
+    shake(field.current)
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    const next = value.trim()
-    if (next === "") {
-      setOpen(false)
-      if (url !== null) onSave(null)
-      return
-    }
-    const canonical = normalizePrUrl(next)
-    if (!canonical) {
-      setError(
-        "Cole o link de um PR do GitHub, como github.com/org/repo/pull/12."
-      )
-      return
-    }
-    setOpen(false)
-    if (canonical !== url) onSave(canonical)
+    const next = parsePr(draft)
+    if (draft.trim() === "") close(true)
+    else if (next) commit(next)
+    else reject()
   }
 
-  const number = url ? prNumber(url) : null
+  // Esc or a click outside gives the chip back as it was.
+  function onFieldBlur() {
+    // Switching windows blurs the field too; that is not a click outside.
+    if (document.hasFocus()) close(false)
+  }
 
-  return (
-    <span className="flex items-center">
-      {url ? (
-        <a
-          href={url}
-          target="_blank"
-          rel="noreferrer noopener"
-          className={cn(PROP_CHIP, "pr-1.5")}
+  function onFieldPaste(event: ReactClipboardEvent<HTMLInputElement>) {
+    const text = event.clipboardData.getData("text/plain")
+    const next = parsePr(text)
+    if (next) {
+      event.preventDefault()
+      commit(next)
+    } else if (text.trim() !== "" && draft === "") {
+      event.preventDefault()
+      reject()
+    }
+  }
+
+  // "Trocar link…" opens the field with the address selected.
+  useEffect(() => {
+    if (editing) input.current?.select()
+  }, [editing])
+
+  // After the field closes by keyboard, focus goes back to the chip.
+  useEffect(() => {
+    if (editing || !refocus.current) return
+    refocus.current = false
+    root.current?.querySelector<HTMLElement>("a, button")?.focus()
+  }, [editing])
+
+  // Paste a PR anywhere in the task, except where text is being typed.
+  const linkPasted = useEffectEvent((next: string) => commit(next))
+  useEffect(() => {
+    if (disabled) return undefined
+    function onPaste(event: ClipboardEvent) {
+      const target = event.target
+      if (target instanceof HTMLElement) {
+        if (target.isContentEditable) return
+        if (target.closest("input, textarea, select, [role='dialog']")) return
+      }
+      const next = parsePr(event.clipboardData?.getData("text/plain") ?? "")
+      if (!next) return
+      event.preventDefault()
+      linkPasted(next)
+    }
+    document.addEventListener("paste", onPaste)
+    return () => document.removeEventListener("paste", onPaste)
+  }, [disabled])
+
+  const number = url ? prParts(url)?.number : null
+  const repo = url ? prParts(url)?.repo : null
+
+  if (editing) {
+    return (
+      <span ref={root} className="flex max-w-full items-center">
+        <form
+          ref={field}
+          onSubmit={submit}
+          className="flex h-7 w-[300px] max-w-full animate-grow-in items-center gap-1.5 rounded-md bg-muted pr-1 pl-2 focus-within:ring-2 focus-within:ring-ring/40 motion-reduce:animate-none max-md:h-9"
+        >
+          <IconGitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
+          <input
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the person just asked for the field
+            autoFocus
+            ref={input}
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              setInvalid(false)
+            }}
+            onBlur={onFieldBlur}
+            onPaste={onFieldPaste}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault()
+                event.stopPropagation()
+                close(true)
+              }
+            }}
+            placeholder={invalid ? INVALID : "Cole o link do PR…"}
+            aria-label="Link do PR"
+            aria-invalid={invalid || undefined}
+            inputMode="url"
+            enterKeyHint="go"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            className={cn(
+              "h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-[13px]",
+              invalid && "placeholder:text-destructive"
+            )}
+          />
+          <Kbd className="mr-1 max-md:hidden">esc</Kbd>
+          <span role="alert" className="sr-only">
+            {invalid ? INVALID : ""}
+          </span>
+        </form>
+      </span>
+    )
+  }
+
+  if (!url) {
+    return (
+      <span ref={root} className="flex items-center">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => open("")}
+          className={cn(PROP_CHIP, "disabled:pointer-events-none")}
         >
           <IconGitPullRequest className="size-3.5" />
-          {number ? `PR #${number}` : "Pull request"}
-          <IconExternalLink className="size-3 opacity-60" />
-        </a>
-      ) : null}
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next)
-          if (next) {
-            setValue(url ?? "")
-            setError(null)
-          }
+          Vincular PR
+        </button>
+      </span>
+    )
+  }
+
+  return (
+    <span ref={root} className="flex items-center">
+      <ContextMenu
+        key={url}
+        onOpenChangeComplete={(isOpen) => {
+          if (isOpen || !swapAfterClose.current) return
+          swapAfterClose.current = false
+          open(url)
         }}
       >
-        <PopoverTrigger
-          disabled={disabled}
-          aria-label={url ? "Trocar o link do PR" : "Vincular um PR"}
-          className={cn(PROP_CHIP, url && "-ml-1 px-1.5")}
-        >
-          {url ? (
-            <IconPencil className="size-3.5" />
-          ) : (
-            <>
-              <IconGitPullRequest className="size-3.5" />
-              Vincular PR
-            </>
-          )}
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className="w-[min(22rem,calc(100vw-2rem))] gap-3"
-        >
-          <form onSubmit={submit} className="flex flex-col gap-3">
-            <label htmlFor="pr-url" className="text-[13px] font-medium">
-              Link do PR
-            </label>
-            <Input
-              id="pr-url"
-              value={value}
-              onChange={(event) => {
-                setValue(event.target.value)
-                setError(null)
-              }}
-              placeholder="https://github.com/org/repo/pull/12"
-              inputMode="url"
-              autoComplete="off"
-              spellCheck={false}
-              enterKeyHint="done"
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? "pr-url-error" : undefined}
-              className="text-base md:text-[13px]"
-            />
-            {error ? (
-              <p id="pr-url-error" className="text-xs text-destructive">
-                {error}
-              </p>
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setOpen(false)}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" size="sm">
-                {value.trim() === "" && url ? "Remover" : "Salvar"}
-              </Button>
-            </div>
-          </form>
-        </PopoverContent>
-      </Popover>
+        <ContextMenuTrigger
+          render={
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer noopener"
+              onAnimationEnd={() => setFresh(false)}
+              className={cn(
+                PROP_CHIP,
+                "text-foreground",
+                fresh && "animate-land"
+              )}
+            >
+              <IconGitPullRequest className="size-3.5 text-muted-foreground" />
+              {repo ?? "Pull request"}
+              {number ? (
+                <span className="font-mono text-xs text-muted-foreground">
+                  #{number}
+                </span>
+              ) : null}
+            </a>
+          }
+        />
+        <ContextMenuContent>
+          <ContextMenuItem
+            onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+          >
+            <IconExternalLink />
+            Abrir no GitHub
+          </ContextMenuItem>
+          <ContextMenuItem
+            onClick={() => void copyText(url, "Link do PR copiado")}
+          >
+            <IconCopy />
+            Copiar link
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            disabled={disabled}
+            onClick={() => {
+              swapAfterClose.current = true
+            }}
+          >
+            <IconPencil />
+            Trocar link…
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            variant="destructive"
+            disabled={disabled}
+            onClick={() => commit(null)}
+          >
+            <IconLinkOff />
+            Remover vínculo
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
     </span>
   )
 }
