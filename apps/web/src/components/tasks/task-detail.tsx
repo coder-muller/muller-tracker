@@ -1,5 +1,10 @@
 import { memo, useEffect, useState } from "react"
-import { IconChevronRight, IconHistory, IconPencil } from "@tabler/icons-react"
+import {
+  IconChevronRight,
+  IconGitPullRequest,
+  IconHistory,
+  IconPencil,
+} from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -356,6 +361,15 @@ export const TaskDetail = memo(function TaskDetail({
           ) : (
             <BodySkeleton />
           )}
+
+          {data && !row.prUrl && !pending ? (
+            // A touch screen has no way to paste outside a field.
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground pointer-coarse:hidden">
+              <IconGitPullRequest className="size-3.5 shrink-0" />
+              Cole um link de PR em qualquer lugar da tarefa: ele é vinculado na
+              hora.
+            </p>
+          ) : null}
 
           <TaskImages
             images={data?.images ?? []}
