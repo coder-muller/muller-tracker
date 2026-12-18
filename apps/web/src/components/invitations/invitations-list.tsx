@@ -184,8 +184,15 @@ export function InvitationsList() {
                   ? "Você entrou neste workspace."
                   : outcome === "rejected"
                     ? "Convite recusado."
-                    : `${PRESET_LABEL[invitation.preset]} · de ${invitation.inviterName} · expira em ${DAY.format(new Date(invitation.expiresAt))}`}
+                    : `${PRESET_LABEL[invitation.preset]} · de ${invitation.inviterName}`}
               </span>
+              {outcome === undefined ? (
+                // Its own line and never cut, so a long inviter name cannot hide
+                // the date on a narrow screen.
+                <span className="text-xs whitespace-nowrap text-muted-foreground">
+                  expira em {DAY.format(new Date(invitation.expiresAt))}
+                </span>
+              ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-2 max-sm:w-full">
               {outcome === "accepted" ? (
