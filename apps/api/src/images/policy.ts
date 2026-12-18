@@ -60,7 +60,13 @@ const SLOTS: Record<ImageSlot, SlotPolicy> = {
   },
 }
 
-const SLOT_NAMES: ImageSlot[] = ["avatar", "logo", "project", "task", "delivery"]
+const SLOT_NAMES: ImageSlot[] = [
+  "avatar",
+  "logo",
+  "project",
+  "task",
+  "delivery",
+]
 
 /** The largest file a slot stores. */
 export function maxBytesOf(slot: ImageSlot) {

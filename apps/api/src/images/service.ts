@@ -104,7 +104,8 @@ export async function createUploadUrl(input: {
   const bucket = `image-upload:${input.slot}:${input.userId}`
   const perHour =
     input.slot === "task" || input.slot === "delivery"
-      ? TASK_UPLOAD_URLS_PER_HOUR : UPLOAD_URLS_PER_HOUR
+      ? TASK_UPLOAD_URLS_PER_HOUR
+      : UPLOAD_URLS_PER_HOUR
   const now = new Date()
 
   await getDb().transaction(async (tx) => {

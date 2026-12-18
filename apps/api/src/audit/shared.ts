@@ -51,6 +51,7 @@ export const AUDIT_ACTIONS = {
   "task.pr": { risk: "low" },
   "task.image_add": { risk: "low" },
   "task.image_remove": { risk: "low" },
+  "task.delivery_image_add": { risk: "low" },
   "task.delete": { risk: "high" },
   "agent.create": { risk: "medium" },
   "agent.update": { risk: "low" },
