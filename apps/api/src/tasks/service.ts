@@ -5,6 +5,7 @@ import { projects, taskEvents, tasks } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { Executor } from "../workspaces/db"
 import type { AuditChange } from "../audit/shared"
+import { scopeCondition, type ProjectScope } from "../workspaces/project-scope"
 import { eventRow, SYSTEM_ACTOR, type Actor, type NewEvent } from "./actor"
 import { announceTasksFromAgent } from "./announce"
 import { recordTaskAudit, statusChange } from "./audit"
@@ -137,6 +138,8 @@ function invalidStatus(message: string): never {
 export async function createTask(input: {
   organizationId: string
   projectId: string
+  /** What the actor may see: a project outside it is "not found". */
+  scope: ProjectScope
   title: string
   description?: string | undefined
   priority?: Priority | undefined
@@ -153,7 +156,8 @@ export async function createTask(input: {
         and(
           eq(projects.id, input.projectId),
           eq(projects.organizationId, input.organizationId),
-          isNull(projects.archivedAt)
+          isNull(projects.archivedAt),
+          scopeCondition(projects.id, input.scope)
         )
       )
       .returning({
@@ -478,22 +482,28 @@ export async function addComment(input: {
           eq(tasks.organizationId, input.organizationId)
         )
       )
-      .returning({ id: tasks.id })
+      .returning({ id: tasks.id, projectId: tasks.projectId })
     if (!row) return notFound()
     const [event] = await insertEvents(tx, { ...scope, actor: input.actor }, [
       { kind: "comment", body: input.body },
     ])
     return {
       taskId: input.taskId,
+      projectId: row.projectId,
       event: event ? wireEvent(event) : null,
       leaseEnded,
     }
   })
   if (outcome.leaseEnded) {
-    announceTasksFromAgent(input.organizationId, [input.taskId], {
-      counts: true,
-      audit: true,
-    })
+    announceTasksFromAgent(
+      input.organizationId,
+      [outcome.projectId],
+      [input.taskId],
+      {
+        counts: true,
+        audit: true,
+      }
+    )
   }
   return outcome
 }
@@ -502,8 +512,13 @@ export async function addComment(input: {
  * Tells the workspace the lease ended (the transaction that ended it is
  * committed) and gives back the error the agent must see.
  */
-function lapsedError(organizationId: string, taskId: string, error: ApiError) {
-  announceTasksFromAgent(organizationId, [taskId], {
+function lapsedError(
+  organizationId: string,
+  projectId: string,
+  taskId: string,
+  error: ApiError
+) {
+  announceTasksFromAgent(organizationId, [projectId], [taskId], {
     counts: true,
     audit: true,
   })
@@ -680,15 +695,27 @@ async function whileHeld<T>(
     const current = await lockTask(tx, scope)
     if (current.lapsed) {
       await expireLease(tx, scope, current.claimedByName)
-      return { error: notHeld({ ...current, status: "todo" }, doing) }
+      return {
+        error: notHeld({ ...current, status: "todo" }, doing),
+        projectId: current.projectId,
+      }
     }
     if (current.status !== "doing" || current.claimedByKeyId !== actor.keyId) {
       throw notHeld(current, doing)
     }
-    return { error: null, value: await run(tx, current) }
+    return {
+      error: null,
+      projectId: current.projectId,
+      value: await run(tx, current),
+    }
   })
   if (outcome.error) {
-    throw lapsedError(scope.organizationId, scope.taskId, outcome.error)
+    throw lapsedError(
+      scope.organizationId,
+      outcome.projectId,
+      scope.taskId,
+      outcome.error
+    )
   }
   return outcome.value
 }

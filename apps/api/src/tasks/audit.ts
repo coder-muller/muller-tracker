@@ -34,6 +34,7 @@ export async function recordTaskAudit(
 ) {
   const [row] = await tx
     .select({
+      projectId: projects.id,
       key: projects.key,
       number: tasks.number,
       title: tasks.title,
@@ -58,6 +59,7 @@ export async function recordTaskAudit(
     target: { id: scope.taskId, label: taskLabel(code, row.title) },
     details: {
       note: code,
+      projectId: row.projectId,
       ...extra,
       ...(changes.length > 0 ? { changes } : {}),
     },

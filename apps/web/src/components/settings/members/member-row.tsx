@@ -3,7 +3,12 @@ import { m } from "motion/react"
 import { IconChevronRight } from "@tabler/icons-react"
 
 import { MemberAvatar } from "@/components/workspaces/member-avatar"
-import { accessSummary } from "@/lib/workspaces/member-access"
+import { useProjects } from "@/lib/tasks/queries"
+import {
+  accessSummary,
+  presetKeyOf,
+  projectsSummary,
+} from "@/lib/workspaces/member-access"
 import type { WorkspaceMember } from "@/lib/workspaces/types"
 
 import { OwnerBadge, YouBadge } from "./member-parts"
@@ -37,6 +42,15 @@ export const MemberRow = memo(function MemberRow({
 }) {
   const summary = member.access ? accessSummary(member.access) : null
   const openable = member.isOwner || member.access !== null
+  const total = useProjects().data?.length ?? null
+  // "Acesso total" and the owner always see every project: nothing to say.
+  const projectLine =
+    member.projects &&
+    !member.isOwner &&
+    member.access &&
+    presetKeyOf(member.access) !== "full"
+      ? projectsSummary(member.projects, total)
+      : null
 
   const content = (
     <>
@@ -61,6 +75,11 @@ export const MemberRow = memo(function MemberRow({
             {/* A phone has room for the level only; the panel has the rest. */}
             <span className="md:hidden">{summary.split(" · ")[0]}</span>
             <span className="line-clamp-2 max-md:hidden">{summary}</span>
+            {projectLine ? (
+              <span className="block text-xs text-muted-foreground/80">
+                {projectLine}
+              </span>
+            ) : null}
           </span>
         ) : null}
       </span>

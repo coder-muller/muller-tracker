@@ -35,6 +35,7 @@ import {
   SavedIndicator,
   YouBadge,
 } from "./member-parts"
+import { MemberProjectsSection } from "./member-projects-section"
 import { Segmented } from "./segmented"
 
 const SINCE_FORMAT = new Intl.DateTimeFormat("pt-BR", {
@@ -271,6 +272,12 @@ export function MemberAccessPanel({
                 ) : null}
               </p>
             </section>
+
+            {/* "Acesso total" sees every project: nothing to choose. Someone
+                limited to some projects does not read what others see. */}
+            {preset === "full" || !viewer.seesAllProjects ? null : (
+              <MemberProjectsSection member={member} editable={editable} />
+            )}
 
             {PERMISSION_GROUPS.map((group) => (
               <section

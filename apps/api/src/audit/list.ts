@@ -10,9 +10,10 @@ import {
   type SQL,
 } from "drizzle-orm"
 
-import { auditLog, auditSnapshot, users } from "../db/schema"
+import { auditLog, auditSnapshot, projects, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { Executor } from "../workspaces/db"
+import type { ProjectScope } from "../workspaces/project-scope"
 import {
   actionsAtLeast,
   actionsIn,
@@ -36,6 +37,36 @@ export type AuditFilters = {
   agentId?: string
   cursor?: string
   limit?: number
+}
+
+/**
+ * Leaves out what a reader limited to some projects may not see: who sees
+ * which project (`member.projects`), a project's own entries (its id is the
+ * target) and every task entry of a project they cannot see. A task entry
+ * names its project in `details.projectId`; older entries only have the task
+ * code in the note, whose project key is looked up, and an entry that names
+ * neither is hidden when unsure.
+ */
+function auditScopeCondition(
+  organizationId: string,
+  scope: ProjectScope
+): SQL | undefined {
+  if (scope === null) return undefined
+  const ids = sql.param([...scope])
+  return sql`not (
+    ${auditLog.action} = 'member.projects'
+    or (${auditLog.action} like 'project.%'
+      and coalesce(${auditLog.targetId}, '') <> all(${ids}::text[]))
+    or (${auditLog.action} like 'task.%'
+      and not (
+        case when ${auditLog.details} ? 'projectId'
+          then ${auditLog.details}->>'projectId' = any(${ids}::text[])
+          else split_part(coalesce(${auditLog.details}->>'note', ''), '-', 1) in (
+            select ${projects.key} from ${projects}
+            where ${projects.organizationId} = ${organizationId}
+              and ${projects.id} = any(${ids}::text[]))
+        end))
+  )`
 }
 
 type Cursor = { at: Date; id: string }
@@ -63,6 +94,7 @@ export function decodeCursor(value: string): Cursor {
 export async function listAudit(
   executor: Executor,
   organizationId: string,
+  scope: ProjectScope,
   filters: AuditFilters = {}
 ): Promise<AuditPage> {
   const limit = Math.min(
@@ -72,6 +104,7 @@ export async function listAudit(
 
   const conditions: (SQL | undefined)[] = [
     eq(auditLog.organizationId, organizationId),
+    auditScopeCondition(organizationId, scope),
   ]
   // Every action is at least "low", so that filter would match everything.
   if (filters.risk && filters.risk !== "low") {
@@ -205,13 +238,18 @@ export async function listAuditAgents(
 export async function getAuditSnapshot(
   executor: Executor,
   organizationId: string,
+  scope: ProjectScope,
   entryId: string
 ): Promise<AuditSnapshot | null> {
   const [entry] = await executor
     .select({ id: auditLog.id })
     .from(auditLog)
     .where(
-      and(eq(auditLog.id, entryId), eq(auditLog.organizationId, organizationId))
+      and(
+        eq(auditLog.id, entryId),
+        eq(auditLog.organizationId, organizationId),
+        auditScopeCondition(organizationId, scope)
+      )
     )
     .limit(1)
   if (!entry) return null

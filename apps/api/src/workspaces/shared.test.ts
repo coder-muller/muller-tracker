@@ -106,8 +106,10 @@ describe("permissionEntries and diffPermissions", () => {
 })
 
 describe("presets", () => {
-  test("basic is nothing; full is everything", () => {
-    expect(ACCESS_PRESETS.basic).toEqual({ permissions: {} })
+  test("basic is the agent keys; full is everything", () => {
+    expect(ACCESS_PRESETS.basic).toEqual({
+      permissions: { agent: ["create"] },
+    })
     expect(ACCESS_PRESETS.full.permissions).toEqual(ALL_PERMISSIONS)
   })
 
@@ -115,6 +117,8 @@ describe("presets", () => {
     expect(presetOf(ACCESS_PRESETS.basic)).toBe("basic")
     expect(presetOf(ACCESS_PRESETS.full)).toBe("full")
     expect(presetOf({ permissions: { audit: ["read"] } })).toBe("custom")
+    // Básico with the agent keys turned off is no longer Básico.
+    expect(presetOf({ permissions: {} })).toBe("custom")
   })
 
   test("action order and unknown keys do not matter", () => {
@@ -127,6 +131,7 @@ describe("presets", () => {
           organization: ["update"],
           project: ["archive", "update", "create"],
           task: ["delete"],
+          agent: ["create"],
           // @ts-expect-error -- an unknown resource from an old client
           ac: ["read"],
         },

@@ -21,7 +21,7 @@ import { apiErrorMessage } from "@/lib/api"
 import { useAgentKeys, useRevokeAgentKey } from "@/lib/agents/queries"
 import { clientName } from "@/lib/agents/avatar"
 import { relativeTime } from "@/lib/tasks/format"
-import { useCurrentWorkspace } from "@/lib/workspaces/queries"
+import { useCan, useCurrentWorkspace } from "@/lib/workspaces/queries"
 import { toast } from "@/lib/toast"
 
 type AgentKey = NonNullable<ReturnType<typeof useAgentKeys>["data"]>[number]
@@ -39,6 +39,7 @@ export function AgentKeysList() {
   const keys = useAgentKeys()
   const revoke = useRevokeAgentKey()
   const isOwner = useCurrentWorkspace().data?.me.isOwner ?? false
+  const canCreate = useCan("agent", "create")
   const [revoking, setRevoking] = useState<AgentKey | null>(null)
   const [editing, setEditing] = useState<AgentKey | null>(null)
 
@@ -60,6 +61,13 @@ export function AgentKeysList() {
 
   return (
     <SettingsSection heading="Chaves" title="Chaves do workspace">
+      {!canCreate ? (
+        <p className="border-b px-4 py-3 text-[13px] text-pretty text-muted-foreground sm:px-5">
+          Você não pode mais usar chaves de agente: as chaves abaixo continuam
+          listadas, mas não funcionam até a permissão voltar. Dá para
+          revogá-las.
+        </p>
+      ) : null}
       {keys.isPending ? (
         <ul className="divide-y" aria-hidden>
           {[0, 1].map((index) => (

@@ -29,6 +29,7 @@ export const AUDIT_ACTIONS = {
   "member.leave": { risk: "low" },
   "member.update": { risk: "high" },
   "member.access": { risk: "high" },
+  "member.projects": { risk: "medium" },
   "member.remove": { risk: "high" },
   "invitation.create": { risk: "medium" },
   "invitation.resend": { risk: "low" },
@@ -124,6 +125,8 @@ export type AuditDetails = {
   email?: string
   count?: number
   note?: string
+  /** The project a task or project entry belongs to (who may see it). */
+  projectId?: string
   /** The agent whose claim an "expire" entry ended. */
   holder?: string
 }

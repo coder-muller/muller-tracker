@@ -53,12 +53,15 @@ type ChangeInput = {
   userId?: string | undefined
   /** Ids of the records touched; dropped when empty or over MAX_TARGETS. */
   targets?: readonly string[] | undefined
+  /** The projects the change is about (see `projects` in the message). */
+  projectIds?: readonly string[] | undefined
 }
 
 /** The notification `publishChange` sends, for callers batching several. */
 export function changeNotification(input: ChangeInput): Notification {
   const { workspaceId, topics, origin, actorId, userId, targets } = input
   const ids = targets ? [...new Set(targets)] : []
+  const projects = input.projectIds ? [...new Set(input.projectIds)] : []
   return {
     kind: "change",
     workspaceId,
@@ -67,6 +70,8 @@ export function changeNotification(input: ChangeInput): Notification {
     ...(actorId ? { actorId } : {}),
     ...(userId ? { userId } : {}),
     ...(ids.length > 0 && ids.length <= MAX_TARGETS ? { targets: ids } : {}),
+    // Writers name the one or few projects they touched, never over the cap.
+    ...(projects.length > 0 ? { projects } : {}),
   }
 }
 
@@ -146,7 +151,9 @@ export function publishFromRequest(
   topics: WorkspaceTopic[],
   audience: "workspace" | "actor" | { userId: string } = "workspace",
   /** The records touched, so clients refetch only those (see `targets`). */
-  targets?: readonly string[]
+  targets?: readonly string[],
+  /** The projects the change is about: streams limited to others skip it. */
+  projectIds?: readonly string[]
 ) {
   const { origin, actorId } = originOf(c)
   return publishChange({
@@ -155,6 +162,7 @@ export function publishFromRequest(
     origin,
     actorId,
     targets,
+    projectIds,
     userId:
       audience === "actor"
         ? actorId

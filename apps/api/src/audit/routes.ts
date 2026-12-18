@@ -33,6 +33,7 @@ export const auditRoutes = new Hono<WorkspaceEnv>()
     const page: AuditPage = await listAudit(
       db,
       workspace.organizationId,
+      workspace.projectScope,
       c.req.valid("query")
     )
     return c.json(page)
@@ -59,6 +60,7 @@ export const auditRoutes = new Hono<WorkspaceEnv>()
     const snapshot = await getAuditSnapshot(
       db,
       workspace.organizationId,
+      workspace.projectScope,
       entryId
     )
     if (!snapshot) throw new ApiError(404, "NOT_FOUND", "Entry not found")

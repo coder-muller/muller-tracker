@@ -85,6 +85,12 @@ const notificationSchema = z.discriminatedUnion("kind", [
      * change than MAX_TARGETS records, or a writer that does not say).
      */
     targets: z.array(targetSchema).min(1).max(MAX_TARGETS).optional(),
+    /**
+     * The projects the change is about. A stream of someone limited to some
+     * projects only hears a change that touches one of theirs; absent means it
+     * is not about a project (everyone hears it).
+     */
+    projects: z.array(targetSchema).min(1).max(MAX_TARGETS).optional(),
   }),
   // Something changed for one person: only their user room hears it.
   z.object({

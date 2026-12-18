@@ -26,6 +26,8 @@ export type CurrentWorkspace = {
     memberId: string
     isOwner: boolean
     permissions: PermissionMap
+    /** Nothing limits the projects they see. */
+    seesAllProjects: boolean
   }
 }
 
@@ -40,7 +42,14 @@ export type WorkspaceMember = {
   createdAt: string
   /** Null for the owner, who holds everything. */
   access: MemberAccess | null
+  /**
+   * The projects they see. Null when I may not read it (or for the owner,
+   * who sees every project).
+   */
+  projects: MemberProjects | null
 }
+
+export type MemberProjects = { allProjects: boolean; projectIds: string[] }
 
 export type WorkspaceInvitation = {
   id: string
