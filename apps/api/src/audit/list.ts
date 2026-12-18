@@ -40,9 +40,12 @@ export type AuditFilters = {
 }
 
 /**
- * Leaves out the entries about projects the reader may not see: a project's
- * own entries (its id is the target) and a removed task's (its code, which
- * starts with the project key, is the note).
+ * Leaves out what a reader limited to some projects may not see: who sees
+ * which project (`member.projects`), a project's own entries (its id is the
+ * target) and every task entry of a project they cannot see. A task entry
+ * names its project in `details.projectId`; older entries only have the task
+ * code in the note, whose project key is looked up, and an entry that names
+ * neither is hidden when unsure.
  */
 function auditScopeCondition(
   organizationId: string,
@@ -51,13 +54,18 @@ function auditScopeCondition(
   if (scope === null) return undefined
   const ids = sql.param([...scope])
   return sql`not (
-    (${auditLog.action} in ('project.create', 'project.update', 'project.archive')
+    ${auditLog.action} = 'member.projects'
+    or (${auditLog.action} like 'project.%'
       and coalesce(${auditLog.targetId}, '') <> all(${ids}::text[]))
-    or (${auditLog.action} = 'task.delete'
-      and split_part(coalesce(${auditLog.details}->>'note', ''), '-', 1) not in (
-        select ${projects.key} from ${projects}
-        where ${projects.organizationId} = ${organizationId}
-          and ${projects.id} = any(${ids}::text[])))
+    or (${auditLog.action} like 'task.%'
+      and not (
+        case when ${auditLog.details} ? 'projectId'
+          then ${auditLog.details}->>'projectId' = any(${ids}::text[])
+          else split_part(coalesce(${auditLog.details}->>'note', ''), '-', 1) in (
+            select ${projects.key} from ${projects}
+            where ${projects.organizationId} = ${organizationId}
+              and ${projects.id} = any(${ids}::text[]))
+        end))
   )`
 }
 

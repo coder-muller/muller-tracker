@@ -125,6 +125,8 @@ export type AuditDetails = {
   email?: string
   count?: number
   note?: string
+  /** The project a task or project entry belongs to (who may see it). */
+  projectId?: string
   /** The agent whose claim an "expire" entry ended. */
   holder?: string
 }

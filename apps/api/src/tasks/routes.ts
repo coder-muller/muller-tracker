@@ -425,7 +425,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
           id: ref.id,
           label: `${ref.code} ${removed.title}`.slice(0, 200),
         },
-        details: { note: ref.code },
+        details: { note: ref.code, projectId: ref.projectId },
         snapshot: {
           before: snapshotOf({
             id: ref.id,
