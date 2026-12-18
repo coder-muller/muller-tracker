@@ -43,8 +43,10 @@ export function AppToaster() {
       duration={TOAST_DURATION}
       visibleToasts={3}
       offset={{ bottom: 24, right: 24 }}
+      // On a phone the action footer (44px buttons, 10px padding) sits at the
+      // bottom: a toast there would cover the button pressed again next.
       mobileOffset={{
-        bottom: SAFE("bottom"),
+        bottom: `calc(${SAFE("bottom")} + 64px)`,
         left: SAFE("left"),
         right: SAFE("right"),
       }}

@@ -1,5 +1,7 @@
-import { memo, useEffect, useState } from "react"
+import { memo, useEffect, useMemo, useRef, useState } from "react"
+import { useRouterState } from "@tanstack/react-router"
 import {
+  IconChecks,
   IconChevronRight,
   IconFileUnknown,
   IconGitPullRequest,
@@ -32,10 +34,11 @@ import { EmptyState } from "@/components/workspaces/empty-state"
 import { apiErrorMessage } from "@/lib/api"
 import { clientName } from "@/lib/agents/avatar"
 import { describeEvent, relativeTime } from "@/lib/tasks/format"
+import { isHandoff, takeHandoff } from "@/lib/tasks/handoff"
 import { markSeen, useSeenEvent } from "@/lib/tasks/local"
 import { useUpdateTask } from "@/lib/tasks/mutations"
 import { dismissUpload, useTaskUploads } from "@/lib/tasks/prints"
-import { useTaskDetail } from "@/lib/tasks/queries"
+import { useTaskDetail, useTaskRows } from "@/lib/tasks/queries"
 import {
   DESCRIPTION_MAX,
   taskCode,
@@ -189,6 +192,15 @@ export const TaskDetail = memo(function TaskDetail({
   const save = (patch: Parameters<typeof update.mutate>[0]["patch"]) =>
     update.mutate({ id: row.id, patch })
 
+  // Arriving from a review (not from J/K or a click in the list): the content
+  // eases in once and the focus lands on the title. A new task replaces the
+  // old one at once, so pressing Aprovar again never waits on a transition.
+  const arrived = useMemo(() => isHandoff(row.id), [row.id])
+  const titleRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (takeHandoff(row.id)) titleRef.current?.focus({ preventScroll: true })
+  }, [row.id])
+
   return (
     <article className="flex h-full min-h-0 flex-col">
       <header className={cn(PANE_HEADER, "gap-2 pr-2 pl-3 md:pr-3 md:pl-6")}>
@@ -280,10 +292,18 @@ export const TaskDetail = memo(function TaskDetail({
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto flex max-w-[720px] flex-col gap-6 px-4 pt-6 pb-12 md:px-8 md:pt-8">
+        <div
+          key={row.id}
+          className={cn(
+            "mx-auto flex max-w-[720px] flex-col gap-6 px-4 pt-6 pb-12 md:px-8 md:pt-8",
+            arrived &&
+              "animate-[rise_160ms_var(--ease-out-strong)_backwards] [--rise:6px]"
+          )}
+        >
           <div className="flex flex-col gap-3">
             <TitleEditor
               key={row.id}
+              buttonRef={titleRef}
               title={row.title}
               disabled={pending}
               onSave={(title) => save({ title })}
@@ -400,6 +420,42 @@ export function NoTaskSelected({
   quiet?: boolean
   onBack?: () => void
 }) {
+  // Right after the last review of a project (and only while none is left):
+  // say so, instead of asking for a task that has nothing to show.
+  const finished = useRouterState({
+    select: (state) => state.location.state.reviewDone,
+  })
+  const rows = useTaskRows().data
+  const reviewed =
+    !missing &&
+    finished !== undefined &&
+    !rows?.some((row) => row.projectId === finished && row.status === "review")
+  const doneRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (reviewed) doneRef.current?.focus({ preventScroll: true })
+  }, [reviewed])
+
+  if (reviewed) {
+    return (
+      <div className="flex h-full flex-col">
+        <div className={PANE_HEADER} />
+        <div className="grid flex-1 place-items-center p-8">
+          <div
+            ref={doneRef}
+            tabIndex={-1}
+            className="w-full max-w-sm animate-[rise_160ms_var(--ease-out-strong)_backwards] outline-none [--rise:6px]"
+          >
+            <EmptyState
+              icon={IconChecks}
+              title="Nada mais para revisar"
+              description="Você revisou tudo neste projeto."
+            />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full flex-col">
       <div className={PANE_HEADER} />

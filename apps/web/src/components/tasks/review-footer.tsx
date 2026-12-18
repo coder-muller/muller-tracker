@@ -5,12 +5,9 @@ import { Button } from "@workspace/ui/components/button"
 import { Textarea } from "@workspace/ui/components/textarea"
 
 import { prNumber } from "@/lib/tasks/format"
-import {
-  useApproveTask,
-  useCompleteTask,
-  useReturnTask,
-} from "@/lib/tasks/mutations"
+import { useCompleteTask } from "@/lib/tasks/mutations"
 import type { TaskRow } from "@/lib/tasks/shared"
+import { useReviewHandoff } from "@/lib/tasks/use-review-handoff"
 
 /**
  * What the person decides once the agent is done. In "Para revisar": send it
@@ -18,9 +15,8 @@ import type { TaskRow } from "@/lib/tasks/shared"
  * Once approved: open the PR, merge it on GitHub, then mark it done.
  */
 export function ReviewFooter({ task }: { task: TaskRow }) {
-  const approve = useApproveTask()
+  const review = useReviewHandoff()
   const complete = useCompleteTask()
-  const giveBack = useReturnTask()
   const [returning, setReturning] = useState(false)
   const [comment, setComment] = useState("")
 
@@ -62,7 +58,7 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
     event.preventDefault()
     const text = comment.trim()
     if (!text) return
-    giveBack.mutate({ id: task.id, comment: text })
+    review.giveBack(task, text)
     setComment("")
     setReturning(false)
   }
@@ -127,7 +123,7 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
           </Button>
           <Button
             className="max-sm:h-11 max-sm:flex-1"
-            onClick={() => approve.mutate({ id: task.id })}
+            onClick={() => review.approve(task)}
           >
             Aprovar
           </Button>

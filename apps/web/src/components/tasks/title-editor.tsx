@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useRef, useState, type Ref } from "react"
 
 import { TITLE_MAX } from "@/lib/tasks/shared"
 
@@ -14,10 +14,13 @@ export function TitleEditor({
   title,
   onSave,
   disabled,
+  buttonRef,
 }: {
   title: string
   onSave: (title: string) => void
   disabled?: boolean
+  /** The title as a button, for whoever moves focus here on arrival. */
+  buttonRef?: Ref<HTMLButtonElement>
 }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(title)
@@ -37,6 +40,7 @@ export function TitleEditor({
     return (
       <h1 className="m-0">
         <button
+          ref={buttonRef}
           type="button"
           disabled={disabled}
           onClick={() => {
