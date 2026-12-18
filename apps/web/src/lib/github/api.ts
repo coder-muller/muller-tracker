@@ -50,6 +50,19 @@ export function mergeTask(
   )
 }
 
+/** "Já revisei": the person looked at what was pushed after the review. */
+export function acceptReviewedHead(
+  taskId: string,
+  headSha: string
+): Promise<{ task: TaskDetail }> {
+  return unwrap(
+    api.api.workspaces.tasks[":id"]["review-head"].$post({
+      param: { id: taskId },
+      json: { headSha },
+    })
+  )
+}
+
 export function fetchWorkspaceGithub(): Promise<WorkspaceGithub> {
   return unwrap(workspaceGithub.$get())
 }

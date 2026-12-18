@@ -146,7 +146,11 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
   const lead = status ? leadBlocker(status.blockers) : null
   const reason =
     status && lead && access.kind === "blocked" ? (
-      <ReasonButton status={status} blocker={lead} />
+      <ReasonButton
+        status={status}
+        blocker={lead}
+        review={task.prUrl ? { taskId: task.id, prUrl: task.prUrl } : undefined}
+      />
     ) : null
   const split =
     status && access.kind !== "unavailable" ? (

@@ -14,6 +14,11 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { CheckGlyph, PrGlyph } from "@/components/tasks/pr-glyphs"
 import {
+  canAcceptHead,
+  ReviewedButton,
+  type ReviewTarget,
+} from "@/components/tasks/reviewed-button"
+import {
   blockerText,
   checkDetail,
   checkTone,
@@ -75,7 +80,13 @@ const STATE_INK: Record<PrState, string> = {
 }
 
 /** What the card says: title, state, branches, size, every check and why the merge waits. */
-function PrCardBody({ status }: { status: PrStatus }) {
+function PrCardBody({
+  status,
+  review,
+}: {
+  status: PrStatus
+  review?: ReviewTarget | undefined
+}) {
   const blocker = leadBlocker(status.blockers)
   const finished = status.state === "merged" || status.state === "closed"
   return (
@@ -119,6 +130,13 @@ function PrCardBody({ status }: { status: PrStatus }) {
           {blockerText(blocker)}
         </p>
       ) : null}
+      {review && blocker?.code === "head_moved" && canAcceptHead(status) ? (
+        <ReviewedButton
+          target={review}
+          status={status}
+          className="mt-2 self-start"
+        />
+      ) : null}
     </div>
   )
 }
@@ -133,8 +151,11 @@ export function PrHoverCard({
   open,
   onOpenChange,
   contentId,
+  review,
   children,
 }: {
+  /** Where "Já revisei as mudanças" applies: only a task waiting for review or merge. */
+  review?: ReviewTarget | undefined
   status: PrStatus
   /** The card's DOM id, for what points at it (`aria-describedby`). */
   contentId?: string
@@ -156,7 +177,7 @@ export function PrHoverCard({
         id={contentId}
         className="w-[340px] max-w-[calc(100vw-16px)]"
       >
-        <PrCardBody status={status} />
+        <PrCardBody status={status} review={review} />
       </PreviewCardContent>
     </PreviewCard>
   )

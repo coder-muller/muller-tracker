@@ -6,8 +6,9 @@ import {
 } from "@tanstack/react-query"
 import type { MergeMethod, PrStatus, PrStatusResponse } from "api/github-shared"
 
-import { apiErrorMessage } from "@/lib/api"
+import { apiErrorMessage, isApiError } from "@/lib/api"
 import {
+  acceptReviewedHead,
   disconnectGithub,
   fetchAccountGithub,
   fetchAdminGithub,
@@ -17,6 +18,8 @@ import {
   unlinkInstallation,
 } from "@/lib/github/api"
 import { queryKeys } from "@/lib/query-keys"
+import { settleTask } from "@/lib/tasks/cache"
+import { refreshEventsHead } from "@/lib/tasks/refresh"
 import { toast } from "@/lib/toast"
 import { useActiveWorkspaceId } from "@/lib/workspaces/use-active-workspace-id"
 
@@ -68,6 +71,42 @@ export function useRefreshTaskPr() {
       // The status already on screen stays; the next focus refetch retries.
     }
   }
+}
+
+/**
+ * "Já revisei as mudanças": the head on screen becomes the reviewed one, and
+ * the status is read again so the merge unlocks. Waits for the server.
+ */
+export function useAcceptReviewedHead() {
+  const queryClient = useQueryClient()
+  const workspaceId = useActiveWorkspaceId()
+  const refreshStatus = useRefreshTaskPr()
+  return useMutation({
+    mutationFn: ({
+      taskId,
+      headSha,
+    }: {
+      taskId: string
+      prUrl: string
+      headSha: string
+    }) => acceptReviewedHead(taskId, headSha),
+    onSuccess: async ({ task }, { taskId, prUrl }) => {
+      settleTask(queryClient, workspaceId, task)
+      await Promise.all([
+        refreshStatus(taskId, prUrl),
+        refreshEventsHead(queryClient, workspaceId, taskId),
+      ])
+    },
+    onError: (error, { taskId, prUrl }) => {
+      // The PR moved again (or closed): what is on screen is out of date.
+      void refreshStatus(taskId, prUrl)
+      toast.error(
+        isApiError(error) && error.code === "HEAD_MOVED"
+          ? "O PR recebeu commits novos de novo. Veja o que mudou e revise outra vez."
+          : apiErrorMessage(error, "Não foi possível registrar a revisão.")
+      )
+    },
+  })
 }
 
 export function useWorkspaceGithub() {

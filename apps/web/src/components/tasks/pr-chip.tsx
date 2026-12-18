@@ -73,8 +73,11 @@ export function PrChip({
   url,
   onSave,
   disabled,
+  canReview = false,
 }: {
   taskId: string
+  /** The task waits for review or merge: its card offers "Já revisei as mudanças". */
+  canReview?: boolean
   url: string | null
   onSave: (url: string | null) => void
   disabled?: boolean
@@ -350,7 +353,16 @@ export function PrChip({
 
   return (
     <span ref={root} className="flex items-center">
-      {status ? <PrHoverCard status={status}>{menu}</PrHoverCard> : menu}
+      {status ? (
+        <PrHoverCard
+          status={status}
+          review={canReview ? { taskId, prUrl: url } : undefined}
+        >
+          {menu}
+        </PrHoverCard>
+      ) : (
+        menu
+      )}
     </span>
   )
 }

@@ -21,6 +21,11 @@ import { Kbd } from "@/components/tasks/glyphs"
 import { CheckGlyph } from "@/components/tasks/pr-glyphs"
 import { PrCardTrigger, PrHoverCard } from "@/components/tasks/pr-hover-card"
 import {
+  canAcceptHead,
+  ReviewedButton,
+  type ReviewTarget,
+} from "@/components/tasks/reviewed-button"
+import {
   blockerLabel,
   blockerText,
   mainLabel,
@@ -270,9 +275,12 @@ export function ReviewSplit({
 export function ReasonButton({
   status,
   blocker,
+  review,
 }: {
   status: PrStatus
   blocker: PrBlockerOfPr
+  /** Where "Já revisei as mudanças" applies; none outside a task waiting for review or merge. */
+  review: ReviewTarget | undefined
 }) {
   const [open, setOpen] = useState(false)
   const sentenceId = useId()
@@ -284,6 +292,7 @@ export function ReasonButton({
         open={open}
         onOpenChange={setOpen}
         contentId={cardId}
+        review={review}
       >
         <PrCardTrigger
           render={
@@ -304,6 +313,10 @@ export function ReasonButton({
           }
         />
       </PrHoverCard>
+      {/* Reachable by keyboard: the card itself only opens on hover or focus of the reason. */}
+      {review && blocker.code === "head_moved" && canAcceptHead(status) ? (
+        <ReviewedButton target={review} status={status} />
+      ) : null}
       {/* The sentence the card shows, heard even while the card is closed. */}
       <span id={sentenceId} className="sr-only">
         {blockerText(blocker)}
