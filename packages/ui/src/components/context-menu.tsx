@@ -87,10 +87,7 @@ function ContextMenuSeparator({
 
 function ContextMenuSub({ ...props }: ContextMenuPrimitive.SubmenuRoot.Props) {
   return (
-    <ContextMenuPrimitive.SubmenuRoot
-      data-slot="context-menu-sub"
-      {...props}
-    />
+    <ContextMenuPrimitive.SubmenuRoot data-slot="context-menu-sub" {...props} />
   )
 }
 
@@ -118,10 +115,7 @@ function ContextMenuSubContent({
   alignOffset = -5,
   ...props
 }: ContextMenuPrimitive.Popup.Props &
-  Pick<
-    ContextMenuPrimitive.Positioner.Props,
-    "sideOffset" | "alignOffset"
-  >) {
+  Pick<ContextMenuPrimitive.Positioner.Props, "sideOffset" | "alignOffset">) {
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner
