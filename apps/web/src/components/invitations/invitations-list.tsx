@@ -12,6 +12,7 @@ import { WorkspaceLogo } from "@/components/workspaces/workspace-logo"
 import { apiErrorMessage } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { useMyInvitations } from "@/lib/workspaces/queries"
+import { withArrivals } from "@/lib/workspaces/pending-invitations"
 import { PRESET_LABEL } from "@/lib/workspaces/member-access"
 import type { MyInvitation } from "@/lib/workspaces/types"
 import {
@@ -42,8 +43,12 @@ export function InvitationsList() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
-  // Take the first answer as the list; later refetches do not reshuffle it.
-  if (frozen === null && query.data) setFrozen(query.data)
+  // Take the first answer as the list. Later refetches do not reshuffle it, but
+  // an invitation that arrives while the page is open joins the top of it.
+  if (query.data) {
+    const next = withArrivals(frozen, query.data)
+    if (next !== frozen) setFrozen([...next])
+  }
 
   async function answer(invitation: MyInvitation, outcome: Outcome) {
     setBusy(invitation.id)
