@@ -4,6 +4,9 @@ import { useRouter } from "@tanstack/react-router"
 import { githubReturnOf, withoutGithubReturn } from "@/lib/github/return"
 import { toast } from "@/lib/toast"
 
+/** One toast per return, even if the effect runs twice (StrictMode). */
+const RETURN_TOAST = "github-return"
+
 /**
  * GitHub's callbacks send the browser back with `?github=…&reason=…`. Say what
  * happened once, then take the params off the address so a reload or a share
@@ -24,7 +27,7 @@ export function useGithubReturn() {
       }
     }
     router.history.replace(next)
-    if (result.kind === "success") toast.success(result.message)
-    else toast.error(result.message)
+    if (result.kind === "success") toast.success(result.message, { id: RETURN_TOAST })
+    else toast.error(result.message, { id: RETURN_TOAST })
   }, [router])
 }
