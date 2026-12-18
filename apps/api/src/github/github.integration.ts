@@ -77,6 +77,8 @@ type FakePr = {
   /** What the merge endpoint answers: status and body. */
   merge?: { status: number; body: unknown }
   flags?: { merge: boolean; squash: boolean; rebase: boolean }
+  /** The read of the pull request is throttled (403 with rate-limit headers). */
+  throttled?: boolean
 }
 
 const github = {
@@ -177,6 +179,18 @@ async function fakeGithub(request: Request): Promise<Response> {
         body: { sha: "mergecommit1234567", merged: true, message: "ok" },
       }
       return json(answer.body, answer.status)
+    }
+    if (fake.throttled) {
+      return new Response(
+        JSON.stringify({ message: "API rate limit exceeded" }),
+        {
+          status: 403,
+          headers: {
+            "content-type": "application/json",
+            "x-ratelimit-remaining": "0",
+          },
+        }
+      )
     }
     const flags = fake.flags ?? { merge: true, squash: true, rebase: true }
     return json({
@@ -875,6 +889,16 @@ describe("pull request status", () => {
       { code: "draft" },
       { code: "head_moved", reviewedSha: "sha-old", headSha: "sha-new" },
     ])
+  })
+
+  test("a throttled read is GitHub unavailable, not a missing installation", async () => {
+    const task = await makeTask({ head: "sha-throttle", runs: GREEN })
+    const fake = github.prs.get(task.pr)
+    if (fake) fake.throttled = true
+    expect(await statusOf(ws, task)).toEqual({
+      status: null,
+      reason: "github_unavailable",
+    })
   })
 
   test("is cached for a short while, unless a fresh read is asked", async () => {

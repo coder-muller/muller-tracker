@@ -68,6 +68,7 @@ export async function installationToken(
       token: createAppJwt({ issuer: app.clientId, privateKey: app.privateKey }),
     }
   )
+  if (response.rateLimited) throw new GithubUnavailableError()
   if (response.status === 404 || response.status === 403) {
     tokens.delete(installationId)
     return { ok: false, reason: "not_installed" }

@@ -175,6 +175,7 @@ async function readPr(token: string, ref: PrRef): Promise<ReadResult> {
   const pullResponse = await githubCall(`${repoPath}/pulls/${ref.number}`, {
     token,
   })
+  if (pullResponse.rateLimited) throw new GithubUnavailableError()
   if (pullResponse.status === 404 || pullResponse.status === 403) {
     return { ok: false, reason: "not_installed" }
   }

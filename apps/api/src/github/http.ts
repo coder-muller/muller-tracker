@@ -35,6 +35,8 @@ export type GithubResponse = {
   ok: boolean
   /** The JSON body, or null when there is none or it is not JSON. */
   json: unknown
+  /** A 403/429 that is GitHub throttling us (rate-limit headers), not a refusal. */
+  rateLimited: boolean
 }
 
 type CallOptions = {
@@ -85,7 +87,16 @@ export async function githubCall(
   } catch {
     json = null
   }
-  return { status: response.status, ok: response.ok, json }
+  const throttled =
+    (response.status === 403 || response.status === 429) &&
+    (response.headers.get("x-ratelimit-remaining") === "0" ||
+      response.headers.has("retry-after"))
+  return {
+    status: response.status,
+    ok: response.ok,
+    json,
+    rateLimited: response.status === 429 || throttled,
+  }
 }
 
 /** A field of an untrusted JSON object, as a plain value (undefined when absent). */
