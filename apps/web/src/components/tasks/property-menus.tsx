@@ -17,7 +17,7 @@ import {
 } from "@/lib/tasks/shared"
 
 /** Any status can be set by hand; agents only follow the flow. */
-const STATUS_MENU: readonly TaskStatus[] = [
+export const STATUS_MENU: readonly TaskStatus[] = [
   "todo",
   "doing",
   "review",
@@ -25,11 +25,11 @@ const STATUS_MENU: readonly TaskStatus[] = [
   "done",
 ]
 
-function isStatus(value: unknown): value is TaskStatus {
+export function isStatus(value: unknown): value is TaskStatus {
   return STATUS_MENU.some((status) => status === value)
 }
 
-function isPriority(value: unknown): value is TaskPriority {
+export function isPriority(value: unknown): value is TaskPriority {
   return TASK_PRIORITIES.some((priority) => priority === value)
 }
 
