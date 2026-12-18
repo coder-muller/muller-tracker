@@ -57,6 +57,9 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
   // A second press right after a decision is not a new decision (an approval
   // flips the footer to "merge" before the person can have looked at it).
   const lockedUntil = useRef(0)
+  const giveBackButton = useRef<HTMLButtonElement>(null)
+  // Set when the return form is dismissed: "Devolver" gets focus back.
+  const refocusGiveBack = useRef(false)
   function lock() {
     lockedUntil.current = Date.now() + SHORTCUT_LOCK_MS
   }
@@ -143,6 +146,13 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
     return () => window.removeEventListener("keydown", onShortcut)
   }, [canAct])
 
+  // Dismissing the return form gives focus back to "Devolver".
+  useEffect(() => {
+    if (returning || !refocusGiveBack.current) return
+    refocusGiveBack.current = false
+    giveBackButton.current?.focus()
+  }, [returning])
+
   const lead = status ? leadBlocker(status.blockers) : null
   const reason =
     status && lead && access.kind === "blocked" ? (
@@ -207,6 +217,11 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
 
   if (task.status !== "review") return null
 
+  function cancelReturn() {
+    refocusGiveBack.current = true
+    setReturning(false)
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     const text = comment.trim()
@@ -236,7 +251,7 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
               }
               if (event.key === "Escape") {
                 event.stopPropagation()
-                setReturning(false)
+                cancelReturn()
               }
             }}
             placeholder="O próximo agente lê este comentário antes de recomeçar."
@@ -249,7 +264,7 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
               type="button"
               variant="ghost"
               className="max-sm:h-11"
-              onClick={() => setReturning(false)}
+              onClick={cancelReturn}
             >
               Cancelar
             </Button>
@@ -269,6 +284,7 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
           </span>
           {reason}
           <Button
+            ref={giveBackButton}
             variant="outline"
             className="max-sm:h-11 max-sm:flex-1"
             disabled={busy}
@@ -284,6 +300,7 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
             >
               Aprovar
               <Kbd
+                aria-hidden
                 tone="primary"
                 className="max-sm:hidden pointer-coarse:hidden"
               >

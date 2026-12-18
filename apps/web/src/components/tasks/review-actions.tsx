@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { IconChevronDown } from "@tabler/icons-react"
 import type { MergeMethod, PrStatus } from "api/github-shared"
 
@@ -78,7 +78,10 @@ function MenuLine({
         ) : null}
       </span>
       {keys ? (
-        <Kbd className="mt-px shrink-0 max-sm:hidden pointer-coarse:hidden">
+        <Kbd
+          aria-hidden
+          className="mt-px shrink-0 max-sm:hidden pointer-coarse:hidden"
+        >
           {keys}
         </Kbd>
       ) : null}
@@ -123,6 +126,9 @@ export function ReviewSplit({
   onCompleteWithoutMerge: () => void
 }) {
   const [open, setOpen] = useState(false)
+  const mainButton = useRef<HTMLButtonElement>(null)
+  // Set when an action was picked: once the menu has closed, focus goes to the main button.
+  const focusMainAfterClose = useRef(false)
   // The reason a merge waits, said to screen readers by the disabled controls.
   const reasonId = useId()
   const merges = approved || action === "merge"
@@ -143,6 +149,7 @@ export function ReviewSplit({
       className="inline-flex max-sm:flex-1 max-sm:*:first:flex-1"
     >
       <button
+        ref={mainButton}
         type="button"
         disabled={mainDisabled}
         onClick={onRun}
@@ -163,13 +170,25 @@ export function ReviewSplit({
         ) : (
           <>
             <SwapLabel text={label} />
-            <Kbd tone="primary" className="max-sm:hidden pointer-coarse:hidden">
+            <Kbd
+              aria-hidden
+              tone="primary"
+              className="max-sm:hidden pointer-coarse:hidden"
+            >
               {merges ? "⌘⇧↵" : "⌘↵"}
             </Kbd>
           </>
         )}
       </button>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenu
+        open={open}
+        onOpenChange={setOpen}
+        onOpenChangeComplete={(isOpen) => {
+          if (isOpen || !focusMainAfterClose.current) return
+          focusMainAfterClose.current = false
+          mainButton.current?.focus()
+        }}
+      >
         <DropdownMenuTrigger
           disabled={locked}
           aria-label="Mais opções de revisão"
@@ -189,9 +208,11 @@ export function ReviewSplit({
         >
           <DropdownMenuRadioGroup
             value={action}
-            onValueChange={(value) =>
+            onValueChange={(value) => {
               onActionChange(value === "approve" ? "approve" : "merge")
-            }
+              focusMainAfterClose.current = true
+              setOpen(false)
+            }}
           >
             {approved ? null : (
               <DropdownMenuRadioItem value="approve" className={ITEM}>
@@ -220,7 +241,10 @@ export function ReviewSplit({
           {approved ? (
             <DropdownMenuItem
               className={cn(ITEM, "pr-2.5")}
-              onClick={onCompleteWithoutMerge}
+              onClick={() => {
+                focusMainAfterClose.current = true
+                onCompleteWithoutMerge()
+              }}
             >
               <MenuLine
                 title="Concluir sem merge"

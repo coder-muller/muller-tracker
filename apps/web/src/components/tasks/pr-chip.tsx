@@ -104,7 +104,8 @@ export function PrChip({
   function commit(next: string | null) {
     const before = url
     // From the field, focus goes back to the chip it became.
-    refocus.current = editing ? { url: next } : null
+    // Removing the link leaves "Vincular PR" in its place: focus follows it.
+    refocus.current = editing || next === null ? { url: next } : null
     setEditing(false)
     setInvalid(false)
     if (next === before) return
@@ -188,7 +189,12 @@ export function PrChip({
   useEffect(() => {
     if (editing || refocus.current?.url !== url) return
     refocus.current = null
-    root.current?.querySelector<HTMLElement>("a, button")?.focus()
+    const focusChip = () =>
+      root.current?.querySelector<HTMLElement>("a, button")?.focus()
+    focusChip()
+    // A closing menu hands focus back to the element it opened from, which is gone: claim it after.
+    const frame = requestAnimationFrame(focusChip)
+    return () => cancelAnimationFrame(frame)
   }, [editing, url])
 
   // Paste a PR anywhere in the task, except where text is being typed.
