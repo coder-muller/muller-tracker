@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { IconChevronDown } from "@tabler/icons-react"
 import type { MergeMethod, PrStatus } from "api/github-shared"
 
@@ -118,6 +118,8 @@ export function ReviewSplit({
   onCompleteWithoutMerge: () => void
 }) {
   const [open, setOpen] = useState(false)
+  // The reason a merge waits, said to screen readers by the disabled controls.
+  const reasonId = useId()
   const merges = approved || action === "merge"
   const used = methodFor(status, method)
   const mergeReason =
@@ -145,6 +147,7 @@ export function ReviewSplit({
         disabled={mainDisabled}
         onClick={onRun}
         title={merges && mergeReason ? mergeReason : undefined}
+        aria-describedby={merges && mergeReason ? reasonId : undefined}
         className={cn(
           buttonVariants(),
           "h-9 gap-2 rounded-r-none px-3 data-[busy]:cursor-progress max-sm:h-11",
@@ -202,6 +205,7 @@ export function ReviewSplit({
             <DropdownMenuRadioItem
               value="merge"
               disabled={mergeBlocked}
+              aria-describedby={mergeReason ? reasonId : undefined}
               className={ITEM}
             >
               <MenuLine
@@ -255,6 +259,11 @@ export function ReviewSplit({
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
+      {mergeReason ? (
+        <span id={reasonId} className="sr-only">
+          {mergeReason}
+        </span>
+      ) : null}
     </div>
   )
 }
@@ -271,25 +280,39 @@ export function ReasonButton({
   blocker: PrBlockerOfPr
 }) {
   const [open, setOpen] = useState(false)
+  const sentenceId = useId()
+  const cardId = useId()
   return (
-    <PrHoverCard status={status} open={open} onOpenChange={setOpen}>
-      <PrCardTrigger
-        render={
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className={cn(
-              "flex h-9 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground transition-[background-color,color] duration-150 hover:bg-muted hover:text-foreground max-sm:h-11 max-sm:w-full max-sm:justify-start",
-              FOCUS
-            )}
-          >
-            <CheckGlyph
-              tone={blocker.code === "checks_pending" ? "run" : "fail"}
-            />
-            {blockerLabel(blocker)}
-          </button>
-        }
-      />
-    </PrHoverCard>
+    <>
+      <PrHoverCard
+        status={status}
+        open={open}
+        onOpenChange={setOpen}
+        contentId={cardId}
+      >
+        <PrCardTrigger
+          render={
+            <button
+              type="button"
+              aria-describedby={sentenceId}
+              onClick={() => setOpen(true)}
+              className={cn(
+                "flex h-9 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground transition-[background-color,color] duration-150 hover:bg-muted hover:text-foreground max-sm:h-11 max-sm:w-full max-sm:justify-start",
+                FOCUS
+              )}
+            >
+              <CheckGlyph
+                tone={blocker.code === "checks_pending" ? "run" : "fail"}
+              />
+              {blockerLabel(blocker)}
+            </button>
+          }
+        />
+      </PrHoverCard>
+      {/* The sentence the card shows, heard even while the card is closed. */}
+      <span id={sentenceId} className="sr-only">
+        {blockerText(blocker)}
+      </span>
+    </>
   )
 }

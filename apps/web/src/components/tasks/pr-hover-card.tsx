@@ -132,9 +132,12 @@ export function PrHoverCard({
   status,
   open,
   onOpenChange,
+  contentId,
   children,
 }: {
   status: PrStatus
+  /** The card's DOM id, for what points at it (`aria-describedby`). */
+  contentId?: string
   open?: boolean
   onOpenChange?: (open: boolean) => void
   children: ReactNode
@@ -149,7 +152,10 @@ export function PrHoverCard({
       }}
     >
       {children}
-      <PreviewCardContent className="w-[340px] max-w-[calc(100vw-16px)]">
+      <PreviewCardContent
+        id={contentId}
+        className="w-[340px] max-w-[calc(100vw-16px)]"
+      >
         <PrCardBody status={status} />
       </PreviewCardContent>
     </PreviewCard>
