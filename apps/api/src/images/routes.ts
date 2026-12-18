@@ -81,7 +81,7 @@ async function currentValue(image: ParsedImage) {
       .limit(1)
     return row?.value ?? null
   }
-  if (image.slot === "task") return null
+  if (image.slot === "task" || image.slot === "delivery") return null
   const [row] = await db
     .select({ value: workspaces.logo })
     .from(workspaces)

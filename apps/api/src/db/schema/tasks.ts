@@ -12,6 +12,9 @@ import {
 } from "drizzle-orm/pg-core"
 
 import {
+  DELIVERY_CAPTION_MAX,
+  DELIVERY_ITEMS_MAX,
+  DELIVERY_NOTES_MAX,
   DESCRIPTION_MAX,
   EVENT_ACTOR_TYPES,
   EVENT_BODY_MAX,
@@ -226,6 +229,97 @@ export const taskImages = pgTable(
     check(
       "taskImages_size_positive",
       sql`${table.width} > 0 and ${table.height} > 0 and ${table.bytes} > 0`
+    ),
+  ]
+)
+
+/**
+ * What an agent handed in with a request for review: one row per round, so a
+ * task sent back and submitted again keeps every one. The agent is kept as it
+ * looked then (no foreign key), like the history does.
+ */
+export const taskDeliveries = pgTable(
+  "task_deliveries",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    /** 1 for the first request for review of the task. */
+    round: integer("round").notNull(),
+    actorKeyId: text("actor_key_id"),
+    actorName: text("actor_name").notNull(),
+    actorAvatar: jsonb("actor_avatar").$type<AgentAvatar>(),
+    actorClient: jsonb("actor_client").$type<AgentClient>(),
+    /** What changed, in Markdown. */
+    summary: text("summary").notNull(),
+    verified: jsonb("verified").$type<string[]>().default([]).notNull(),
+    notVerified: jsonb("not_verified").$type<string[]>().default([]).notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("taskDeliveries_taskId_round_uidx").on(
+      table.taskId,
+      table.round
+    ),
+    check("taskDeliveries_round_positive", sql`${table.round} >= 1`),
+    check(
+      "taskDeliveries_summary_length",
+      sql`char_length(${table.summary}) between 1 and ${sql.raw(String(DESCRIPTION_MAX))}`
+    ),
+    check(
+      "taskDeliveries_notes_length",
+      sql`${table.notes} is null or char_length(${table.notes}) <= ${sql.raw(String(DELIVERY_NOTES_MAX))}`
+    ),
+    check(
+      "taskDeliveries_lists_size",
+      sql`jsonb_typeof(${table.verified}) = 'array' and jsonb_array_length(${table.verified}) <= ${sql.raw(String(DELIVERY_ITEMS_MAX))} and jsonb_typeof(${table.notVerified}) = 'array' and jsonb_array_length(${table.notVerified}) <= ${sql.raw(String(DELIVERY_ITEMS_MAX))}`
+    ),
+  ]
+)
+
+/** The screenshots of a delivery, in the order the agent gave them. */
+export const taskDeliveryImages = pgTable(
+  "task_delivery_images",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    deliveryId: text("delivery_id")
+      .notNull()
+      .references(() => taskDeliveries.id, { onDelete: "cascade" }),
+    /** The final R2 key (`workspaces/{workspaceId}/delivery/{uuid}.{ext}`). */
+    key: text("key").notNull(),
+    contentType: text("content_type").notNull(),
+    bytes: integer("bytes").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    caption: text("caption").default("").notNull(),
+    position: integer("position").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("taskDeliveryImages_deliveryId_position_idx").on(
+      table.deliveryId,
+      table.position
+    ),
+    uniqueIndex("taskDeliveryImages_key_uidx").on(table.key),
+    check(
+      "taskDeliveryImages_size_positive",
+      sql`${table.width} > 0 and ${table.height} > 0 and ${table.bytes} > 0`
+    ),
+    check(
+      "taskDeliveryImages_caption_length",
+      sql`char_length(${table.caption}) <= ${sql.raw(String(DELIVERY_CAPTION_MAX))}`
     ),
   ]
 )
