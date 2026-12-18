@@ -35,6 +35,8 @@ type ListProps = {
   selectedId: string | null
   onSelect: (row: Row) => void
   onWarm: (row: Row) => void
+  /** What the search box holds, for marking the match in each row. */
+  query: string
   /** What to say when nothing is in view. */
   empty: ReactNode
 }
@@ -82,6 +84,7 @@ export function TaskList({
   selectedId,
   onSelect,
   onWarm,
+  query,
   empty,
 }: ListProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
@@ -117,6 +120,7 @@ export function TaskList({
           project && row.number > 0 ? taskCode(project.key, row.number) : ""
         }
         selected={row.id === selectedId}
+        query={query}
         onSelect={onSelect}
         onWarm={onWarm}
       />

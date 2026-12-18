@@ -19,8 +19,10 @@ export type ShortcutHandlers = {
   onNew: () => void
   /** P */
   onNewProject: () => void
-  /** 1–5: the nth tab of the list. */
-  onView: (index: number) => void
+  /** / */
+  onSearch: () => void
+  /** F */
+  onFilters: () => void
   /** J / K (and the arrows): +1 or -1. */
   onMove: (delta: 1 | -1) => void
   /** S */
@@ -80,9 +82,12 @@ export function useTrilhoShortcuts(handlers: ShortcutHandlers) {
       } else if (key === "p") {
         event.preventDefault()
         current.onNewProject()
-      } else if (/^[1-5]$/.test(event.key)) {
+      } else if (event.key === "/") {
         event.preventDefault()
-        current.onView(Number(event.key) - 1)
+        current.onSearch()
+      } else if (key === "f") {
+        event.preventDefault()
+        current.onFilters()
       } else if (key === "h" && current.hasTask) {
         event.preventDefault()
         current.onHistory()

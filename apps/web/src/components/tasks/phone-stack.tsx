@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ReactNode, RefObject } from "react"
 import { IconChevronRight, IconPlus, IconStack2 } from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
@@ -6,10 +6,13 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { ProjectLogo } from "@/components/projects/project-logo"
 import { ProjectsScreen } from "@/components/projects/projects-screen"
+import {
+  TrilhoFilterBar,
+  type FilterBarHandle,
+} from "@/components/tasks/filter-bar"
 import { PANE_HEADER } from "@/components/tasks/glyphs"
 import { HistoryPanel } from "@/components/tasks/history-panel"
 import { ListBody, openCountOf } from "@/components/tasks/list-body"
-import { ViewTabs } from "@/components/tasks/view-tabs"
 import { NoTaskSelected, TaskDetail } from "@/components/tasks/task-detail"
 import type { Project, TaskRow } from "@/lib/tasks/shared"
 import type { Trilho, useTrilhoNav } from "@/lib/tasks/use-trilho"
@@ -54,6 +57,7 @@ type Props = {
   level: 0 | 1 | 2 | 3
   trilho: Trilho
   nav: ReturnType<typeof useTrilhoNav>
+  barRef: RefObject<FilterBarHandle | null>
   canCreate: boolean
   canEdit: boolean
   statusOpen: boolean
@@ -72,6 +76,7 @@ export function PhoneStack({
   level,
   trilho,
   nav,
+  barRef,
   canCreate,
   canEdit,
   statusOpen,
@@ -125,19 +130,15 @@ export function PhoneStack({
               </span>
             ) : null}
           </div>
-          {trilho.hasTabs ? (
-            <ViewTabs
-              value={trilho.viewKey}
-              counts={trilho.viewCounts}
-              onChange={(next) => void nav.setView(next)}
-            />
+          {trilho.hasBar ? (
+            <TrilhoFilterBar ref={barRef} trilho={trilho} nav={nav} />
           ) : null}
           <ListBody
             trilho={trilho}
+            nav={nav}
             selectedId={null}
             onSelect={onSelect}
             onWarm={onWarm}
-            onView={(next) => void nav.setView(next)}
             onNewTask={onNewTask}
             onNewProject={canCreate ? onNewProject : undefined}
           />

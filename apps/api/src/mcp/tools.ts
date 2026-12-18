@@ -8,6 +8,15 @@ import { ApiError } from "../http/errors"
 import type { Actor } from "../tasks/actor"
 import { announceTasksFromAgent } from "../tasks/announce"
 import {
+  attachDeliveryImages,
+  deliveryUploadId,
+  discardPrepared,
+  prepareDeliveryImages,
+  recordUploadSlot,
+  releasePreparedTmp,
+} from "../tasks/deliveries"
+import { createUploadUrl } from "../images/service"
+import {
   listActiveProjects,
   latestReturnEvent,
   listEvents,
@@ -28,6 +37,7 @@ import {
   updateTask,
 } from "../tasks/service"
 import {
+  DELIVERY_IMAGES_MAX,
   HEARTBEAT_EVERY_MINUTES,
   LEASE_MINUTES,
   taskCode,
@@ -56,6 +66,10 @@ export type McpContext = {
 }
 
 const HISTORY_ENTRIES = 20
+
+/** Sent when a delivery has no images: a reminder, never a block. */
+const NO_IMAGES_REMINDER =
+  "Reminder: you submitted without screenshots. If this change affects anything a person sees in the interface, upload screenshots of the result (upload_delivery_image: desktop and phone, light and dark when relevant) and attach them to this delivery with attach_delivery_images, each with a caption saying what it shows. You can do it now, while the task is in review. Changes with nothing to see (back end, tooling, docs) are fine without images."
 const LIST_DEFAULT = 30
 
 const text = (value: string): CallToolResult => ({
@@ -311,20 +325,113 @@ export function createMcpServer(context: McpContext) {
       inputSchema: toolInputs.submit_for_review,
       annotations: writes,
     },
-    ({ task, prUrl, summary }) =>
+    ({ task, prUrl, summary, verified, not_verified, notes, images }) =>
       guarded(async () => {
         const ref = await resolveTask(db, organizationId, task, projectScope)
-        const result = await submitForReview({
-          organizationId,
-          taskId: ref.id,
-          actor,
-          prUrl,
-          summary,
-        })
+        // The files are checked and moved first (they live in R2, not in the
+        // transaction); the rows follow, or the copies are dropped again.
+        const prepared = await prepareDeliveryImages(
+          { organizationId, taskId: ref.id, actor },
+          images ?? []
+        )
+        let result: Awaited<ReturnType<typeof submitForReview>>
+        try {
+          result = await submitForReview({
+            organizationId,
+            taskId: ref.id,
+            actor,
+            prUrl,
+            summary,
+            delivery: {
+              verified: verified ?? [],
+              notVerified: not_verified ?? [],
+              notes: notes ?? null,
+              images: prepared,
+            },
+          })
+        } catch (error) {
+          await discardPrepared(prepared)
+          throw error
+        }
+        await releasePreparedTmp(organizationId, prepared)
         announce(ref, true, true)
         return text(
           `${ref.code} is now ${statusText("review")} with ${result.prUrl}. Your claim ended: stop working on it.\n` +
-            `A person will approve it or return it with a comment. If it comes back, get_task shows the REVIEW FEEDBACK.`
+            `A person will approve it or return it with a comment. If it comes back, get_task shows the REVIEW FEEDBACK.` +
+            (prepared.length === 0 ? `\n\n${NO_IMAGES_REMINDER}` : "")
+        )
+      })
+  )
+
+  server.registerTool(
+    "upload_delivery_image",
+    {
+      title: "Upload a delivery screenshot",
+      description: TOOL_DESCRIPTIONS.upload_delivery_image,
+      inputSchema: toolInputs.upload_delivery_image,
+      annotations: writes,
+    },
+    ({ task, contentType, size }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task, projectScope)
+        const upload = await createUploadUrl({
+          userId: actor.userId,
+          slot: "delivery",
+          ownerId: organizationId,
+          contentType,
+          size,
+        })
+        const id = deliveryUploadId(upload.key)
+        await recordUploadSlot({
+          organizationId,
+          taskId: ref.id,
+          actor,
+          id,
+          key: upload.key,
+        })
+        return text(
+          `Upload slot for ${ref.code} (${contentType}, ${size} bytes). The URL works for 5 minutes and only accepts a file of exactly this size. Send it with this Content-Type: the type is checked after the upload, and a different one is refused.\n\n` +
+            `id: ${id}\n` +
+            `url: ${upload.url}\n` +
+            `headers: Content-Type: ${contentType}\n\n` +
+            `Send the file with:\n` +
+            `curl -X PUT -H "Content-Type: ${contentType}" --data-binary @FILE "${upload.url}"\n\n` +
+            `Then pass { "id": "${id}", "caption": "what it shows" } in submit_for_review's images (or attach_delivery_images if you already submitted). A delivery holds up to ${DELIVERY_IMAGES_MAX} images.`
+        )
+      })
+  )
+
+  server.registerTool(
+    "attach_delivery_images",
+    {
+      title: "Add screenshots to the delivery",
+      description: TOOL_DESCRIPTIONS.attach_delivery_images,
+      inputSchema: toolInputs.attach_delivery_images,
+      annotations: writes,
+    },
+    ({ task, images }) =>
+      guarded(async () => {
+        const ref = await resolveTask(db, organizationId, task, projectScope)
+        const prepared = await prepareDeliveryImages(
+          { organizationId, taskId: ref.id, actor },
+          images
+        )
+        let result: Awaited<ReturnType<typeof attachDeliveryImages>>
+        try {
+          result = await attachDeliveryImages({
+            organizationId,
+            taskId: ref.id,
+            actor,
+            images: prepared,
+          })
+        } catch (error) {
+          await discardPrepared(prepared)
+          throw error
+        }
+        await releasePreparedTmp(organizationId, prepared)
+        announce(ref, false, true)
+        return text(
+          `Added ${prepared.length} image(s) to the delivery of ${ref.code} (round ${result.round}); it now has ${result.total}. The reviewer sees them at the top of the task.`
         )
       })
   )

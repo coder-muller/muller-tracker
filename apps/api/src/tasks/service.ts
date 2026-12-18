@@ -11,6 +11,7 @@ import { mergeNote, type MergeMethod } from "../github/shared"
 import { readHeadSha } from "../github/status"
 import { announceTasksFromAgent } from "./announce"
 import { recordTaskAudit, statusChange } from "./audit"
+import { insertDelivery, type DeliveryContent } from "./deliveries"
 import { newId } from "./ids"
 import { iso, notFound } from "./queries"
 import {
@@ -866,8 +867,18 @@ export async function submitForReview(input: {
   taskId: string
   actor: AgentActor
   prUrl?: string | undefined
+  /** What changed (Markdown): the history keeps it, and so does the delivery. */
   summary: string
+  /** The rest of the delivery; a call with only a summary still makes one. */
+  delivery?: Partial<Omit<DeliveryContent, "summary">> | undefined
 }) {
+  const delivery: DeliveryContent = {
+    summary: input.summary,
+    verified: input.delivery?.verified ?? [],
+    notVerified: input.delivery?.notVerified ?? [],
+    notes: input.delivery?.notes ?? null,
+    images: input.delivery?.images ?? [],
+  }
   const passed = input.prUrl === undefined ? null : normalizePrUrl(input.prUrl)
   if (input.prUrl !== undefined && !passed) throw invalidPrUrl()
   const scope = { organizationId: input.organizationId, taskId: input.taskId }
@@ -903,20 +914,25 @@ export async function submitForReview(input: {
         events.push({ kind: "pr_linked", data: { url } })
       events.push({
         kind: "status",
-        body: input.summary,
+        body: delivery.summary,
         data: { from: "doing", to: "review" },
       })
       await insertEvents(tx, { ...scope, actor: input.actor }, events)
       const audited = { ...scope, actor: input.actor }
+      const { round } = await insertDelivery(tx, audited, delivery)
       if (current.prUrl !== url) {
         await recordTaskAudit(tx, audited, "task.pr", [
           { field: "pr", from: current.prUrl, to: url },
         ])
       }
-      await recordTaskAudit(tx, audited, "task.submit", [
-        statusChange("doing", "review"),
-      ])
-      return { taskId: input.taskId, prUrl: url }
+      await recordTaskAudit(
+        tx,
+        audited,
+        "task.submit",
+        [statusChange("doing", "review")],
+        delivery.images.length > 0 ? { count: delivery.images.length } : {}
+      )
+      return { taskId: input.taskId, prUrl: url, round }
     }
   )
 }

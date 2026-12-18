@@ -28,6 +28,7 @@ import { PrChip } from "@/components/tasks/pr-chip"
 import { PriorityMenu, StatusMenu } from "@/components/tasks/property-menus"
 import { ReviewFooter } from "@/components/tasks/review-footer"
 import { CodeMenu, copyText } from "@/components/tasks/task-menus"
+import { TaskDelivery } from "@/components/tasks/task-delivery"
 import { TaskImages } from "@/components/tasks/task-images"
 import { TitleEditor } from "@/components/tasks/title-editor"
 import { EmptyState } from "@/components/workspaces/empty-state"
@@ -56,6 +57,31 @@ type Props = {
   /** Phone: the way back to the list. */
   onBack?: () => void
   backLabel?: string
+}
+
+/**
+ * True once a delivery shows up that was not there when this task was first
+ * read on this screen: the agent just handed it in (or handed in again), and
+ * the card arrives once. A task opened with its delivery already there never
+ * animates it.
+ */
+function useDeliveryArrived(
+  taskId: string,
+  loaded: boolean,
+  deliveryId: string | null
+) {
+  const [baseline, setBaseline] = useState<{
+    taskId: string
+    deliveryId: string | null
+  } | null>(null)
+  if (loaded && baseline?.taskId !== taskId) {
+    setBaseline({ taskId, deliveryId })
+  }
+  return (
+    deliveryId !== null &&
+    baseline?.taskId === taskId &&
+    baseline.deliveryId !== deliveryId
+  )
 }
 
 /** The task's place while it loads: the same blocks, so nothing jumps. */
@@ -186,6 +212,13 @@ export const TaskDetail = memo(function TaskDetail({
   }, [row.id, latest, seen])
   const unseen = latest !== null && seen !== undefined && latest.id > seen
 
+  const delivery = data?.delivery ?? null
+  const deliveryArrived = useDeliveryArrived(
+    row.id,
+    data !== undefined,
+    delivery?.id ?? null
+  )
+
   const agentName = row.claimedByName ?? data?.claim?.name ?? "Agente"
   const claimClient = clientName(data?.claim?.client)
 
@@ -203,7 +236,12 @@ export const TaskDetail = memo(function TaskDetail({
 
   return (
     <article className="flex h-full min-h-0 flex-col">
-      <header className={cn(PANE_HEADER, "gap-2 pr-2 pl-3 md:pr-3 md:pl-6")}>
+      <header
+        className={cn(
+          PANE_HEADER,
+          "@container gap-2 pr-2 pl-3 md:pr-3 md:pl-6"
+        )}
+      >
         {onBack ? (
           <button
             type="button"
@@ -216,9 +254,12 @@ export const TaskDetail = memo(function TaskDetail({
         ) : (
           <span className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
             {project ? (
-              <ProjectLogo project={project} className="size-4 rounded-[4px]" />
+              <ProjectLogo
+                project={project}
+                className="size-4 shrink-0 rounded-[4px]"
+              />
             ) : null}
-            <span className="truncate">{project?.name}</span>
+            <span className="min-w-0 truncate">{project?.name}</span>
             <IconChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
             {project && row.number > 0 ? (
               <CodeMenu
@@ -238,20 +279,20 @@ export const TaskDetail = memo(function TaskDetail({
                         </span>
                       )
                     }}
-                    className="-mx-1.5 rounded-md px-1.5 py-0.5 font-mono text-xs outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted data-[popup-open]:text-foreground"
+                    className="-mx-1.5 shrink-0 rounded-md px-1.5 py-0.5 font-mono text-xs whitespace-nowrap outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[popup-open]:bg-muted data-[popup-open]:text-foreground"
                   >
                     {taskCode(project.key, row.number)}
                   </button>
                 }
               />
             ) : (
-              <span className="font-mono text-xs">…</span>
+              <span className="shrink-0 font-mono text-xs">…</span>
             )}
           </span>
         )}
-        <span className="ml-auto flex min-w-0 items-center gap-1">
+        <span className="ml-auto flex shrink-0 items-center gap-1">
           {latest ? (
-            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground/80 max-lg:hidden">
+            <span className="flex max-w-56 min-w-0 items-center gap-1.5 text-xs text-muted-foreground/80 @max-[520px]:hidden">
               {latest.actorType === "agent" ? (
                 <AgentAvatar
                   name={latest.actorName}
@@ -356,6 +397,18 @@ export const TaskDetail = memo(function TaskDetail({
               />
             </div>
           </div>
+
+          {delivery ? (
+            <TaskDelivery
+              key={delivery.id}
+              delivery={delivery}
+              earlier={data?.earlierDeliveries ?? []}
+              // The task's own status comes with the delivery, so a card that
+              // arrives live is born open instead of opening after the list catches up.
+              status={data?.status ?? row.status}
+              arrive={deliveryArrived}
+            />
+          ) : null}
 
           {detail.isError && !data ? (
             <div className="flex items-center gap-3 text-[15px] text-muted-foreground">

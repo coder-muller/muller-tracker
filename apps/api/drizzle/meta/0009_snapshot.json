@@ -1,5 +1,5 @@
 {
-  "id": "0db2c86b-4b27-46c1-b3bb-2ece98234c23",
+  "id": "63561d66-394a-429a-9fb9-62c157549369",
   "prevId": "00c36a39-463d-4ed3-b19b-5682d4ce374b",
   "version": "7",
   "dialect": "postgresql",
@@ -1873,6 +1873,304 @@
       },
       "isRLSEnabled": false
     },
+    "public.task_deliveries": {
+      "name": "task_deliveries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_id": {
+          "name": "task_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "round": {
+          "name": "round",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_key_id": {
+          "name": "actor_key_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor_name": {
+          "name": "actor_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_avatar": {
+          "name": "actor_avatar",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor_client": {
+          "name": "actor_client",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verified": {
+          "name": "verified",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "not_verified": {
+          "name": "not_verified",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "taskDeliveries_taskId_round_uidx": {
+          "name": "taskDeliveries_taskId_round_uidx",
+          "columns": [
+            {
+              "expression": "task_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "round",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "task_deliveries_organization_id_workspaces_id_fk": {
+          "name": "task_deliveries_organization_id_workspaces_id_fk",
+          "tableFrom": "task_deliveries",
+          "tableTo": "workspaces",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "task_deliveries_task_id_tasks_id_fk": {
+          "name": "task_deliveries_task_id_tasks_id_fk",
+          "tableFrom": "task_deliveries",
+          "tableTo": "tasks",
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "taskDeliveries_round_positive": {
+          "name": "taskDeliveries_round_positive",
+          "value": "\"task_deliveries\".\"round\" >= 1"
+        },
+        "taskDeliveries_summary_length": {
+          "name": "taskDeliveries_summary_length",
+          "value": "char_length(\"task_deliveries\".\"summary\") between 1 and 20000"
+        },
+        "taskDeliveries_notes_length": {
+          "name": "taskDeliveries_notes_length",
+          "value": "\"task_deliveries\".\"notes\" is null or char_length(\"task_deliveries\".\"notes\") <= 10000"
+        },
+        "taskDeliveries_lists_size": {
+          "name": "taskDeliveries_lists_size",
+          "value": "jsonb_typeof(\"task_deliveries\".\"verified\") = 'array' and jsonb_array_length(\"task_deliveries\".\"verified\") <= 20 and jsonb_typeof(\"task_deliveries\".\"not_verified\") = 'array' and jsonb_array_length(\"task_deliveries\".\"not_verified\") <= 20"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.task_delivery_images": {
+      "name": "task_delivery_images",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delivery_id": {
+          "name": "delivery_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bytes": {
+          "name": "bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "width": {
+          "name": "width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "height": {
+          "name": "height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "caption": {
+          "name": "caption",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "taskDeliveryImages_deliveryId_position_idx": {
+          "name": "taskDeliveryImages_deliveryId_position_idx",
+          "columns": [
+            {
+              "expression": "delivery_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "taskDeliveryImages_key_uidx": {
+          "name": "taskDeliveryImages_key_uidx",
+          "columns": [
+            {
+              "expression": "key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "task_delivery_images_organization_id_workspaces_id_fk": {
+          "name": "task_delivery_images_organization_id_workspaces_id_fk",
+          "tableFrom": "task_delivery_images",
+          "tableTo": "workspaces",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "task_delivery_images_delivery_id_task_deliveries_id_fk": {
+          "name": "task_delivery_images_delivery_id_task_deliveries_id_fk",
+          "tableFrom": "task_delivery_images",
+          "tableTo": "task_deliveries",
+          "columnsFrom": ["delivery_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "taskDeliveryImages_size_positive": {
+          "name": "taskDeliveryImages_size_positive",
+          "value": "\"task_delivery_images\".\"width\" > 0 and \"task_delivery_images\".\"height\" > 0 and \"task_delivery_images\".\"bytes\" > 0"
+        },
+        "taskDeliveryImages_caption_length": {
+          "name": "taskDeliveryImages_caption_length",
+          "value": "char_length(\"task_delivery_images\".\"caption\") <= 200"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.task_events": {
       "name": "task_events",
       "schema": "",
@@ -2218,12 +2516,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "review_head_sha": {
-          "name": "review_head_sha",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_by_user_id": {
           "name": "created_by_user_id",
           "type": "text",
@@ -2465,304 +2757,6 @@
         "tasks_claim_only_when_doing": {
           "name": "tasks_claim_only_when_doing",
           "value": "\"tasks\".\"status\" = 'doing' or (\"tasks\".\"claimed_by_key_id\" is null and \"tasks\".\"claimed_by_name\" is null and \"tasks\".\"claimed_by_avatar\" is null and \"tasks\".\"claimed_by_client\" is null and \"tasks\".\"lease_expires_at\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.github_app": {
-      "name": "github_app",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "'app'"
-        },
-        "app_id": {
-          "name": "app_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slug": {
-          "name": "slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "owner_login": {
-          "name": "owner_login",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "html_url": {
-          "name": "html_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "client_secret_enc": {
-          "name": "client_secret_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "private_key_enc": {
-          "name": "private_key_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "webhook_secret_enc": {
-          "name": "webhook_secret_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_user_id": {
-          "name": "created_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "github_app_created_by_user_id_users_id_fk": {
-          "name": "github_app_created_by_user_id_users_id_fk",
-          "tableFrom": "github_app",
-          "tableTo": "users",
-          "columnsFrom": ["created_by_user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "github_app_single_row": {
-          "name": "github_app_single_row",
-          "value": "\"github_app\".\"id\" = 'app'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.github_connections": {
-      "name": "github_connections",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "github_user_id": {
-          "name": "github_user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "login": {
-          "name": "login",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "avatar_url": {
-          "name": "avatar_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "access_token_enc": {
-          "name": "access_token_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "access_expires_at": {
-          "name": "access_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refresh_token_enc": {
-          "name": "refresh_token_enc",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refresh_expires_at": {
-          "name": "refresh_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "github_connections_user_id_users_id_fk": {
-          "name": "github_connections_user_id_users_id_fk",
-          "tableFrom": "github_connections",
-          "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.github_installations": {
-      "name": "github_installations",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "installation_id": {
-          "name": "installation_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account_login": {
-          "name": "account_login",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account_type": {
-          "name": "account_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "repository_selection": {
-          "name": "repository_selection",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "merge_method": {
-          "name": "merge_method",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'squash'"
-        },
-        "installed_by_user_id": {
-          "name": "installed_by_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "githubInstallations_installationId_idx": {
-          "name": "githubInstallations_installationId_idx",
-          "columns": [
-            {
-              "expression": "installation_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "github_installations_organization_id_workspaces_id_fk": {
-          "name": "github_installations_organization_id_workspaces_id_fk",
-          "tableFrom": "github_installations",
-          "tableTo": "workspaces",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "github_installations_installed_by_user_id_users_id_fk": {
-          "name": "github_installations_installed_by_user_id_users_id_fk",
-          "tableFrom": "github_installations",
-          "tableTo": "users",
-          "columnsFrom": ["installed_by_user_id"],
-          "columnsTo": ["id"],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "github_installations_merge_method_known": {
-          "name": "github_installations_merge_method_known",
-          "value": "\"github_installations\".\"merge_method\" in ('merge', 'squash', 'rebase')"
         }
       },
       "isRLSEnabled": false

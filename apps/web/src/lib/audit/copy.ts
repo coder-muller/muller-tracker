@@ -72,6 +72,7 @@ const VERBS = {
   "task.pr": "vinculou um PR à tarefa",
   "task.image_add": "adicionou um print à tarefa",
   "task.image_remove": "removeu um print da tarefa",
+  "task.delivery_image_add": "adicionou prints à entrega da tarefa",
   "task.delete": "apagou a tarefa",
   "agent.create": "criou a chave do agente",
   "agent.update": "editou o agente",

@@ -1,7 +1,11 @@
+import { matchesQuery, type Query } from "@/lib/tasks/query"
 import {
   DEFAULT_STATUSES,
   STATUS_ORDER,
+  taskCode,
+  TASK_PRIORITIES,
   type Project,
+  type TaskPriority,
   type TaskRow,
   type TaskStatus,
 } from "@/lib/tasks/shared"
@@ -10,12 +14,13 @@ import {
 export type Scope = { kind: "all" } | { kind: "project"; projectId: string }
 
 /**
- * The status chips as the URL holds them: absent is the default; an empty
- * selection ("every chip off", which shows everything) is written `all`.
+ * The status filter as the URL holds it: absent is the default, `all` is every
+ * status, `none` is none marked, and anything else is the list of statuses.
  */
 export function parseStatuses(raw: unknown): TaskStatus[] {
   if (typeof raw !== "string" || raw === "") return [...DEFAULT_STATUSES]
-  if (raw === "all") return []
+  if (raw === "all") return [...STATUS_ORDER]
+  if (raw === "none") return []
   const wanted = new Set(raw.split(","))
   const statuses = STATUS_ORDER.filter((status) => wanted.has(status))
   return statuses.length > 0 ? statuses : [...DEFAULT_STATUSES]
@@ -26,7 +31,8 @@ export function serializeStatuses(
   statuses: readonly TaskStatus[]
 ): string | undefined {
   if (isDefaultStatuses(statuses)) return undefined
-  if (statuses.length === 0) return "all"
+  if (statuses.length === 0) return "none"
+  if (statuses.length === STATUS_ORDER.length) return "all"
   return STATUS_ORDER.filter((status) => statuses.includes(status)).join(",")
 }
 
@@ -37,52 +43,57 @@ function isDefaultStatuses(statuses: readonly TaskStatus[]) {
   )
 }
 
-/** The tabs over the list: each is a named set of statuses. */
-export type ViewKey = "active" | "review" | "approved" | "done" | "all"
-
-export const VIEWS: readonly {
-  key: ViewKey
-  label: string
-  /** What the URL holds for it (`[]` is every status). */
-  statuses: readonly TaskStatus[]
-}[] = [
-  { key: "active", label: "Ativas", statuses: DEFAULT_STATUSES },
-  { key: "review", label: "Para revisar", statuses: ["review"] },
-  { key: "approved", label: "Aprovadas", statuses: ["approved"] },
-  { key: "done", label: "Concluídas", statuses: ["done"] },
-  { key: "all", label: "Todas", statuses: [] },
-]
-
-function sameStatuses(a: readonly TaskStatus[], b: readonly TaskStatus[]) {
-  return a.length === b.length && a.every((status) => b.includes(status))
+/** The priority filter as the URL holds it: absent is no filter at all. */
+export function parsePriorities(raw: unknown): TaskPriority[] {
+  if (typeof raw !== "string" || raw === "") return []
+  const wanted = new Set(raw.split(","))
+  return TASK_PRIORITIES.filter((priority) => wanted.has(priority))
 }
 
-/**
- * The tab a status selection stands for. An old link with some other mix
- * (`?status=todo,doing`) still lists what it says; no tab is selected then.
- */
-export function viewOf(statuses: readonly TaskStatus[]): ViewKey | null {
-  return (
-    VIEWS.find((view) => sameStatuses(view.statuses, statuses))?.key ?? null
+/** The search value for a selection, or undefined for no filter. */
+export function serializePriorities(
+  priorities: readonly TaskPriority[]
+): string | undefined {
+  const sorted = TASK_PRIORITIES.filter((priority) =>
+    priorities.includes(priority)
+  )
+  return sorted.length > 0 ? sorted.join(",") : undefined
+}
+
+/** Marks or unmarks one status, keeping the list's order. */
+export function toggleStatus(
+  statuses: readonly TaskStatus[],
+  status: TaskStatus
+): TaskStatus[] {
+  return STATUS_ORDER.filter((item) =>
+    item === status ? !statuses.includes(item) : statuses.includes(item)
   )
 }
 
-/** How many tasks each tab holds, for the counts beside their names. */
-export function countByView(
-  counts: Record<TaskStatus, number>
-): Record<ViewKey, number> {
-  const sum = (statuses: readonly TaskStatus[]) =>
-    (statuses.length > 0 ? statuses : STATUS_ORDER).reduce(
-      (total, status) => total + counts[status],
-      0
-    )
-  return {
-    active: sum(DEFAULT_STATUSES),
-    review: sum(["review"]),
-    approved: sum(["approved"]),
-    done: sum(["done"]),
-    all: sum([]),
-  }
+/** Marks or unmarks one priority, keeping the list's order. */
+export function togglePriority(
+  priorities: readonly TaskPriority[],
+  priority: TaskPriority
+): TaskPriority[] {
+  return TASK_PRIORITIES.filter((item) =>
+    item === priority ? !priorities.includes(item) : priorities.includes(item)
+  )
+}
+
+/** Whether the filters are the ones a fresh list opens with. */
+export function isDefaultFilter(
+  statuses: readonly TaskStatus[],
+  priorities: readonly TaskPriority[]
+) {
+  return isDefaultStatuses(statuses) && priorities.length === 0
+}
+
+/** What the badge on the Filtros button counts: the filters that were changed. */
+export function activeFilterCount(
+  statuses: readonly TaskStatus[],
+  priorities: readonly TaskPriority[]
+) {
+  return (isDefaultStatuses(statuses) ? 0 : 1) + priorities.length
 }
 
 type ListGroup =
@@ -99,8 +110,16 @@ export type ListView = {
   rows: TaskRow[]
 }
 
+/** What narrows the list: statuses and priorities marked, and a typed query. */
+export type ListFilter = {
+  statuses: readonly TaskStatus[]
+  /** Empty means any priority. */
+  priorities: readonly TaskPriority[]
+  query: Query | null
+}
+
 /**
- * The list on screen: the scope's rows with the chosen statuses, in sections
+ * The list on screen: the scope's rows that pass the filter, in sections
  * (by status for one project; by project, in the rail's order, for all).
  * Inside a section the newest comes first.
  */
@@ -108,14 +127,23 @@ export function buildList(
   rows: readonly TaskRow[],
   projects: readonly Project[],
   scope: Scope,
-  statuses: readonly TaskStatus[]
+  filter: ListFilter
 ): ListView {
-  const shown = statuses.length > 0 ? statuses : STATUS_ORDER
-  const scoped = rows.filter(
-    (row) =>
-      shown.includes(row.status) &&
-      (scope.kind === "all" || row.projectId === scope.projectId)
-  )
+  const { statuses, priorities, query } = filter
+  const keys = new Map(projects.map((project) => [project.id, project.key]))
+  const scoped = rows.filter((row) => {
+    if (!statuses.includes(row.status)) return false
+    if (priorities.length > 0 && !priorities.includes(row.priority)) {
+      return false
+    }
+    if (scope.kind === "project" && row.projectId !== scope.projectId) {
+      return false
+    }
+    if (!query) return true
+    const key = keys.get(row.projectId)
+    const code = key && row.number > 0 ? taskCode(key, row.number) : ""
+    return matchesQuery(row.title, code, query)
+  })
 
   const groups: { group: ListGroup; rows: TaskRow[] }[] =
     scope.kind === "all"
@@ -198,6 +226,25 @@ export function countByStatus(
   for (const row of rows) {
     if (scope.kind === "project" && row.projectId !== scope.projectId) continue
     counts[row.status] += 1
+  }
+  return counts
+}
+
+/** Per priority, for the menu of the scope on screen. */
+export function countByPriority(
+  rows: readonly TaskRow[],
+  scope: Scope
+): Record<TaskPriority, number> {
+  const counts: Record<TaskPriority, number> = {
+    urgent: 0,
+    high: 0,
+    medium: 0,
+    low: 0,
+    none: 0,
+  }
+  for (const row of rows) {
+    if (scope.kind === "project" && row.projectId !== scope.projectId) continue
+    counts[row.priority] += 1
   }
   return counts
 }

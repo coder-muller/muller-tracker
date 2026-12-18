@@ -8,12 +8,13 @@ import {
   lt,
   sql,
   type SQL,
-  type SQLWrapper,
 } from "drizzle-orm"
 
 import { getDb } from "../db"
 import { projects, taskEvents, taskImages, tasks } from "../db/schema"
 import { ApiError } from "../http/errors"
+import { loadDeliveries } from "./deliveries"
+import { iso, notFound } from "./db-helpers"
 import { parseImageKey } from "../images/policy"
 import { signedImageUrl } from "../images/service"
 import type { Executor } from "../workspaces/db"
@@ -48,13 +49,7 @@ import {
   type WireTaskEvent,
 } from "./shared"
 
-/** A timestamp as the ISO string the wire carries, made by Postgres itself. */
-export const iso = (column: SQLWrapper) =>
-  sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`
-
-export function notFound(what = "Task"): never {
-  throw new ApiError(404, "NOT_FOUND", `${what} not found`)
-}
+export { iso, notFound } from "./db-helpers"
 
 // ---------------------------------------------------------------------------
 // Counts
@@ -623,6 +618,8 @@ export async function loadTaskDetail(
       .limit(1),
   ])
   if (!row) return notFound()
+  // After the scoped read above: a task the person cannot see never gets here.
+  const deliveries = await loadDeliveries(db, taskId)
 
   return {
     id: row.id,
@@ -659,6 +656,8 @@ export async function loadTaskDetail(
     statusChangedAt: row.statusChangedAt,
     eventCount: row.eventCount,
     latestEvent: latest ? toWireEvent(latest) : null,
+    delivery: deliveries.delivery,
+    earlierDeliveries: deliveries.earlier,
   }
 }
 

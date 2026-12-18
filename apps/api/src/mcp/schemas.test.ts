@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { TOOL_DESCRIPTIONS } from "./instructions"
+import { SERVER_INSTRUCTIONS, TOOL_DESCRIPTIONS } from "./instructions"
 import { parseToolInput, statusesOf, toolInputs } from "./schemas"
 
 describe("tool arguments", () => {
@@ -114,6 +114,59 @@ describe("tool arguments", () => {
   })
 })
 
+const image = (id: string, caption = "Tema escuro") => ({ id, caption })
+const submit = (extra: Record<string, unknown>) =>
+  parseToolInput("submit_for_review", {
+    task: "CAL-1",
+    summary: "ok",
+    ...extra,
+  })
+const upload = (args: Record<string, unknown>) =>
+  parseToolInput("upload_delivery_image", { task: "CAL-1", ...args })
+
+describe("a delivery's arguments", () => {
+  test("an old call with only a summary still parses", () => {
+    expect(submit({}).success).toBe(true)
+  })
+
+  test("takes what was verified, what was not, notes and captioned images", () => {
+    const parsed = submit({
+      verified: ["Desktop"],
+      not_verified: ["Aparelho real"],
+      notes: "Usei inert.",
+      images: [image("a.png"), image("b.webp", "Celular")],
+    })
+    expect(parsed.success).toBe(true)
+  })
+
+  test("every image needs a caption, an id used once, and at most six", () => {
+    expect(submit({ images: [{ id: "a.png" }] }).success).toBe(false)
+    expect(submit({ images: [image("a.png", "  ")] }).success).toBe(false)
+    expect(submit({ images: [image("a.png"), image("a.png")] }).success).toBe(
+      false
+    )
+    const seven = Array.from({ length: 7 }, (_, index) => image(`${index}.png`))
+    expect(submit({ images: seven }).success).toBe(false)
+    expect(submit({ images: seven.slice(0, 6) }).success).toBe(true)
+  })
+
+  test("the upload tool names the type and size, within the screenshot limits", () => {
+    expect(upload({ contentType: "image/png", size: 1000 }).success).toBe(true)
+    expect(upload({ contentType: "image/gif", size: 1000 }).success).toBe(false)
+    expect(upload({ contentType: "image/png", size: 0 }).success).toBe(false)
+    expect(
+      upload({ contentType: "image/png", size: 11 * 1024 * 1024 }).success
+    ).toBe(false)
+  })
+
+  test("attaching later needs at least one image", () => {
+    expect(
+      parseToolInput("attach_delivery_images", { task: "CAL-1", images: [] })
+        .success
+    ).toBe(false)
+  })
+})
+
 describe("the manual", () => {
   const text = Object.values(TOOL_DESCRIPTIONS).join("\n")
 
@@ -129,6 +182,23 @@ describe("the manual", () => {
     expect(TOOL_DESCRIPTIONS.submit_for_review).toContain("link_pr")
     expect(TOOL_DESCRIPTIONS.complete_task).toContain("merged")
     expect(text).not.toContain("TODO")
+  })
+
+  test("asks for screenshots whenever the change is visible, and for what was verified", () => {
+    for (const description of [
+      TOOL_DESCRIPTIONS.submit_for_review,
+      TOOL_DESCRIPTIONS.upload_delivery_image,
+    ]) {
+      expect(description).toContain("screenshot")
+      expect(description).toContain("light and dark")
+    }
+    expect(TOOL_DESCRIPTIONS.submit_for_review).toContain("not_verified")
+    expect(TOOL_DESCRIPTIONS.upload_delivery_image).toContain(
+      'curl -X PUT -H "Content-Type: image/png" --data-binary @shot.png'
+    )
+    expect(SERVER_INSTRUCTIONS).toContain("WHENEVER THE CHANGE IS VISIBLE")
+    expect(SERVER_INSTRUCTIONS).toContain("caption")
+    expect(SERVER_INSTRUCTIONS).toContain("what you could not")
   })
 
   test("update_task edits only the fields given, and never the claim", () => {

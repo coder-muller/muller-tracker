@@ -7,17 +7,17 @@ import {
   IconFolderPlus,
   IconFolderQuestion,
   IconPlus,
+  IconSearch,
 } from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 
 import { Kbd } from "@/components/tasks/glyphs"
 import { TaskList, TaskListSkeleton } from "@/components/tasks/task-list"
-import { VIEW_PANEL_ID, viewTabId } from "@/components/tasks/view-tabs"
 import { EmptyState } from "@/components/workspaces/empty-state"
-import type { TaskRow } from "@/lib/tasks/shared"
-import type { useTrilho } from "@/lib/tasks/use-trilho"
-import type { ViewKey } from "@/lib/tasks/view"
+import { DEFAULT_STATUSES, type TaskRow } from "@/lib/tasks/shared"
+import type { useTrilho, useTrilhoNav } from "@/lib/tasks/use-trilho"
+import { isDefaultFilter } from "@/lib/tasks/view"
 
 /** The open count under a project's name: everything not done yet. */
 export function openCountOf(
@@ -25,25 +25,6 @@ export function openCountOf(
 ) {
   const { todo, doing, review, approved } = trilho.statusCounts
   return todo + doing + review + approved
-}
-
-/** What an empty tab says, and where it sends the person (Ativas has its own). */
-const EMPTY_VIEW: Record<
-  Exclude<ViewKey, "active" | "all">,
-  { title: string; description: string }
-> = {
-  review: {
-    title: "Nada para revisar",
-    description: "Quando um agente entregar uma tarefa, ela aparece aqui.",
-  },
-  approved: {
-    title: "Nada aprovado",
-    description: "Tarefas aprovadas esperam o merge aqui.",
-  },
-  done: {
-    title: "Nada concluído ainda",
-    description: "Tarefas com o PR mergeado aparecem aqui.",
-  },
 }
 
 /** A primary action with its key, the key hidden where there is no keyboard. */
@@ -67,7 +48,7 @@ function Primary({
 }
 
 /**
- * What the list pane shows below its tabs: rows, a skeleton, or why not. Every
+ * What the list pane shows below its bar: rows, a skeleton, or why not. Every
  * "why not" is the same EmptyState, centered in the pane, with one way on.
  */
 export function ListBody({
@@ -75,7 +56,7 @@ export function ListBody({
   selectedId,
   onSelect,
   onWarm,
-  onView,
+  nav,
   onNewTask,
   onNewProject,
 }: {
@@ -83,7 +64,7 @@ export function ListBody({
   selectedId: string | null
   onSelect: (row: TaskRow) => void
   onWarm: (row: TaskRow) => void
-  onView: (key: ViewKey) => void
+  nav: ReturnType<typeof useTrilhoNav>
   onNewTask: () => void
   /** Present when the person may create projects. */
   onNewProject?: (() => void) | undefined
@@ -166,68 +147,91 @@ export function ListBody({
         }
       />
     )
-  } else if (trilho.viewKey === "active") {
-    empty = (
-      <EmptyState
-        variant="plain"
-        icon={IconCircleCheck}
-        title="Tudo em dia"
-        description={
-          trilho.project
-            ? "Não há tarefas abertas neste projeto."
-            : "Não há tarefas abertas nos seus projetos."
-        }
-        action={
-          <Button variant="outline" size="sm" onClick={() => onView("done")}>
-            Ver concluídas
-          </Button>
-        }
-      />
-    )
-  } else {
-    const copy =
-      trilho.viewKey && trilho.viewKey !== "all"
-        ? EMPTY_VIEW[trilho.viewKey]
-        : {
-            title: "Nada por aqui",
-            description: "Nenhuma tarefa tem esses status.",
+  } else if (trilho.view.rows.length === 0) {
+    const query = trilho.listQuery.trim()
+    if (query) {
+      empty = (
+        <EmptyState
+          variant="plain"
+          icon={IconSearch}
+          title={
+            <span className="[overflow-wrap:anywhere]">
+              Nenhuma tarefa para “{query}”
+            </span>
           }
-    empty = (
-      <EmptyState
-        variant="plain"
-        icon={IconFilter}
-        title={copy.title}
-        description={copy.description}
-        action={
-          <Button variant="outline" size="sm" onClick={() => onView("active")}>
-            Voltar para Ativas
-          </Button>
-        }
-      />
-    )
+          description="A busca olha o título e o código."
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => trilho.setQuery("", true)}
+            >
+              Limpar busca
+            </Button>
+          }
+        />
+      )
+    } else if (!isDefaultFilter(trilho.statuses, trilho.priorities)) {
+      empty = (
+        <EmptyState
+          variant="plain"
+          icon={IconFilter}
+          title="Nada com esses filtros"
+          description="Nenhuma tarefa combina com o que está marcado."
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void nav.setFilters({
+                  statuses: [...DEFAULT_STATUSES],
+                  priorities: [],
+                })
+              }
+            >
+              Limpar filtros
+            </Button>
+          }
+        />
+      )
+    } else {
+      empty = (
+        <EmptyState
+          variant="plain"
+          icon={IconCircleCheck}
+          title="Tudo em dia"
+          description={
+            trilho.project
+              ? "Não há tarefas abertas neste projeto."
+              : "Não há tarefas abertas nos seus projetos."
+          }
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void nav.setFilters({ statuses: ["done"], priorities: [] })
+              }
+            >
+              Ver concluídas
+            </Button>
+          }
+        />
+      )
+    }
   }
 
-  const panel = trilho.hasTabs
-    ? {
-        role: "tabpanel" as const,
-        id: VIEW_PANEL_ID,
-        "aria-labelledby": trilho.viewKey
-          ? viewTabId(trilho.viewKey)
-          : undefined,
-        "aria-label": trilho.viewKey ? undefined : "Tarefas",
-      }
-    : { role: "region" as const, "aria-label": "Tarefas" }
-
   return (
-    <div {...panel} className="flex min-h-0 flex-1 flex-col">
+    <section aria-label="Tarefas" className="flex min-h-0 flex-1 flex-col">
       <TaskList
         view={trilho.view}
         projects={trilho.projects}
         selectedId={selectedId}
         onSelect={onSelect}
         onWarm={onWarm}
+        query={trilho.listQuery}
         empty={empty}
       />
-    </div>
+    </section>
   )
 }

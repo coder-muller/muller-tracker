@@ -1,8 +1,15 @@
 import { z } from "zod"
 
+import { TASK_IMAGE_CONTENT_TYPES } from "../images/shared"
 import {
+  DELIVERY_CAPTION_MAX,
+  DELIVERY_IMAGES_MAX,
+  DELIVERY_ITEM_MAX,
+  DELIVERY_ITEMS_MAX,
+  DELIVERY_NOTES_MAX,
   DESCRIPTION_MAX,
   EVENT_BODY_MAX,
+  TASK_IMAGE_MAX_BYTES,
   PRIORITIES,
   TASK_STATUSES,
   TITLE_MAX,
@@ -18,6 +25,38 @@ const task = z
   .describe("The task code (like CAL-14) or its id.")
 
 const status = z.enum(TASK_STATUSES)
+
+const deliveryItems = z
+  .array(z.string().trim().min(1).max(DELIVERY_ITEM_MAX))
+  .max(DELIVERY_ITEMS_MAX)
+
+/** The screenshots of a delivery: ids from upload_delivery_image, each with what it shows. */
+const deliveryImages = z
+  .array(
+    z.object({
+      id: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .describe("The id upload_delivery_image returned."),
+      caption: z
+        .string()
+        .trim()
+        .min(1)
+        .max(DELIVERY_CAPTION_MAX)
+        .describe(
+          'What the image shows, in a few words (like "Tema escuro, 390px").'
+        ),
+    })
+  )
+  .max(DELIVERY_IMAGES_MAX)
+  .refine(
+    (images) => new Set(images.map((image) => image.id)).size === images.length,
+    {
+      message: "Each image id can be attached only once.",
+    }
+  )
 
 /**
  * The input of each tool. Kept apart from the handlers so they can be parsed
@@ -102,8 +141,52 @@ export const toolInputs = {
       .min(1)
       .max(EVENT_BODY_MAX)
       .describe(
-        "What you changed and how you checked it, in a few lines of Markdown."
+        "What changed, as Markdown: a short list of the changes a reviewer should know about. The reviewer reads it first, at the top of the task."
       ),
+    verified: deliveryItems
+      .optional()
+      .describe(
+        'What you checked and it worked, one short line each (like "Desktop and 390px, light and dark" or "bun run check passes").'
+      ),
+    not_verified: deliveryItems
+      .optional()
+      .describe(
+        "What you could NOT check (no device, no access, out of scope), one short line each. Say it plainly: the reviewer decides what to test."
+      ),
+    notes: z
+      .string()
+      .trim()
+      .min(1)
+      .max(DELIVERY_NOTES_MAX)
+      .optional()
+      .describe(
+        "Anything else the reviewer should know (decisions, trade-offs, follow-ups), as Markdown."
+      ),
+    images: deliveryImages
+      .optional()
+      .describe(
+        "Screenshots of the result: the ids upload_delivery_image returned, each with a caption saying what it shows."
+      ),
+  }),
+
+  upload_delivery_image: z.object({
+    task,
+    contentType: z
+      .enum(TASK_IMAGE_CONTENT_TYPES)
+      .describe(
+        "The image type you will upload: image/png, image/jpeg or image/webp."
+      ),
+    size: z
+      .number()
+      .int()
+      .min(1)
+      .max(TASK_IMAGE_MAX_BYTES)
+      .describe("The exact size of the file in bytes (at most 10 MB)."),
+  }),
+
+  attach_delivery_images: z.object({
+    task,
+    images: deliveryImages.min(1),
   }),
 
   release_task: z.object({
