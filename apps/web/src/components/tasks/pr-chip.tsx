@@ -25,7 +25,10 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import { Kbd, PROP_CHIP } from "@/components/tasks/glyphs"
+import { PrCardTrigger, PrHoverCard } from "@/components/tasks/pr-hover-card"
+import { ChecksDot, PrGlyph } from "@/components/tasks/pr-glyphs"
 import { copyText } from "@/components/tasks/task-menus"
+import { prStatusOf, useRefreshTaskPr, useTaskPr } from "@/lib/github/queries"
 import { parsePr, prParts } from "@/lib/tasks/links"
 import { toast } from "@/lib/toast"
 
@@ -66,10 +69,12 @@ function prLabel(url: string) {
  * toast with "Desfazer".
  */
 export function PrChip({
+  taskId,
   url,
   onSave,
   disabled,
 }: {
+  taskId: string
   url: string | null
   onSave: (url: string | null) => void
   disabled?: boolean
@@ -78,6 +83,11 @@ export function PrChip({
   const [draft, setDraft] = useState("")
   const [invalid, setInvalid] = useState(false)
   const [fresh, setFresh] = useState(false)
+  // With the GitHub App the chip shows the PR's state and checks; without it,
+  // or without an installation, there is no status and the chip is as it was.
+  const prQuery = useTaskPr(taskId, url !== null)
+  const status = prStatusOf(prQuery.data)
+  const refreshStatus = useRefreshTaskPr()
   const root = useRef<HTMLSpanElement>(null)
   const field = useRef<HTMLFormElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -265,73 +275,82 @@ export function PrChip({
     )
   }
 
+  const link = (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer noopener"
+      onAnimationEnd={() => setFresh(false)}
+      className={cn(PROP_CHIP, "text-foreground", fresh && "animate-land")}
+    >
+      <PrGlyph state={status?.state ?? null} />
+      {repo ?? "Pull request"}
+      {number ? (
+        <span className="font-mono text-xs text-muted-foreground">
+          #{number}
+        </span>
+      ) : null}
+      {status && (status.state === "open" || status.state === "draft") ? (
+        <ChecksDot state={status.checksState} />
+      ) : null}
+    </a>
+  )
+
+  const menu = (
+    <ContextMenu
+      key={url}
+      onOpenChange={(isOpen) => {
+        // Looking at the menu is asking: read GitHub again, past the cache.
+        if (isOpen && status) void refreshStatus(taskId)
+      }}
+      onOpenChangeComplete={(isOpen) => {
+        if (isOpen || !swapAfterClose.current) return
+        swapAfterClose.current = false
+        open(url)
+      }}
+    >
+      <ContextMenuTrigger
+        render={status ? <PrCardTrigger render={link} /> : link}
+      />
+      <ContextMenuContent>
+        <ContextMenuItem
+          onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+        >
+          <IconExternalLink />
+          Abrir no GitHub
+        </ContextMenuItem>
+        <ContextMenuItem
+          onClick={() => void copyText(url, "Link do PR copiado")}
+        >
+          <IconCopy />
+          Copiar link
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          disabled={disabled}
+          onClick={() => {
+            swapAfterClose.current = true
+          }}
+        >
+          <IconPencil />
+          Trocar link…
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          variant="destructive"
+          disabled={disabled}
+          onClick={() => commit(null)}
+        >
+          <IconLinkOff />
+          Remover vínculo
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+
   return (
     <span ref={root} className="flex items-center">
-      <ContextMenu
-        key={url}
-        onOpenChangeComplete={(isOpen) => {
-          if (isOpen || !swapAfterClose.current) return
-          swapAfterClose.current = false
-          open(url)
-        }}
-      >
-        <ContextMenuTrigger
-          render={
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer noopener"
-              onAnimationEnd={() => setFresh(false)}
-              className={cn(
-                PROP_CHIP,
-                "text-foreground",
-                fresh && "animate-land"
-              )}
-            >
-              <IconGitPullRequest className="size-3.5 text-muted-foreground" />
-              {repo ?? "Pull request"}
-              {number ? (
-                <span className="font-mono text-xs text-muted-foreground">
-                  #{number}
-                </span>
-              ) : null}
-            </a>
-          }
-        />
-        <ContextMenuContent>
-          <ContextMenuItem
-            onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
-          >
-            <IconExternalLink />
-            Abrir no GitHub
-          </ContextMenuItem>
-          <ContextMenuItem
-            onClick={() => void copyText(url, "Link do PR copiado")}
-          >
-            <IconCopy />
-            Copiar link
-          </ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            disabled={disabled}
-            onClick={() => {
-              swapAfterClose.current = true
-            }}
-          >
-            <IconPencil />
-            Trocar link…
-          </ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            variant="destructive"
-            disabled={disabled}
-            onClick={() => commit(null)}
-          >
-            <IconLinkOff />
-            Remover vínculo
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
+      {status ? <PrHoverCard status={status}>{menu}</PrHoverCard> : menu}
     </span>
   )
 }
