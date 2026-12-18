@@ -9,6 +9,8 @@ import {
   leadBlocker,
   mainLabel,
   mergeAccess,
+  mergeBlockReason,
+  NO_METHOD,
   methodFor,
   readReviewAction,
   shortcutIntent,
@@ -132,6 +134,27 @@ describe("mergeAccess", () => {
       connect: true,
     })
     expect(mergeAccess(status([]))).toEqual({ kind: "ready", connect: false })
+  })
+})
+
+describe("mergeBlockReason", () => {
+  test("a blocker and a missing permission speak first", () => {
+    const blocker: PrBlockerOfPr = { code: "draft" }
+    expect(mergeBlockReason({ kind: "blocked", blocker }, "squash")).toBe(
+      blockerText(blocker)
+    )
+    expect(mergeBlockReason({ kind: "no_permission" }, "squash")).toBe(
+      "Você não tem permissão para fazer merge."
+    )
+  })
+
+  test("a repository that allows no method cannot be merged from here", () => {
+    expect(mergeBlockReason({ kind: "ready", connect: false }, null)).toBe(
+      NO_METHOD
+    )
+    expect(mergeBlockReason({ kind: "ready", connect: false }, "merge")).toBe(
+      null
+    )
   })
 })
 

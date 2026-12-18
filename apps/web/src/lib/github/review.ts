@@ -188,6 +188,21 @@ export function shortcutIntent(input: ShortcutInput): ShortcutIntent | null {
   return "approve"
 }
 
+export const NO_PERMISSION = "Você não tem permissão para fazer merge."
+export const NO_METHOD = "O repositório não permite nenhum método de merge"
+
+/** Why the merge actions are off, or null when they are open. */
+export function mergeBlockReason(
+  access: MergeAccess,
+  method: MergeMethod | null
+): string | null {
+  if (access.kind === "blocked") return blockerText(access.blocker)
+  if (access.kind === "no_permission") return NO_PERMISSION
+  // The repository allows none of the three: there is no way to merge from here.
+  if (method === null) return NO_METHOD
+  return null
+}
+
 /** The merge method a merge would use: the person's pick when allowed, else the default. */
 export function methodFor(
   status: Pick<PrStatus, "allowedMethods" | "defaultMethod">,

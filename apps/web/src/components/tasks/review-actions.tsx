@@ -24,8 +24,10 @@ import {
   blockerLabel,
   blockerText,
   mainLabel,
+  mergeBlockReason,
   methodFor,
   methodLabel,
+  NO_METHOD,
   type MergeAccess,
   type PrBlockerOfPr,
   type ReviewAction,
@@ -36,8 +38,6 @@ const METHOD_HELP: Record<MergeMethod, string> = {
   squash: "Um commit só, com o título do PR.",
   rebase: "Os commits entram em linha, sem commit de merge.",
 }
-
-const NO_PERMISSION = "Você não tem permissão para fazer merge."
 
 const FOCUS =
   "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
@@ -122,12 +122,7 @@ export function ReviewSplit({
   const reasonId = useId()
   const merges = approved || action === "merge"
   const used = methodFor(status, method)
-  const mergeReason =
-    access.kind === "blocked"
-      ? blockerText(access.blocker)
-      : access.kind === "no_permission"
-        ? NO_PERMISSION
-        : null
+  const mergeReason = mergeBlockReason(access, used)
   const mergeBlocked = mergeReason !== null
   const mainDisabled = locked || (merges && mergeBlocked)
   const label = mainLabel({ approved, action })
@@ -135,7 +130,7 @@ export function ReviewSplit({
     mergeReason ??
     (used
       ? `${approved ? "Faz" : "Aprova, faz"} merge com ${methodLabel(used).toLowerCase()} e conclui${approved ? " a tarefa" : ""}.`
-      : "O repositório não permite nenhum método de merge.")
+      : NO_METHOD)
 
   return (
     <div

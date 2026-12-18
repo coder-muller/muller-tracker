@@ -18,6 +18,7 @@ import { prStatusOf, useTaskPr } from "@/lib/github/queries"
 import {
   leadBlocker,
   mergeAccess,
+  methodFor,
   readReviewAction,
   SHORTCUT_LOCK_MS,
   shortcutIntent,
@@ -77,7 +78,7 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
       setConnectOpen(true)
       return
     }
-    if (access.kind !== "ready") return
+    if (access.kind !== "ready" || methodFor(status, method) === null) return
     lock()
     await merging.merge({ task, status, method, approve })
   }
@@ -126,7 +127,10 @@ export function ReviewFooter({ task }: { task: TaskRow }) {
         task.status === "review" || task.status === "approved"
           ? task.status
           : "other",
-      mergeReady: access.kind === "ready",
+      mergeReady:
+        access.kind === "ready" &&
+        status !== null &&
+        methodFor(status, method) !== null,
     })
     if (!intent) return
     event.preventDefault()
