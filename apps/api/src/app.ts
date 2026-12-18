@@ -15,8 +15,12 @@ import { publicInvitationRoutes } from "./workspaces/public-invitation-routes"
 import { workspacesRoutes } from "./workspaces/routes"
 import { retryOnSlugConflict } from "./workspaces/slug"
 
-/** Every body here is a few fields of JSON; 64 KB is far past honest use. */
-const MAX_BODY_BYTES = 64 * 1024
+/**
+ * Every body here is a few fields of JSON. 160 KB leaves room for a 20k
+ * character description in CJK or escaped as \uXXXX (up to ~120 KB), so it
+ * gets a validation error instead of a 413.
+ */
+const MAX_BODY_BYTES = 160 * 1024
 const CREATE_WORKSPACE_PATH = "/api/auth/organization/create"
 
 const payloadTooLarge = (c: Context) =>

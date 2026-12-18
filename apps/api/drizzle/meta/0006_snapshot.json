@@ -1,5 +1,5 @@
 {
-  "id": "a3f3a233-0f66-40fc-b19b-b5758c8ab2ef",
+  "id": "8d8f2d2a-0b16-49c3-976d-76ec545118bc",
   "prevId": "9cc66f4f-cd47-4b23-bb86-4231e6390806",
   "version": "7",
   "dialect": "postgresql",
@@ -1350,6 +1350,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "actor_key_id": {
+          "name": "actor_key_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor_avatar": {
+          "name": "actor_avatar",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "action": {
           "name": "action",
           "type": "text",
@@ -1449,6 +1461,33 @@
             },
             {
               "expression": "actor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "auditLog_organizationId_actorKeyId_createdAt_idx": {
+          "name": "auditLog_organizationId_actorKeyId_createdAt_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "actor_key_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1594,80 +1633,6 @@
         "member_access_organization_id_workspaces_id_fk": {
           "name": "member_access_organization_id_workspaces_id_fk",
           "tableFrom": "member_access",
-          "tableTo": "workspaces",
-          "columnsFrom": ["organization_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.member_projects": {
-      "name": "member_projects",
-      "schema": "",
-      "columns": {
-        "member_id": {
-          "name": "member_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_ids": {
-          "name": "project_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "memberProjects_organizationId_idx": {
-          "name": "memberProjects_organizationId_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "member_projects_member_id_members_id_fk": {
-          "name": "member_projects_member_id_members_id_fk",
-          "tableFrom": "member_projects",
-          "tableTo": "members",
-          "columnsFrom": ["member_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "member_projects_organization_id_workspaces_id_fk": {
-          "name": "member_projects_organization_id_workspaces_id_fk",
-          "tableFrom": "member_projects",
           "tableTo": "workspaces",
           "columnsFrom": ["organization_id"],
           "columnsTo": ["id"],

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { matchPage, MATCH_ORDER, PAGES, pageSlug } from "./pages"
+import { matchPage, MATCH_ORDER, PAGES, pageSlug, titleFor } from "./pages"
 
 const TREE = join(import.meta.dir, "../../routeTree.gen.ts")
 
@@ -61,5 +61,17 @@ describe("seo pages", () => {
     expect(matchPage("/invite/")).toBeUndefined()
     expect(matchPage("/invite/a/b")).toBeUndefined()
     expect(matchPage("/nope")).toBeUndefined()
+  })
+
+  test("a task's tab is named by its code", () => {
+    expect(titleFor("/projects/TRA/9")).toBe("TRA-9 · Müller Tracker")
+    expect(titleFor("/projects/tra/14/")).toBe("TRA-14 · Müller Tracker")
+    // Not a code: the generic title, never "X-y".
+    expect(titleFor("/projects/TRA/abc")).toBe("Tarefa · Müller Tracker")
+    expect(titleFor("/projects/AB1/3")).toBe("Tarefa · Müller Tracker")
+    expect(titleFor("/projects/TRA/1234567890")).toBe("Tarefa · Müller Tracker")
+    expect(titleFor("/projects/TRA/0")).toBe("Tarefa · Müller Tracker")
+    expect(titleFor("/projects/TRA")).toBe("Tarefas · Müller Tracker")
+    expect(titleFor("/nope")).toBe("Página não encontrada · Müller Tracker")
   })
 })

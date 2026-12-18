@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 
 import { getDb } from "../db"
 import { taskEvents, taskImages, tasks } from "../db/schema"
@@ -7,11 +7,60 @@ import { parseImageUrl, buildImageKey } from "../images/policy"
 import { releaseImage, type ImageStore } from "../images/service"
 import { IMAGE_PATH_PREFIX } from "../images/shared"
 import { eventRow, type Actor } from "./actor"
+import type { Executor } from "../workspaces/db"
+import { recordTaskAudit } from "./audit"
 import { newId } from "./ids"
 import { notFound, signTaskImages } from "./queries"
 import { TASK_IMAGES_MAX, type TaskImage } from "./shared"
 
-type Scope = { organizationId: string; taskId: string; actor: Actor }
+type Scope = {
+  organizationId: string
+  taskId: string
+  actor: Actor
+  /**
+   * The upload belongs to the task's creation (the composer sends the prints
+   * right after making the task): it may count in the "created" entry instead
+   * of writing an "image_added" of its own (see `foldIntoCreated`). Only the
+   * history folds: the audit log always records the upload.
+   */
+  creation?: boolean
+}
+
+/**
+ * Counts one more print in the task's "created" entry. False (so the caller
+ * writes a regular "image_added") unless that entry is still the task's latest
+ * and is this person's own: once anything else happened, or someone else
+ * uploads, the print is news. The task row is locked by the caller, so
+ * parallel uploads of one batch take turns.
+ */
+async function foldIntoCreated(tx: Executor, scope: Scope): Promise<boolean> {
+  if (scope.actor.type !== "user") return false
+  const [latest] = await tx
+    .select({
+      id: taskEvents.id,
+      kind: taskEvents.kind,
+      actorType: taskEvents.actorType,
+      actorUserId: taskEvents.actorUserId,
+      data: taskEvents.data,
+    })
+    .from(taskEvents)
+    .where(eq(taskEvents.taskId, scope.taskId))
+    .orderBy(desc(taskEvents.id))
+    .limit(1)
+  if (
+    !latest ||
+    latest.kind !== "created" ||
+    latest.actorType !== "user" ||
+    latest.actorUserId !== scope.actor.userId
+  ) {
+    return false
+  }
+  await tx
+    .update(taskEvents)
+    .set({ data: { count: (latest.data?.count ?? 0) + 1 } })
+    .where(eq(taskEvents.id, latest.id))
+  return true
+}
 
 /**
  * Where a task's prints are stored. Finalizing an upload adds a row (the task
@@ -77,11 +126,16 @@ export function taskImageStore(
           .update(tasks)
           .set({ updatedAt: new Date() })
           .where(eq(tasks.id, scope.taskId))
-        await tx
-          .insert(taskEvents)
-          .values(
-            eventRow(scope, { kind: "image_added", data: { count: count + 1 } })
+        const folded = scope.creation ? await foldIntoCreated(tx, scope) : false
+        if (!folded) {
+          await tx.insert(taskEvents).values(
+            eventRow(scope, {
+              kind: "image_added",
+              data: { count: count + 1 },
+            })
           )
+        }
+        await recordTaskAudit(tx, scope, "task.image_add", [], { count: 1 })
         const [signed] = await signTaskImages([
           { id, key, width: meta.width, height: meta.height },
         ])
@@ -123,6 +177,7 @@ export async function removeTaskImage(scope: Scope & { imageId: string }) {
     await tx
       .insert(taskEvents)
       .values(eventRow(scope, { kind: "image_removed" }))
+    await recordTaskAudit(tx, scope, "task.image_remove", [])
     return row.key
   })
   await releaseImage(

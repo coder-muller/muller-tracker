@@ -1,10 +1,11 @@
 import type { ReactNode } from "react"
-import { AUDIT_DOMAINS } from "api/audit-shared"
+import { AUDIT_DOMAINS, type AuditAgent } from "api/audit-shared"
 
+import { AgentAvatar } from "@/components/agents/agent-avatar"
 import { RiskDot } from "@/components/settings/audit/risk-mark"
 import { MemberAvatar } from "@/components/workspaces/member-avatar"
 import { DOMAIN_LABELS, RISK_LABELS } from "@/lib/audit/copy"
-import type { AuditSearch } from "@/lib/audit/search"
+import { AGENT_ACTOR_PREFIX, type AuditSearch } from "@/lib/audit/search"
 import type { WorkspaceMember } from "@/lib/workspaces/types"
 
 /** The value for "no filter": a select item or a radio needs a string. */
@@ -38,7 +39,10 @@ export function domainOptions(): Option[] {
   ]
 }
 
-export function personOptions(members: readonly WorkspaceMember[]): Option[] {
+export function personOptions(
+  members: readonly WorkspaceMember[],
+  agents: readonly AuditAgent[] = []
+): Option[] {
   return [
     { value: ANY, label: "Qualquer pessoa" },
     ...members.map((member) => ({
@@ -52,6 +56,11 @@ export function personOptions(members: readonly WorkspaceMember[]): Option[] {
           className="size-5 text-[9px]"
         />
       ),
+    })),
+    ...agents.map((agent) => ({
+      value: `${AGENT_ACTOR_PREFIX}${agent.keyId}`,
+      label: agent.name,
+      leading: <AgentAvatar name={agent.name} avatar={agent.avatar} />,
     })),
   ]
 }

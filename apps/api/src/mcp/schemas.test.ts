@@ -81,6 +81,37 @@ describe("tool arguments", () => {
       }).success
     ).toBe(false)
   })
+
+  test("update_task takes a task and at least one field, and nothing else", () => {
+    const title = parseToolInput("update_task", {
+      task: "CAL-1",
+      title: "  Novo título  ",
+    })
+    expect(title.success && title.data.title).toBe("Novo título")
+    expect(
+      parseToolInput("update_task", { task: "CAL-1", description: "" }).success
+    ).toBe(true)
+    expect(
+      parseToolInput("update_task", { task: "CAL-1", priority: "urgent" })
+        .success
+    ).toBe(true)
+    expect(parseToolInput("update_task", { task: "CAL-1" }).success).toBe(false)
+    expect(
+      parseToolInput("update_task", { task: "CAL-1", title: "   " }).success
+    ).toBe(false)
+    expect(
+      parseToolInput("update_task", { task: "CAL-1", priority: "asap" }).success
+    ).toBe(false)
+    expect(
+      parseToolInput("update_task", { task: "CAL-1", status: "done" }).success
+    ).toBe(false)
+    expect(
+      parseToolInput("update_task", {
+        task: "CAL-1",
+        description: "x".repeat(20_001),
+      }).success
+    ).toBe(false)
+  })
 })
 
 describe("the manual", () => {
@@ -98,5 +129,10 @@ describe("the manual", () => {
     expect(TOOL_DESCRIPTIONS.submit_for_review).toContain("link_pr")
     expect(TOOL_DESCRIPTIONS.complete_task).toContain("merged")
     expect(text).not.toContain("TODO")
+  })
+
+  test("update_task edits only the fields given, and never the claim", () => {
+    expect(TOOL_DESCRIPTIONS.update_task).toContain("does not renew the lease")
+    expect(TOOL_DESCRIPTIONS.update_task).toContain("Status, claim")
   })
 })

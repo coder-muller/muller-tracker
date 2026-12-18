@@ -12,6 +12,8 @@ import { PERMISSION_CATALOG } from "api/workspaces-shared"
 import { markLabel } from "@/components/workspaces/workspace-mark"
 import { dayLabel, formatTime, toDateKey } from "@/lib/dates"
 import { formatCount } from "@/lib/format"
+import { prNumber } from "@/lib/tasks/format"
+import { PRIORITY_LABEL, STATUS_LABEL } from "@/lib/tasks/shared"
 
 /**
  * pt-BR copy for the audit log, pure so it can be tested. A row reads as one
@@ -56,6 +58,19 @@ const VERBS = {
   "project.create": "criou o projeto",
   "project.update": "editou o projeto",
   "project.archive": "arquivou o projeto",
+  "task.create": "criou a tarefa",
+  "task.update": "editou a tarefa",
+  "task.move": "moveu a tarefa",
+  "task.claim": "pegou a tarefa",
+  "task.release": "liberou a tarefa",
+  "task.expire": "devolveu por inatividade a tarefa",
+  "task.submit": "enviou para revisão a tarefa",
+  "task.approve": "aprovou a tarefa",
+  "task.return": "devolveu a tarefa",
+  "task.complete": "concluiu a tarefa",
+  "task.pr": "vinculou um PR à tarefa",
+  "task.image_add": "adicionou um print à tarefa",
+  "task.image_remove": "removeu um print da tarefa",
   "task.delete": "apagou a tarefa",
   "agent.create": "criou a chave do agente",
   "agent.update": "editou o agente",
@@ -218,6 +233,28 @@ function viewsOf(change: AuditChange): ChangeView[] {
       ]
     case "mark":
       return [swap("Marca", markLabel(change.from), markLabel(change.to))]
+    case "title":
+      return [swap("Título", change.from, change.to)]
+    case "priority":
+      return [
+        swap(
+          "Prioridade",
+          codeLabel(PRIORITY_LABEL, change.from),
+          codeLabel(PRIORITY_LABEL, change.to)
+        ),
+      ]
+    case "status":
+      return [
+        swap(
+          "Status",
+          codeLabel(STATUS_LABEL, change.from),
+          codeLabel(STATUS_LABEL, change.to)
+        ),
+      ]
+    case "pr":
+      return [swap("PR", prText(change.from), prText(change.to), "Nenhum")]
+    case "description":
+      return [{ kind: "note", label: "Descrição", text: "Alterada" }]
     case "permissions":
       return [
         {
@@ -233,6 +270,21 @@ function viewsOf(change: AuditChange): ChangeView[] {
       // A field only a newer server knows: nothing to draw, nothing to break.
       return []
   }
+}
+
+/** A status or priority code as its pt-BR label (an unknown code as it is). */
+function codeLabel(
+  labels: Record<string, string>,
+  code: string | null
+): string | null {
+  return code === null ? null : (labels[code] ?? code)
+}
+
+/** "#12" for a GitHub pull request link, the link itself otherwise. */
+function prText(url: string | null): string | null {
+  if (!url) return null
+  const number = prNumber(url)
+  return number ? `#${number}` : url
 }
 
 function swap(
@@ -284,8 +336,12 @@ export function describeFacts(
   if (details.note === "left") {
     facts.push({ label: "Depois", value: "Saiu do workspace" })
   } else if (details.note) {
-    // A project's note is its key.
-    const label = entry.action.startsWith("project.") ? "Sigla" : "Nota"
+    // A project's note is its key, a task's its code.
+    const label = entry.action.startsWith("project.")
+      ? "Sigla"
+      : entry.action.startsWith("task.")
+        ? "Código"
+        : "Nota"
     facts.push({ label, value: details.note })
   }
   const count = describeMeta(entry).count
@@ -300,8 +356,17 @@ export function describeFacts(
 export function describeParties(
   entry: Pick<WireAuditEntry, "action" | "actor" | "target">
 ): AuditFact[] {
+  const name = entry.actor?.name.trim()
+  // An agent or the system is not a person: the label says which it is.
+  const who = entry.actor?.agent
+    ? "Agente"
+    : entry.actor && entry.actor.id === null && name
+      ? "Sistema"
+      : name
+        ? "Pessoa"
+        : "Quem"
   const parties: AuditFact[] = [
-    { label: "Pessoa", value: entry.actor?.name.trim() || "Não identificada" },
+    { label: who, value: name || "Não identificada" },
   ]
   if (!OWN_TARGET.has(entry.action) && entry.target?.label.trim()) {
     parties.push({ label: "Alvo", value: entry.target.label })
