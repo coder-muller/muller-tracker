@@ -26,6 +26,7 @@ import {
   upsertRow,
   type TaskSnapshot,
 } from "@/lib/tasks/cache"
+import { handoffToastId } from "@/lib/tasks/handoff"
 import { markSeen } from "@/lib/tasks/local"
 import { refreshEventsHead } from "@/lib/tasks/refresh"
 import type { TaskDetail, TaskPriority, TaskRow } from "@/lib/tasks/shared"
@@ -54,7 +55,10 @@ function statusPatch(status: TaskDetail["status"]): Partial<TaskDetail> {
 
 type Context = { snapshot: TaskSnapshot }
 
-function useTaskWrite<V extends { id: string }>(options: {
+/** `code`: the task's code when the person is no longer looking at it, so a failure can name it. */
+function useTaskWrite<
+  V extends { id: string; code?: string | undefined },
+>(options: {
   mutationFn: (variables: V) => Promise<TaskDetail>
   optimistic: (variables: V) => Partial<TaskDetail>
   failure: string
@@ -81,7 +85,12 @@ function useTaskWrite<V extends { id: string }>(options: {
       if (context) {
         restoreTask(queryClient, workspaceId, variables.id, context.snapshot)
       }
-      toast.error(apiErrorMessage(error, options.failure))
+      // The task is back where it was: "aprovada" is no longer true.
+      toast.dismiss(handoffToastId(variables.id))
+      const message = apiErrorMessage(error, options.failure)
+      toast.error(
+        variables.code && message ? `${variables.code}: ${message}` : message
+      )
     },
     onSuccess: async (detail) => {
       settleTask(queryClient, workspaceId, detail)
@@ -110,7 +119,7 @@ export function useUpdateTask() {
 }
 
 export function useApproveTask() {
-  return useTaskWrite<{ id: string }>({
+  return useTaskWrite<{ id: string; code?: string | undefined }>({
     mutationFn: ({ id }) => approveTask(id),
     optimistic: () => statusPatch("approved"),
     failure: "Não foi possível aprovar a tarefa. Tente novamente.",
@@ -127,7 +136,11 @@ export function useCompleteTask() {
 
 /** Devolver: back to "A fazer", with the comment the next agent will read. */
 export function useReturnTask() {
-  return useTaskWrite<{ id: string; comment: string }>({
+  return useTaskWrite<{
+    id: string
+    comment: string
+    code?: string | undefined
+  }>({
     mutationFn: ({ id, comment }) => returnTask(id, comment),
     optimistic: () => statusPatch("todo"),
     failure: "Não foi possível devolver a tarefa. Tente novamente.",
