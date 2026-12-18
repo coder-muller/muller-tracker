@@ -67,7 +67,7 @@ const MENU_MOTION: CSSProperties & Record<`--tw-${string}`, string> = {
 }
 
 const ROW =
-  "h-[30px] gap-[9px] rounded-[7px] px-2 py-0 text-[13px] max-md:h-11 max-md:text-[15px]"
+  "h-[30px] gap-[9px] rounded-[7px] px-2 py-0 text-[13px] focus:bg-foreground/[0.045] max-md:h-11 max-md:text-[15px]"
 const COUNT =
   "ml-auto text-xs text-muted-foreground/80 tabular-nums max-md:text-[13px]"
 const SECTION =
