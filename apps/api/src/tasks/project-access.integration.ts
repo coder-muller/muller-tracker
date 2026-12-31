@@ -143,7 +143,7 @@ describe("one task", () => {
       limited.call("POST", `${base}/return`, { comment: "volta" }),
       limited.call("POST", `${base}/complete`),
       limited.call("GET", `${base}/events`),
-      limited.call("POST", `${base}/images/upload-url`, {
+      limited.call("POST", `${base}/images/uploads`, {
         contentType: "image/png",
         size: 1000,
       }),

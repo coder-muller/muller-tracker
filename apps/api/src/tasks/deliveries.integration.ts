@@ -10,12 +10,10 @@ import {
 
 import { eq } from "drizzle-orm"
 
-import { putToSignedUrl, statusOfSignedUrl } from "../images/objects.fake"
+import { startStorage, storage } from "../images/storage.fake"
 import { app } from "../app"
 import { getDb } from "../db"
 import { tasks } from "../db/schema"
-import { deleteObjectsWithPrefix } from "../images/objects"
-import { workspacePrefixes } from "../images/policy"
 import {
   addTestMember,
   createTestWorkspace,
@@ -33,7 +31,7 @@ import type {
 
 /**
  * A review request is a delivery: the agent uploads screenshots with a signed
- * URL (an in-memory object store, so CI needs no R2), submits with them, and the task detail returns
+ * URL (to a storage in memory), submits with them, and the task detail returns
  * the delivery. Also: the reminder when there are none, attaching afterwards,
  * rounds after a return, and who may see it.
  */
@@ -46,6 +44,7 @@ const PNG = Uint8Array.from(
 
 setDefaultTimeout(60_000)
 
+let stopStorage: () => Promise<void>
 let ws: TestWorkspace
 let alpha: WireProject
 let beta: WireProject
@@ -60,6 +59,7 @@ type Rpc = {
 }
 
 beforeAll(async () => {
+  stopStorage = await startStorage()
   ws = await createTestWorkspace("deliv")
   const project = async (name: string, key: string) =>
     (
@@ -85,10 +85,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await removeTestMembers(limited)
   await ws.cleanup()
-  // The uploads of this run (final copies and tmp) go with the workspace.
-  await Promise.all(
-    workspacePrefixes(ws.workspaceId).map(deleteObjectsWithPrefix)
-  )
+  await stopStorage()
 })
 
 async function tool(key: string, name: string, args: Record<string, unknown>) {
@@ -125,9 +122,18 @@ async function upload(key: string, code: string) {
   const id = /^id: (\S+)$/m.exec(slot.text)?.[1] ?? ""
   const url = /^url: (\S+)$/m.exec(slot.text)?.[1] ?? ""
   expect(id).toMatch(/\.png$/)
-  expect(slot.text).toContain("curl -X PUT")
-  expect(slot.text).toContain('-H "Content-Type: image/png"')
-  expect(putToSignedUrl(url, { contentType: "image/png", body: PNG })).toBe(200)
+  // The command it gives has every header the storage asks for.
+  const command = /^curl .*$/m.exec(slot.text)?.[0] ?? ""
+  const headers = [...command.matchAll(/-H "([^:]+): ([^"]+)"/g)].map(
+    ([, name = "", value = ""]) => [name, value]
+  )
+  expect(command).toEndWith(`"${url}"`)
+  const put = await fetch(url, {
+    method: "PUT",
+    headers: Object.fromEntries(headers),
+    body: PNG,
+  })
+  expect(put.status).toBe(200)
   return id
 }
 
@@ -205,7 +211,7 @@ describe("a delivery with screenshots", () => {
     // The signed URL serves the file.
     const url = task.delivery?.images[0]?.url ?? ""
     expect(url).toStartWith("https://")
-    expect(statusOfSignedUrl(url)).toBe(200)
+    expect((await fetch(url)).status).toBe(200)
 
     // The next agent reads it in get_task.
     const seen = await tool(other.key, "get_task", { task: code })
@@ -390,7 +396,27 @@ describe("upload ids", () => {
     const images = (await detail(code)).delivery?.images ?? []
     expect(images).toHaveLength(1)
     // The loser's cleanup did not delete the attached object.
-    expect(statusOfSignedUrl(images[0]?.url ?? "")).toBe(200)
+    expect((await fetch(images[0]?.url ?? "")).status).toBe(200)
+  })
+
+  test("a call overtaken by another with the same id is told so", async () => {
+    const code = await newTask(alpha, "Ultrapassada")
+    await working(agent.key, code)
+    await tool(agent.key, "submit_for_review", { task: code, summary: "Ok" })
+    const id = await upload(agent.key, code)
+    const attach = () =>
+      tool(agent.key, "attach_delivery_images", {
+        task: code,
+        images: [{ id, caption: "A mesma" }],
+      })
+    storage.after = {
+      name: "complete",
+      run: async () => expect((await attach()).isError).toBe(false),
+    }
+    const overtaken = await attach()
+    expect(overtaken.isError).toBe(true)
+    expect(overtaken.text).toContain("already attached")
+    expect((await detail(code)).delivery?.images).toHaveLength(1)
   })
 
   test("an id already attached is refused, and the attached image stays", async () => {
@@ -417,7 +443,7 @@ describe("upload ids", () => {
 
     const images = (await detail(code)).delivery?.images ?? []
     expect(images).toHaveLength(1)
-    expect(statusOfSignedUrl(images[0]?.url ?? "")).toBe(200)
+    expect((await fetch(images[0]?.url ?? "")).status).toBe(200)
   })
 
   test("an id works only for the key and the task it was issued to", async () => {
@@ -458,8 +484,8 @@ describe("upload ids", () => {
     ).toBe(false)
   })
 
-  test("a file of the wrong type gets a message that says what to do", async () => {
-    const code = await newTask(alpha, "Tipo errado")
+  test("a file sent without the headers is refused, and the agent told what to do", async () => {
+    const code = await newTask(alpha, "Sem os cabeçalhos")
     await working(agent.key, code)
     const slot = await tool(agent.key, "upload_delivery_image", {
       task: code,
@@ -468,13 +494,12 @@ describe("upload ids", () => {
     })
     const id = /^id: (\S+)$/m.exec(slot.text)?.[1] ?? ""
     const url = /^url: (\S+)$/m.exec(slot.text)?.[1] ?? ""
-    expect(slot.text).not.toContain("accepts exactly this type")
-    expect(
-      putToSignedUrl(url, {
-        contentType: "application/octet-stream",
-        body: PNG,
-      })
-    ).toBe(200)
+    const put = await fetch(url, {
+      method: "PUT",
+      headers: { "content-type": "image/png" },
+      body: PNG,
+    })
+    expect(put.status).toBe(403)
 
     const refused = await tool(agent.key, "submit_for_review", {
       task: code,
@@ -482,9 +507,8 @@ describe("upload ids", () => {
       images: [{ id, caption: "x" }],
     })
     expect(refused.isError).toBe(true)
-    expect(refused.text).toContain("Content-Type")
+    expect(refused.text).toContain("exactly the headers")
     expect(refused.text).toContain("upload_delivery_image")
-    expect(refused.text).not.toContain("The file type does not match")
   })
 
   test("a delivery from an earlier round takes no screenshots", async () => {

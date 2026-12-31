@@ -317,6 +317,7 @@ describe("other ways a task changes", () => {
         objectId: crypto.randomUUID(),
         extension: "png",
       }),
+      async () => {},
       { width: 10, height: 10, bytes: 100 }
     )
     const detail = await read<{ task: { images: { id: string }[] } }>(

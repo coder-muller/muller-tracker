@@ -58,7 +58,11 @@ async function attach(taskId: string, creation: boolean, by: Actor = actor) {
     objectId: crypto.randomUUID(),
     extension: "png",
   })
-  await store.write(url, { width: 10, height: 10, bytes: 100 })
+  await store.write(url, async () => {}, {
+    width: 10,
+    height: 10,
+    bytes: 100,
+  })
 }
 
 const imageAudits = async (taskId: string) =>
@@ -123,7 +127,11 @@ describe("prints sent with a new task", () => {
       objectId: crypto.randomUUID(),
       extension: "png",
     })
-    await store.write(url, { width: 10, height: 10, bytes: 100 })
+    await store.write(url, async () => {}, {
+      width: 10,
+      height: 10,
+      bytes: 100,
+    })
     expect((await eventsOf(id)).map((event) => event.kind)).toEqual([
       "created",
       "image_added",
