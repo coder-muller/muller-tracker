@@ -15,8 +15,7 @@ import { projects, taskEvents, taskImages, tasks } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { loadDeliveries } from "./deliveries"
 import { iso, notFound } from "./db-helpers"
-import { parseImageKey } from "../images/policy"
-import { signedImageUrl } from "../images/service"
+import { linkObjects } from "../images/objects"
 import type { Executor } from "../workspaces/db"
 import { scopeCondition, type ProjectScope } from "../workspaces/project-scope"
 import { markOf, type WorkspaceMark } from "../workspaces/shared"
@@ -545,17 +544,17 @@ function toWireEvent(row: EventRow): WireTaskEvent {
   }
 }
 
-/** The signed GET URLs of a task's prints, signed together (no network, no N+1). */
+/** A task's prints with the addresses that open them, made in one call. */
 export async function signTaskImages(
   rows: readonly { id: string; key: string; width: number; height: number }[]
 ): Promise<TaskImage[]> {
-  return Promise.all(
-    rows.map(async (row) => {
-      const parsed = parseImageKey(row.key)
-      const url = parsed ? (await signedImageUrl(parsed)).url : ""
-      return { id: row.id, url, width: row.width, height: row.height }
-    })
-  )
+  const urls = await linkObjects(rows.map((row) => row.key))
+  return rows.map(({ id, key, width, height }) => ({
+    id,
+    url: urls.get(key) ?? "",
+    width,
+    height,
+  }))
 }
 
 export async function loadTaskDetail(
@@ -619,7 +618,10 @@ export async function loadTaskDetail(
   ])
   if (!row) return notFound()
   // After the scoped read above: a task the person cannot see never gets here.
-  const deliveries = await loadDeliveries(db, taskId)
+  const [deliveries, prints] = await Promise.all([
+    loadDeliveries(db, taskId),
+    signTaskImages(images),
+  ])
 
   return {
     id: row.id,
@@ -637,7 +639,7 @@ export async function loadTaskDetail(
     claimedByName: row.claimedByName,
     claimedByAvatar: row.claimedByAvatar ?? null,
     updatedAt: row.updatedAt,
-    images: await signTaskImages(images),
+    images: prints,
     claim: row.claimedByName
       ? {
           name: row.claimedByName,

@@ -21,7 +21,7 @@ export type UploadRoutes = {
   createUrl: (body: {
     contentType: ImageContentType
     size: number
-  }) => Promise<{ url: string; key: string }>
+  }) => Promise<{ url: string; headers: Record<string, string>; key: string }>
   finalize: (key: string) => Promise<ImageChange>
 }
 
@@ -46,13 +46,13 @@ export async function uploadImage(
   }
 
   signal.throwIfAborted()
-  const { url, key } = await routes.createUrl({
+  const { url, headers, key } = await routes.createUrl({
     contentType,
     size: blob.size,
   })
 
   signal.throwIfAborted()
-  await putFile(url, blob, contentType, onProgress, signal)
+  await putFile(url, blob, headers, onProgress, signal)
 
   return routes.finalize(key)
 }

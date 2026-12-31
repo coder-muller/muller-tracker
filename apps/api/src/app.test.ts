@@ -10,10 +10,7 @@ describe("session required", () => {
     process.env.BETTER_AUTH_SECRET ??=
       "test-secret-with-at-least-32-characters!!"
     process.env.BETTER_AUTH_URL ??= "http://localhost:5173"
-    process.env.R2_ACCOUNT_ID ??= "test-account"
-    process.env.R2_ACCESS_KEY_ID ??= "test-key"
-    process.env.R2_SECRET_ACCESS_KEY ??= "test-secret"
-    process.env.R2_BUCKET ??= "test-bucket"
+    process.env.MULLER_UPLOAD_KEY ??= "mu_test"
   })
 
   const routes: [string, string][] = [
@@ -31,10 +28,10 @@ describe("session required", () => {
     ["POST", "/api/account/confirmation-code"],
     ["GET", "/api/account/owned-workspaces"],
     ["DELETE", "/api/account"],
-    ["POST", "/api/account/photo/upload-url"],
+    ["POST", "/api/account/photo/uploads"],
     ["PUT", "/api/account/photo"],
     ["DELETE", "/api/account/photo"],
-    ["POST", "/api/workspaces/logo/upload-url"],
+    ["POST", "/api/workspaces/logo/uploads"],
     ["PUT", "/api/workspaces/logo"],
     ["DELETE", "/api/workspaces/logo"],
     [

@@ -7,8 +7,7 @@ import { getDb } from "../db"
 import { taskImages, tasks } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody, queryParams } from "../http/validate"
-import { deleteObject } from "../images/objects"
-import { buildImageKey, parseImageKey } from "../images/policy"
+import { deleteImages } from "../images/cleanup"
 import { finalizeBody, taskUploadUrlBody } from "../images/schema"
 import { createUploadUrl, finalizeUpload } from "../images/service"
 import { requirePermission, type WorkspaceEnv } from "../workspaces/context"
@@ -24,6 +23,7 @@ import {
   loadTaskDetail,
   resolveProject,
   resolveTask,
+  signTaskImages,
 } from "./queries"
 import {
   addComment,
@@ -43,7 +43,6 @@ import {
   TITLE_MAX,
   TITLE_SINGLE_LINE,
   TITLE_SINGLE_LINE_MESSAGE,
-  type TaskImage,
   type TaskRow,
   type TaskStatus,
 } from "./shared"
@@ -331,7 +330,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
     return c.json({ event }, 201)
   })
 
-  .post("/:id/images/upload-url", jsonBody(taskUploadUrlBody), async (c) => {
+  .post("/:id/images/uploads", jsonBody(taskUploadUrlBody), async (c) => {
     const { organizationId, projectScope } = c.var.workspace
     const { id } = await taskIdOf(
       organizationId,
@@ -359,7 +358,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       c.req.param("id")
     )
     const body = c.req.valid("json")
-    let added: TaskImage | undefined
+    let added: Parameters<typeof signTaskImages>[0] = []
     await finalizeUpload(
       taskImageStore(
         {
@@ -369,13 +368,14 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
           creation: body.creation === true,
         },
         (image) => {
-          added = image
+          added = [image]
         }
       ),
       body.key
     )
     announceTasks(c, organizationId, [projectId], [id], { audit: true })
-    return c.json({ image: added ?? null }, 201)
+    const [image] = await signTaskImages(added)
+    return c.json({ image: image ?? null }, 201)
   })
 
   .delete("/:id/images/:imageId", async (c) => {
@@ -441,13 +441,7 @@ export const tasksRoutes = new Hono<WorkspaceEnv>()
       })
       return [...images.map((image) => image.key), ...deliveryKeys]
     })
-    // Best effort: unreachable objects are harmless and the bucket's rules clean up.
-    await Promise.allSettled(
-      keys.flatMap((key) => {
-        const parsed = parseImageKey(key)
-        return parsed ? [deleteObject(buildImageKey(parsed))] : []
-      })
-    )
+    await deleteImages(keys)
     announceTasks(c, organizationId, [ref.projectId], [ref.id], {
       counts: true,
       audit: true,

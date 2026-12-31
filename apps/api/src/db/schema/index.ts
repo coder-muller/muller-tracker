@@ -7,3 +7,4 @@ export * from "./member-projects"
 export * from "./tasks"
 // Hand-written constraints of the auth tables; after ./auth on purpose.
 import "./constraints"
+export * from "./stored-files"

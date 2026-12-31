@@ -10,10 +10,8 @@ import { announceTasksFromAgent } from "../tasks/announce"
 import {
   attachDeliveryImages,
   deliveryUploadId,
-  discardPrepared,
   prepareDeliveryImages,
   recordUploadSlot,
-  releasePreparedTmp,
 } from "../tasks/deliveries"
 import { createUploadUrl } from "../images/service"
 import {
@@ -328,32 +326,24 @@ export function createMcpServer(context: McpContext) {
     ({ task, prUrl, summary, verified, not_verified, notes, images }) =>
       guarded(async () => {
         const ref = await resolveTask(db, organizationId, task, projectScope)
-        // The files are checked and moved first (they live in R2, not in the
-        // transaction); the rows follow, or the copies are dropped again.
+        // The files are checked first: the storage is not in the transaction.
         const prepared = await prepareDeliveryImages(
           { organizationId, taskId: ref.id, actor },
           images ?? []
         )
-        let result: Awaited<ReturnType<typeof submitForReview>>
-        try {
-          result = await submitForReview({
-            organizationId,
-            taskId: ref.id,
-            actor,
-            prUrl,
-            summary,
-            delivery: {
-              verified: verified ?? [],
-              notVerified: not_verified ?? [],
-              notes: notes ?? null,
-              images: prepared,
-            },
-          })
-        } catch (error) {
-          await discardPrepared(prepared)
-          throw error
-        }
-        await releasePreparedTmp(organizationId, prepared)
+        const result = await submitForReview({
+          organizationId,
+          taskId: ref.id,
+          actor,
+          prUrl,
+          summary,
+          delivery: {
+            verified: verified ?? [],
+            notVerified: not_verified ?? [],
+            notes: notes ?? null,
+            images: prepared,
+          },
+        })
         announce(ref, true, true)
         return text(
           `${ref.code} is now ${statusText("review")} with ${result.prUrl}. Your claim ended: stop working on it.\n` +
@@ -389,13 +379,16 @@ export function createMcpServer(context: McpContext) {
           id,
           key: upload.key,
         })
+        const headers = Object.entries(upload.headers).map(
+          ([name, value]) => `${name}: ${value}`
+        )
         return text(
-          `Upload slot for ${ref.code} (${contentType}, ${size} bytes). The URL works for 5 minutes and only accepts a file of exactly this size. Send it with this Content-Type: the type is checked after the upload, and a different one is refused.\n\n` +
+          `Upload slot for ${ref.code} (${contentType}, ${size} bytes). The URL works for 5 minutes and only accepts a file of exactly this size. Send exactly the headers below, all of them and with these values: they are part of the signature, and the storage answers 403 without them. A 412 means the file is already there, from an earlier try: go on with its id.\n\n` +
             `id: ${id}\n` +
             `url: ${upload.url}\n` +
-            `headers: Content-Type: ${contentType}\n\n` +
+            `headers:\n${headers.map((header) => `  ${header}\n`).join("")}\n` +
             `Send the file with:\n` +
-            `curl -X PUT -H "Content-Type: ${contentType}" --data-binary @FILE "${upload.url}"\n\n` +
+            `curl --fail -X PUT ${headers.map((header) => `-H "${header}"`).join(" ")} --data-binary @FILE "${upload.url}"\n\n` +
             `Then pass { "id": "${id}", "caption": "what it shows" } in submit_for_review's images (or attach_delivery_images if you already submitted). A delivery holds up to ${DELIVERY_IMAGES_MAX} images.`
         )
       })
@@ -416,19 +409,12 @@ export function createMcpServer(context: McpContext) {
           { organizationId, taskId: ref.id, actor },
           images
         )
-        let result: Awaited<ReturnType<typeof attachDeliveryImages>>
-        try {
-          result = await attachDeliveryImages({
-            organizationId,
-            taskId: ref.id,
-            actor,
-            images: prepared,
-          })
-        } catch (error) {
-          await discardPrepared(prepared)
-          throw error
-        }
-        await releasePreparedTmp(organizationId, prepared)
+        const result = await attachDeliveryImages({
+          organizationId,
+          taskId: ref.id,
+          actor,
+          images: prepared,
+        })
         announce(ref, false, true)
         return text(
           `Added ${prepared.length} image(s) to the delivery of ${ref.code} (round ${result.round}); it now has ${result.total}. The reviewer sees them at the top of the task.`

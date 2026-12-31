@@ -194,7 +194,7 @@ describe("the manual", () => {
     }
     expect(TOOL_DESCRIPTIONS.submit_for_review).toContain("not_verified")
     expect(TOOL_DESCRIPTIONS.upload_delivery_image).toContain(
-      'curl -X PUT -H "Content-Type: image/png" --data-binary @shot.png'
+      '-H "content-type: image/png" -H "if-none-match: *" --data-binary @shot.png'
     )
     expect(SERVER_INSTRUCTIONS).toContain("WHENEVER THE CHANGE IS VISIBLE")
     expect(SERVER_INSTRUCTIONS).toContain("caption")

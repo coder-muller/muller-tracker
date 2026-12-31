@@ -8,7 +8,6 @@ import {
   parseImageKey,
   parseImageUrl,
   parseTmpKey,
-  signingWindow,
   workspacePrefixes,
   tmpKeyFor,
   userPrefixes,
@@ -102,15 +101,5 @@ describe("hasImageSignature", () => {
       hasImageSignature(new TextEncoder().encode("<svg></svg>"), "jpg")
     ).toBe(false)
     expect(hasImageSignature(new Uint8Array(), "jpg")).toBe(false)
-  })
-})
-
-describe("signingWindow", () => {
-  test("is stable inside a window and leaves a margin before expiry", () => {
-    const a = signingWindow(1_000_000_000_000)
-    const b = signingWindow(1_000_000_000_000 + 60_000)
-    expect(a.signingDate).toEqual(b.signingDate)
-    expect(a.maxAge).toBeGreaterThan(0)
-    expect(a.maxAge).toBeLessThanOrEqual(7 * 24 * 3600 - 3600)
   })
 })

@@ -136,7 +136,7 @@ function logoStore(
   return {
     slot: "project",
     ownerId: organizationId,
-    write: (value) =>
+    write: (value, settle) =>
       getDb().transaction(async (tx) => {
         const [current] = await tx
           .select(projectColumns)
@@ -167,7 +167,7 @@ function logoStore(
             details: { changes },
           })
         }
-        return current.logo
+        return settle(tx, current.logo)
       }),
   }
 }
@@ -398,7 +398,7 @@ export const projectsRoutes = new Hono<WorkspaceEnv>()
     return c.json({ archived: true })
   })
 
-  .post("/:id/logo/upload-url", jsonBody(uploadUrlBody), async (c) => {
+  .post("/:id/logo/uploads", jsonBody(uploadUrlBody), async (c) => {
     requirePermission(c.var.workspace, { project: ["update"] })
     const { organizationId } = c.var.workspace
     await loadProject(

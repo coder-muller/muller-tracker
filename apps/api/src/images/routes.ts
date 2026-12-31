@@ -6,8 +6,16 @@ import { getDb } from "../db"
 import { invitations, members, projects, workspaces, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { requireSession, type SessionEnv } from "../http/session"
-import { buildImageUrl, parseImageKey, type ParsedImage } from "./policy"
-import { signedImageUrl } from "./service"
+import { readObject } from "./objects"
+import {
+  buildImageKey,
+  buildImageUrl,
+  contentTypeForExtension,
+  IMAGE_CACHE_CONTROL,
+  parseImageKey,
+  type ParsedImage,
+} from "./policy"
+import { storageFailed } from "./service"
 import { IMAGE_PATH_PREFIX } from "./shared"
 
 type Viewer = { id: string; email: string }
@@ -91,8 +99,9 @@ async function currentValue(image: ParsedImage) {
 }
 
 /**
- * Stored images are private: the path in the row redirects to a signed R2
- * URL for people allowed to see it, and only while the row still points at it.
+ * Stored images are private: the path in the row answers people allowed to see
+ * it, and only while the row still points at it. With the bytes, not a link:
+ * that is another each time, and the browser would download them again.
  */
 export const imageRoutes = new Hono<SessionEnv>()
   .use(requireSession)
@@ -113,7 +122,10 @@ export const imageRoutes = new Hono<SessionEnv>()
       throw new ApiError(404, "NOT_FOUND", "Not found")
     }
 
-    const { url, maxAge } = await signedImageUrl(image)
-    c.header("Cache-Control", `private, max-age=${maxAge}`)
-    return c.redirect(url, 302)
+    const bytes = await readObject(buildImageKey(image)).catch(storageFailed)
+    if (!bytes) throw new ApiError(404, "NOT_FOUND", "Not found")
+    return c.body(new Uint8Array(bytes), 200, {
+      "Content-Type": contentTypeForExtension(image.extension),
+      "Cache-Control": IMAGE_CACHE_CONTROL,
+    })
   })

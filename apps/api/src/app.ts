@@ -6,7 +6,7 @@ import { accountRoutes } from "./account/routes"
 import { adminRoutes } from "./admin/routes"
 import { maskOtpStatus } from "./auth/mask-otp-status"
 import { auth } from "./auth/server"
-import { handleError } from "./http/errors"
+import { ApiError, handleError } from "./http/errors"
 import { writeRateLimit } from "./http/write-rate-limit"
 import { imageRoutes } from "./images/routes"
 import { mcpRoutes } from "./mcp/routes"
@@ -89,6 +89,12 @@ export const app = new Hono()
       { user: result.user, session: { id, expiresAt, createdAt } },
       200
     )
+  })
+  // Pages open since before Müller Upload: they do not send the headers an
+  // upload is signed with, so it could never arrive. This code is the one they
+  // know that asks to refresh the page, and this status offers no retry.
+  .post("/:slot{.+}/upload-url", () => {
+    throw new ApiError(403, "NOT_FOUND", "Reload the page to upload")
   })
   // Per-user cap on writes; better-auth's limiter only covers /api/auth/*.
   .use("/workspaces/*", writeLimit)

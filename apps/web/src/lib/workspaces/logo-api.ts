@@ -28,8 +28,7 @@ export function uploadLogo(
   return uploadImage(
     blob,
     {
-      createUrl: (json) =>
-        unwrap(logo["upload-url"].$post({ json }, workspace)),
+      createUrl: (json) => unwrap(logo.uploads.$post({ json }, workspace)),
       finalize: async (key) => {
         const result = await unwrap(
           logo.$put({ json: { source: "upload", key } }, workspace)

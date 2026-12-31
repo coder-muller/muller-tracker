@@ -71,7 +71,7 @@ const MIME: Record<string, string> = {
 export type McpImage = { type: "image"; data: string; mimeType: string }
 
 /**
- * The first prints of a task as MCP image content, read from R2 together and
+ * The first prints of a task as MCP image content, read together and
  * scaled down to MCP_MAX_SIDE when they are larger (and `sharp` is there).
  * What could not be returned is explained in `notes`, never silently dropped.
  */
@@ -104,6 +104,7 @@ export async function loadTaskImages(taskId: string): Promise<{
       if (!parsed) return { note: `${label}: unreadable key, skipped.` }
       try {
         let bytes = await readObject(row.key)
+        if (!bytes) return { note: `${label}: the file is gone, skipped.` }
         let scaled = false
         if (Math.max(row.width, row.height) > MCP_MAX_SIDE && resize) {
           const smaller = await resize(bytes, MCP_MAX_SIDE).catch(() => null)

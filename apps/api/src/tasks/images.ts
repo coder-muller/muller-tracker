@@ -3,15 +3,15 @@ import { and, desc, eq, sql } from "drizzle-orm"
 import { getDb } from "../db"
 import { taskEvents, taskImages, tasks } from "../db/schema"
 import { ApiError } from "../http/errors"
+import { deleteImages } from "../images/cleanup"
 import { parseImageUrl, buildImageKey } from "../images/policy"
-import { releaseImage, type ImageStore } from "../images/service"
-import { IMAGE_PATH_PREFIX } from "../images/shared"
+import type { ImageStore } from "../images/service"
 import { eventRow, type Actor } from "./actor"
 import type { Executor } from "../workspaces/db"
 import { recordTaskAudit } from "./audit"
 import { newId } from "./ids"
-import { notFound, signTaskImages } from "./queries"
-import { TASK_IMAGES_MAX, type TaskImage } from "./shared"
+import { notFound } from "./queries"
+import { TASK_IMAGES_MAX } from "./shared"
 
 type Scope = {
   organizationId: string
@@ -62,6 +62,8 @@ async function foldIntoCreated(tx: Executor, scope: Scope): Promise<boolean> {
   return true
 }
 
+type AddedImage = { id: string; key: string; width: number; height: number }
+
 /**
  * Where a task's prints are stored. Finalizing an upload adds a row (the task
  * is locked, so the count and positions stay right) and a history entry; the
@@ -69,16 +71,16 @@ async function foldIntoCreated(tx: Executor, scope: Scope): Promise<boolean> {
  */
 export function taskImageStore(
   scope: Scope,
-  onAdded: (image: TaskImage) => void
+  onAdded: (image: AddedImage) => void
 ): ImageStore {
   return {
     slot: "task",
     ownerId: scope.organizationId,
     measure: true,
-    write: (value, meta) =>
+    write: (value, settle, meta) =>
       getDb().transaction(async (tx) => {
         const parsed = parseImageUrl(value)
-        if (!value || !parsed || !meta) {
+        if (!parsed) {
           throw new ApiError(400, "IMAGE_INVALID", "Not an image of ours")
         }
         const [task] = await tx
@@ -92,6 +94,19 @@ export function taskImageStore(
           )
           .for("update")
         if (!task) return notFound()
+
+        const key = buildImageKey(parsed)
+        const [saved] = await tx
+          .select()
+          .from(taskImages)
+          .where(eq(taskImages.key, key))
+        if (saved && saved.taskId !== scope.taskId) return notFound("Image")
+        if (saved) {
+          // Asked again after a lost answer: the print is there once.
+          onAdded(saved)
+          return settle(tx, null)
+        }
+        if (!meta) return notFound("Image")
 
         const [counted] = await tx
           .select({
@@ -111,7 +126,6 @@ export function taskImageStore(
         }
 
         const id = newId()
-        const key = buildImageKey(parsed)
         await tx.insert(taskImages).values({
           id,
           organizationId: scope.organizationId,
@@ -136,17 +150,14 @@ export function taskImageStore(
           )
         }
         await recordTaskAudit(tx, scope, "task.image_add", [], { count: 1 })
-        const [signed] = await signTaskImages([
-          { id, key, width: meta.width, height: meta.height },
-        ])
-        if (signed) onAdded(signed)
+        onAdded({ id, key, width: meta.width, height: meta.height })
         // A new row, never a replaced value.
-        return null
+        return settle(tx, null)
       }),
   }
 }
 
-/** Removes one print; its file moves to `tmp/` and the lifecycle rule clears it. */
+/** Removes one print and its file. */
 export async function removeTaskImage(scope: Scope & { imageId: string }) {
   const key = await getDb().transaction(async (tx) => {
     await tx
@@ -180,8 +191,5 @@ export async function removeTaskImage(scope: Scope & { imageId: string }) {
     await recordTaskAudit(tx, scope, "task.image_remove", [])
     return row.key
   })
-  await releaseImage(
-    { slot: "task", ownerId: scope.organizationId, write: async () => null },
-    `${IMAGE_PATH_PREFIX}${key}`
-  )
+  await deleteImages([key])
 }
