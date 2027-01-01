@@ -43,7 +43,7 @@ function logoStore(
   return {
     slot: "logo",
     ownerId: organizationId,
-    write: (value) =>
+    write: (value, settle) =>
       getDb().transaction(async (tx) => {
         const [current] = await tx
           .select({
@@ -72,17 +72,17 @@ function logoStore(
             details: { changes },
           })
         }
-        return current.logo
+        return settle(tx, current.logo)
       }),
   }
 }
 
 /**
- * The workspace's uploaded logo: signed PUT to R2, then finalize; or none,
+ * The workspace's uploaded logo: signed PUT, then finalize; or none,
  * which shows the drawn mark. Needs the permission to edit the workspace.
  */
 export const logoRoutes = new Hono<WorkspaceEnv>()
-  .post("/upload-url", jsonBody(uploadUrlBody), async (c) => {
+  .post("/uploads", jsonBody(uploadUrlBody), async (c) => {
     requirePermission(c.var.workspace, { organization: ["update"] })
     const { contentType, size } = c.req.valid("json")
     return c.json(

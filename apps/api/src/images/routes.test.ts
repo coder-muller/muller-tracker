@@ -45,7 +45,7 @@ describe("logo routes need permission to edit the workspace", () => {
   const app = appFor({})
 
   test.each([
-    ["POST", "/logo/upload-url", { contentType: "image/webp", size: 10 }],
+    ["POST", "/logo/uploads", { contentType: "image/webp", size: 10 }],
     ["PUT", "/logo", { source: "upload", key: "tmp/x" }],
     ["DELETE", "/logo", undefined],
   ] as const)("%s %s answers 403", async (method, path, body) => {
@@ -59,18 +59,14 @@ describe("body validation answers before storage is touched", () => {
   const app = appFor({ organization: ["update"] })
 
   test.each([
-    ["/logo/upload-url", { contentType: "image/png", size: 10 }, "IMAGE_TYPE"],
-    ["/photo/upload-url", { contentType: "image/gif", size: 10 }, "IMAGE_TYPE"],
+    ["/logo/uploads", { contentType: "image/png", size: 10 }, "IMAGE_TYPE"],
+    ["/photo/uploads", { contentType: "image/gif", size: 10 }, "IMAGE_TYPE"],
     [
-      "/logo/upload-url",
+      "/logo/uploads",
       { contentType: "image/webp", size: 2 * 1024 * 1024 },
       "IMAGE_TOO_LARGE",
     ],
-    [
-      "/photo/upload-url",
-      { contentType: "image/webp", size: 0 },
-      "INVALID_INPUT",
-    ],
+    ["/photo/uploads", { contentType: "image/webp", size: 0 }, "INVALID_INPUT"],
   ])("POST %s %j is %s", async (path, body, code) => {
     const response = await send(app, "POST", path, body)
     expect(response.status).toBe(400)

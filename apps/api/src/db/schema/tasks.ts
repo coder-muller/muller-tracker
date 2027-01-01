@@ -213,7 +213,7 @@ export const taskImages = pgTable(
     taskId: text("task_id")
       .notNull()
       .references(() => tasks.id, { onDelete: "cascade" }),
-    /** The final R2 key (`workspaces/{workspaceId}/task/{uuid}.{ext}`). */
+    /** The final key (`workspaces/{workspaceId}/task/{uuid}.{ext}`). */
     key: text("key").notNull(),
     width: integer("width").notNull(),
     height: integer("height").notNull(),
@@ -295,7 +295,7 @@ export const taskDeliveryImages = pgTable(
     deliveryId: text("delivery_id")
       .notNull()
       .references(() => taskDeliveries.id, { onDelete: "cascade" }),
-    /** The final R2 key (`workspaces/{workspaceId}/delivery/{uuid}.{ext}`). */
+    /** The final key (`workspaces/{workspaceId}/delivery/{uuid}.{ext}`). */
     key: text("key").notNull(),
     contentType: text("content_type").notNull(),
     bytes: integer("bytes").notNull(),
@@ -343,7 +343,7 @@ export const taskDeliveryUploads = pgTable(
       .references(() => tasks.id, { onDelete: "cascade" }),
     /** The agent key that asked for the slot (no foreign key, like the history). */
     actorKeyId: text("actor_key_id").notNull(),
-    /** The tmp R2 key the file is PUT to. */
+    /** The tmp key the file is PUT to. */
     key: text("key").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()

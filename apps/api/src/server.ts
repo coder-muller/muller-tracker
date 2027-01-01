@@ -309,13 +309,7 @@ export const compressJsonResponses: MiddlewareHandler = async (c, next) => {
   c.res = await finalizeJson(c.req.method, c.req.path, c.req.raw.headers, c.res)
 }
 
-export function createServer(
-  options: {
-    webDist?: string
-    /** Where the browser PUTs uploads (R2); passed in so tests need no env. */
-    uploadOrigin?: string
-  } = {}
-) {
+export function createServer(options: { webDist?: string } = {}) {
   const server = new Hono()
     .use(
       secureHeaders({
@@ -324,15 +318,13 @@ export function createServer(
           scriptSrc: ["'self'"],
           // The theme provider injects a <style> element at runtime.
           styleSrc: ["'self'", "'unsafe-inline'"],
-          // https: covers legacy photo URLs, DiceBear and the R2 redirects;
+          // https: covers legacy photo URLs, DiceBear and the invited workspace's logo;
           // blob: is the local preview of a photo being cropped.
           imgSrc: ["'self'", "data:", "blob:", "https:"],
           fontSrc: ["'self'"],
-          // Uploads go straight from the browser to R2.
-          connectSrc: [
-            "'self'",
-            ...(options.uploadOrigin ? [options.uploadOrigin] : []),
-          ],
+          // Uploads go straight from the browser to the R2 account of Müller
+          // Upload, whose name only the address of each upload tells.
+          connectSrc: ["'self'", "https://*.r2.cloudflarestorage.com"],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
           frameAncestors: ["'none'"],

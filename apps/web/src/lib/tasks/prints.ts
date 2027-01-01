@@ -49,14 +49,14 @@ async function sendOne(upload: PrintUpload, file: File, creation: boolean) {
   try {
     const contentType = printTypeOf(file)
     if (!contentType) throw new Error("Not a print")
-    const { url, key } = await createPrintUploadUrl(upload.taskId, {
+    const { url, headers, key } = await createPrintUploadUrl(upload.taskId, {
       contentType,
       size: file.size,
     })
     await putFile(
       url,
       file,
-      contentType,
+      headers,
       (progress) => update(upload.id, { progress }),
       new AbortController().signal
     )

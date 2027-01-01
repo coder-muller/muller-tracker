@@ -2,7 +2,7 @@ import { existsSync } from "node:fs"
 import { join, resolve } from "node:path"
 
 import { getEnv } from "./env"
-import { r2Origin } from "./images/r2"
+import { startImageSweep } from "./images/sweep"
 import { startRealtimeListener } from "./realtime/listener"
 import { createServer } from "./server"
 import { startLeaseSweep } from "./tasks/sweep"
@@ -27,6 +27,7 @@ if (webDist && !existsSync(join(webDist, "index.html"))) {
 // One dedicated LISTEN connection per process fans every change out to the
 // streams this process holds, whichever process served the mutation.
 startRealtimeListener()
+startImageSweep()
 
 // Claims are 30-minute leases: once a minute, one process (an advisory lock
 // decides which) sends tasks whose lease ran out back to "A fazer".
@@ -34,8 +35,5 @@ startLeaseSweep()
 
 export default {
   port,
-  fetch: createServer({
-    webDist,
-    uploadOrigin: r2Origin(env.R2_ACCOUNT_ID),
-  }).fetch,
+  fetch: createServer({ webDist }).fetch,
 }

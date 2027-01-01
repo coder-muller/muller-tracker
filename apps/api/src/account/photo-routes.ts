@@ -19,7 +19,7 @@ function photoStore(userId: string): ImageStore {
   return {
     slot: "avatar",
     ownerId: userId,
-    write: (value) =>
+    write: (value, settle) =>
       getDb().transaction(async (tx) => {
         const [current] = await tx
           .select({ image: users.image })
@@ -28,17 +28,17 @@ function photoStore(userId: string): ImageStore {
           .for("update")
         if (!current) throw new ApiError(404, "NOT_FOUND", "User not found")
         await tx.update(users).set({ image: value }).where(eq(users.id, userId))
-        return current.image
+        return settle(tx, current.image)
       }),
   }
 }
 
 /**
- * Profile photo: the browser PUTs the file to R2 with the signed URL, then
- * finalizes it. Mounted under /api/account (a session is already required).
+ * Profile photo: the browser PUTs the file to Müller Upload with the signed
+ * URL, then finalizes it. Mounted under /api/account (a session is already required).
  */
 export const photoRoutes = new Hono<SessionEnv>()
-  .post("/upload-url", jsonBody(uploadUrlBody), async (c) => {
+  .post("/uploads", jsonBody(uploadUrlBody), async (c) => {
     const { contentType, size } = c.req.valid("json")
     const userId = c.var.user.id
     return c.json(

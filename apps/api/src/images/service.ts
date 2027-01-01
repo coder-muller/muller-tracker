@@ -10,24 +10,23 @@ import {
   maxBytesOf,
   newTmpKey,
   slotAcceptsType,
-  OBJECT_CACHE_CONTROL,
   parseImageUrl,
   parseTmpKey,
-  signingWindow,
   tmpKeyFor,
-  URL_EXPIRES_IN_SECONDS,
   type ImageSlot,
-  type ParsedImage,
   type StoredContentType,
 } from "./policy"
 import {
-  copyObject,
-  createPresignedGetUrl,
-  createPresignedPutUrl,
-  deleteObject,
+  bringOver,
+  createUploadTicket,
+  fileIdOf,
   headObject,
-  readObjectHead,
+  keepObject,
+  moveObject,
+  readObject,
+  type Executor,
 } from "./objects"
+import { deleteOldObjects } from "./r2"
 
 /** What finalizing learned about the file, for stores that keep it (task prints). */
 type ImageMeta = { bytes: number; width: number; height: number }
@@ -43,31 +42,30 @@ const UPLOAD_URLS_PER_HOUR = 30
 const TASK_UPLOAD_URLS_PER_HOUR = 200
 const HOUR_MS = 60 * 60 * 1000
 
+/** Enough for the PNG, WebP and JPEG signatures. */
+const SIGNATURE_BYTES = 16
+
 /**
  * Whose image it is and how to write it. `write` runs the row update (and
- * any audit entry) in one transaction holding a lock on the row, and returns
- * the value it replaced.
+ * any audit entry) in one transaction holding a lock on the row, and ends it
+ * with `settle`, given the value it replaced: the files change keys with the
+ * row or not at all.
  */
 export type ImageStore = {
   slot: ImageSlot
   ownerId: string
   /** Read the pixel size while finalizing and hand it to `write` as `meta`. */
   measure?: boolean
-  write: (value: string | null, meta?: ImageMeta) => Promise<string | null>
+  /** `meta` is not there when an earlier call already saved this image. */
+  write: <T>(
+    value: string | null,
+    settle: (tx: Executor, previous: string | null) => Promise<T>,
+    meta?: ImageMeta
+  ) => Promise<T>
 }
 
-/** A signed GET for a stored image, stable inside one signing window. */
-export async function signedImageUrl(image: ParsedImage) {
-  const { signingDate, maxAge } = signingWindow()
-  const url = await createPresignedGetUrl({
-    key: buildImageKey(image),
-    signingDate,
-    expiresIn: URL_EXPIRES_IN_SECONDS,
-  })
-  return { url, maxAge }
-}
-
-function storageFailed(): never {
+export function storageFailed(error: unknown): never {
+  console.error("[images] the storage failed", error)
   throw new ApiError(
     502,
     "IMAGE_STORAGE_FAILED",
@@ -75,14 +73,8 @@ function storageFailed(): never {
   )
 }
 
-/** Best effort: whatever is left behind is cleaned by the lifecycle rule. */
-async function tryDelete(key: string) {
-  try {
-    await deleteObject(key)
-  } catch (error) {
-    console.error("[images] could not delete an object", error)
-  }
-}
+const notUploaded = () =>
+  new ApiError(404, "IMAGE_NOT_FOUND", "The file was not uploaded")
 
 export async function createUploadUrl(input: {
   userId: string
@@ -133,170 +125,130 @@ export async function createUploadUrl(input: {
   })
 
   const key = newTmpKey(input)
-  try {
-    const url = await createPresignedPutUrl({
-      key,
-      contentType: input.contentType,
-      contentLength: input.size,
-    })
-    return { url, key }
-  } catch (error) {
-    console.error("[images] could not sign an upload", error)
-    return storageFailed()
-  }
+  const ticket = await createUploadTicket({
+    key,
+    contentType: input.contentType,
+    contentLength: input.size,
+  }).catch(storageFailed)
+  return { ...ticket, key }
 }
 
 /**
- * Moves the replaced upload back to `tmp/`: the lifecycle rule removes it
- * after a day, and until then finalizing that tmp key undoes the change.
- * Null when there is nothing of ours to move (DiceBear, legacy URL, null).
+ * Writes the value and, with it, gives the upload its final key and the
+ * replaced one its tmp key back: for a day, finalizing that key undoes the
+ * change. Answers it, or null when there is nothing of ours to put back
+ * (DiceBear, legacy URL, null).
  */
-async function moveToTmp(
+async function change(
   store: ImageStore,
-  previous: string | null,
-  value: string | null
+  value: string | null,
+  place?: (tx: Executor) => Promise<void>,
+  meta?: ImageMeta
 ) {
-  const image = parseImageUrl(previous)
-  if (
-    !image ||
-    previous === value ||
-    image.slot !== store.slot ||
-    image.ownerId !== store.ownerId
-  ) {
-    return null
-  }
+  const replaced = await store.write(
+    value,
+    async (tx, previous) => {
+      await place?.(tx)
+      const image = parseImageUrl(previous)
+      if (
+        !image ||
+        previous === value ||
+        image.slot !== store.slot ||
+        image.ownerId !== store.ownerId
+      ) {
+        return null
+      }
+      const key = buildImageKey(image)
+      const tmpKey = tmpKeyFor(image)
+      return { key, tmpKey, isMoved: await moveObject(tx, key, tmpKey) }
+    },
+    meta
+  )
+  if (!replaced) return null
 
-  const finalKey = buildImageKey(image)
-  const tmpKey = tmpKeyFor(image)
+  const { key, tmpKey } = replaced
+  let canUndo = replaced.isMoved
   try {
-    await copyObject(finalKey, tmpKey)
-    await deleteObject(finalKey)
-    return tmpKey
+    canUndo ||= (await bringOver(key, tmpKey)) !== null
+    // A copied image is in the old bucket too, and must leave both.
+    await deleteOldObjects(key)
   } catch (error) {
-    console.error("[images] could not move an image to tmp", error)
-    return null
+    console.error("[images] could not clear the old bucket", error)
   }
+  return canUndo ? tmpKey : null
 }
 
 /** Dice and removal: writes a value that needs no upload. */
 export async function replaceValue(store: ImageStore, value: string | null) {
-  const previous = await store.write(value)
-  return { previousKey: await moveToTmp(store, previous, value) }
+  return { previousKey: await change(store, value) }
 }
 
 /**
- * Checks an uploaded (or restorable tmp) object and copies it to its final
- * key. The tmp object stays: the caller removes it once the row points at the
- * copy (`finalizeUpload`), or leaves it to the lifecycle rule.
+ * Checks an uploaded (or restorable tmp) object and makes it permanent, still
+ * under its tmp key: `moveObject` gives it the final one in the transaction of
+ * its row. What is refused, or never gets a row, goes by itself.
  */
-export async function promoteUpload(
+export async function prepareUpload(
   target: { slot: ImageSlot; ownerId: string; measure?: boolean },
   tmpKey: string
-) {
+): Promise<ImageMeta | undefined> {
   const parsed = parseTmpKey(tmpKey, target.slot, target.ownerId)
   if (!parsed) {
     throw new ApiError(400, "IMAGE_INVALID", "Not an upload of yours")
   }
-
-  const object = await headObject(tmpKey).catch((error: unknown) => {
-    console.error("[images] could not read an object", error)
-    return storageFailed()
-  })
-  if (!object) {
-    throw new ApiError(404, "IMAGE_NOT_FOUND", "The file was not uploaded")
-  }
-
-  const reject = async (code: string, message: string) => {
-    await tryDelete(tmpKey)
-    return new ApiError(400, code, message)
-  }
-
-  if (object.contentLength <= 0) {
-    throw await reject("IMAGE_INVALID", "The file is empty")
-  }
+  const object = await headObject(tmpKey).catch(storageFailed)
+  if (!object) throw notUploaded()
   const maxBytes = maxBytesOf(target.slot)
   if (object.contentLength > maxBytes) {
-    throw await reject(
+    throw new ApiError(
+      400,
       "IMAGE_TOO_LARGE",
       `The image is over ${megabytes(maxBytes)}`
     )
   }
-  const contentType = contentTypeForExtension(parsed.extension)
-  if (object.contentType !== contentType) {
-    throw await reject("IMAGE_TYPE", "The file type does not match")
+  if (object.contentType !== contentTypeForExtension(parsed.extension)) {
+    throw new ApiError(400, "IMAGE_TYPE", "The file type does not match")
   }
 
-  const head = await readObjectHead(tmpKey).catch((error: unknown) => {
-    console.error("[images] could not read an object", error)
-    return storageFailed()
-  })
+  const head = await readObject(
+    tmpKey,
+    target.measure ? MEASURE_BYTES : SIGNATURE_BYTES
+  ).catch(storageFailed)
+  if (!head) throw notUploaded()
   if (!hasImageSignature(head, parsed.extension)) {
-    throw await reject("IMAGE_INVALID", "The file is not a valid image")
+    throw new ApiError(400, "IMAGE_INVALID", "The file is not a valid image")
+  }
+  const size = target.measure ? imageSize(head, parsed.extension) : undefined
+  if (size === null) {
+    throw new ApiError(400, "IMAGE_INVALID", "The image has no size")
   }
 
-  let meta: ImageMeta | undefined
-  if (target.measure) {
-    const bytes = await readObjectHead(tmpKey, MEASURE_BYTES).catch(
-      (error: unknown) => {
-        console.error("[images] could not read an object", error)
-        return storageFailed()
-      }
-    )
-    const size = imageSize(bytes, parsed.extension)
-    if (!size) throw await reject("IMAGE_INVALID", "The image has no size")
-    meta = { bytes: object.contentLength, ...size }
+  if (!(await keepObject(tmpKey).catch(storageFailed))) throw notUploaded()
+  return size && { bytes: object.contentLength, ...size }
+}
+
+/**
+ * Checks an uploaded (or restorable tmp) object, makes it permanent and points
+ * the row at it. Repeating it after a lost answer changes nothing.
+ */
+export async function finalizeUpload(store: ImageStore, tmpKey: string) {
+  const parsed = parseTmpKey(tmpKey, store.slot, store.ownerId)
+  if (!parsed) {
+    throw new ApiError(400, "IMAGE_INVALID", "Not an upload of yours")
   }
 
   const finalKey = buildImageKey(parsed)
-  try {
-    await copyObject(tmpKey, finalKey, {
-      contentType,
-      cacheControl: OBJECT_CACHE_CONTROL,
-    })
-  } catch (error) {
-    console.error("[images] could not promote an image", error)
-    return storageFailed()
-  }
-  return { parsed, finalKey, meta }
-}
-
-/** Removes promoted copies a failed write left behind (best effort). */
-export async function discardPromoted(keys: readonly string[]) {
-  await Promise.all(keys.map(tryDelete))
-}
-
-/** Drops the tmp object of an upload that is now attached (best effort). */
-export const dropTmp = tryDelete
-
-/**
- * Checks an uploaded (or restorable tmp) object, promotes it to its final
- * key and points the row at it.
- */
-export async function finalizeUpload(store: ImageStore, tmpKey: string) {
-  const { parsed, finalKey, meta } = await promoteUpload(
-    { slot: store.slot, ownerId: store.ownerId, measure: store.measure },
-    tmpKey
-  )
+  const isSaved = (await fileIdOf(finalKey)) !== null
+  const meta = isSaved ? undefined : await prepareUpload(store, tmpKey)
 
   const image = buildImageUrl(parsed)
-  let previous: string | null
-  try {
-    previous = await store.write(image, meta)
-  } catch (error) {
-    // The row never pointed at the copy, so nothing references it.
-    await tryDelete(finalKey)
-    throw error
-  }
-
-  await tryDelete(tmpKey)
-  return { image, previousKey: await moveToTmp(store, previous, image) }
-}
-
-/**
- * Moves an image the row no longer points at back to `tmp/` (the lifecycle
- * rule removes it after a day). Best effort; null when there is nothing of
- * ours to move.
- */
-export function releaseImage(store: ImageStore, value: string | null) {
-  return moveToTmp(store, value, null)
+  const previousKey = await change(
+    store,
+    image,
+    async (tx) => {
+      if (!(await moveObject(tx, tmpKey, finalKey))) throw notUploaded()
+    },
+    meta
+  )
+  return { image, previousKey }
 }

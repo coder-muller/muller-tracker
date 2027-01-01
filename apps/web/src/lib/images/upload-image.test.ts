@@ -10,7 +10,11 @@ function routes() {
   const value: UploadRoutes = {
     createUrl: () => {
       calls.push("createUrl")
-      return Promise.resolve({ url: "https://r2.invalid/x", key: "tmp/x" })
+      return Promise.resolve({
+        url: "https://r2.invalid/x",
+        headers: {},
+        key: "tmp/x",
+      })
     },
     finalize: () => {
       calls.push("finalize")

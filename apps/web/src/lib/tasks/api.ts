@@ -112,9 +112,9 @@ export async function postComment(
 export function createPrintUploadUrl(
   id: string,
   body: { contentType: PrintType; size: number }
-): Promise<{ url: string; key: string }> {
+): Promise<{ url: string; headers: Record<string, string>; key: string }> {
   return unwrap(
-    tasks[":id"].images["upload-url"].$post({ param: { id }, json: body })
+    tasks[":id"].images.uploads.$post({ param: { id }, json: body })
   )
 }
 
@@ -160,7 +160,7 @@ export function uploadProjectLogo(
   return uploadImage(
     blob,
     {
-      createUrl: (json) => unwrap(logo["upload-url"].$post({ param, json })),
+      createUrl: (json) => unwrap(logo.uploads.$post({ param, json })),
       finalize: async (key) => {
         const result = await unwrap(logo.$put({ param, json: { key } }))
         return { image: result.logo, previousKey: result.previousKey }

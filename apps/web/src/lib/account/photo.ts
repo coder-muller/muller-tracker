@@ -13,7 +13,7 @@ export function uploadPhoto(blob: Blob, options: UploadOptions) {
   return uploadImage(
     blob,
     {
-      createUrl: (json) => unwrap(photo["upload-url"].$post({ json })),
+      createUrl: (json) => unwrap(photo.uploads.$post({ json })),
       finalize: (key) => unwrap(photo.$put({ json: { key } })),
     },
     options

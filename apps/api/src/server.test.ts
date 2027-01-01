@@ -149,23 +149,13 @@ describe("server with web build", () => {
   })
 })
 
-describe("content security policy", () => {
-  const origin = "https://acc.r2.cloudflarestorage.com"
-
-  test("connect-src allows the R2 origin when given, img-src allows blob:", async () => {
-    const res = await createServer({ uploadOrigin: origin }).request(
-      "/api/health"
-    )
-    const csp = res.headers.get("content-security-policy") ?? ""
-    expect(csp).toContain(`connect-src 'self' ${origin}`)
-    expect(csp).toContain("img-src 'self' data: blob: https:")
-  })
-
-  test("connect-src stays same-origin without it", async () => {
-    const res = await createServer().request("/api/health")
-    const csp = res.headers.get("content-security-policy") ?? ""
-    expect(csp).toContain("connect-src 'self';")
-  })
+test("the policy lets the page send uploads and show local previews", async () => {
+  const res = await createServer().request("/api/health")
+  const csp = res.headers.get("content-security-policy") ?? ""
+  expect(csp).toContain(
+    "connect-src 'self' https://*.r2.cloudflarestorage.com;"
+  )
+  expect(csp).toContain("img-src 'self' data: blob: https:")
 })
 
 describe("server without web build", () => {

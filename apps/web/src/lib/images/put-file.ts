@@ -8,7 +8,8 @@ const UPLOAD_ERROR = "Não foi possível enviar o arquivo. Tente novamente."
 export function putFile(
   url: string,
   file: Blob,
-  contentType: string,
+  /** Exactly these: they are part of the signature. */
+  headers: Record<string, string>,
   onProgress: (progress: number) => void,
   signal: AbortSignal
 ) {
@@ -20,7 +21,9 @@ export function putFile(
 
     const xhr = new XMLHttpRequest()
     xhr.open("PUT", url)
-    xhr.setRequestHeader("Content-Type", contentType)
+    for (const [name, value] of Object.entries(headers)) {
+      xhr.setRequestHeader(name, value)
+    }
 
     const abort = () => {
       xhr.abort()

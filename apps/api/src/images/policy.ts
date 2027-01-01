@@ -81,13 +81,8 @@ export function slotAcceptsType(slot: ImageSlot, contentType: string) {
   return extension !== undefined && SLOTS[slot].extensions.includes(extension)
 }
 
-/** One signing date per window keeps the redirect target (and its cache) stable. */
-const SIGNING_WINDOW_SECONDS = 6 * 24 * 60 * 60
-/** R2 allows 7 days at most. */
-export const URL_EXPIRES_IN_SECONDS = 7 * 24 * 60 * 60
-/** Margin so a cached redirect never outlives the signature. */
-const REDIRECT_MARGIN_SECONDS = 60 * 60
-export const OBJECT_CACHE_CONTROL = "private, max-age=31536000, immutable"
+/** The bytes of a key never change; who may see them does. */
+export const IMAGE_CACHE_CONTROL = "private, max-age=604800, immutable"
 
 const TMP_PREFIX = "tmp/"
 const OWNER_ID = "[a-zA-Z0-9_-]{1,128}"
@@ -204,15 +199,6 @@ export function workspacePrefixes(workspaceId: string) {
     `workspaces/${workspaceId}/`,
     `${TMP_PREFIX}workspaces/${workspaceId}/`,
   ]
-}
-
-/** Signing date of the current window and how long a redirect may be cached. */
-export function signingWindow(now = Date.now()) {
-  const windowMs = SIGNING_WINDOW_SECONDS * 1000
-  const signingMs = Math.floor(now / windowMs) * windowMs
-  const expiresMs = signingMs + URL_EXPIRES_IN_SECONDS * 1000
-  const seconds = Math.floor((expiresMs - now) / 1000 - REDIRECT_MARGIN_SECONDS)
-  return { signingDate: new Date(signingMs), maxAge: Math.max(0, seconds) }
 }
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]

@@ -131,16 +131,13 @@ jobs:
           --health-interval 2s
           --health-timeout 3s
           --health-retries 15
-    # Nothing here talks to R2 or Resend; the values only satisfy the env
+    # Nothing here talks to Müller Upload or Resend; the values only satisfy the env
     # schema.
     env:
       BETTER_AUTH_URL: http://localhost:5173
       EMAIL_DELIVERY: console
       EMAIL_FROM: CI <ci@example.invalid>
-      R2_ACCOUNT_ID: ci
-      R2_ACCESS_KEY_ID: ci
-      R2_SECRET_ACCESS_KEY: ci
-      R2_BUCKET: ci
+      MULLER_UPLOAD_KEY: mu_ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

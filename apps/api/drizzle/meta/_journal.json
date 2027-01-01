@@ -78,6 +78,13 @@
       "when": 1797596673336,
       "tag": "0010_task_delivery_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798760468290,
+      "tag": "0011_stored_files",
+      "breakpoints": true
     }
   ]
 }
